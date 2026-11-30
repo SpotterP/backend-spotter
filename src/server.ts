@@ -1,4 +1,5 @@
 import express from 'express';
+import helmet from 'helmet';
 import http from 'http';
 import mongoose from 'mongoose';
 import { config } from './config/config';
@@ -30,6 +31,19 @@ mongoose
 
 /** Only Start Server if Mongoose Connects */
 const StartServer = () => {
+    // Si hay un proxy delante (Caddy), se le dice cuantos son para leer bien la IP del cliente
+    if (config.security.trustProxy > 0) {
+        router.set('trust proxy', config.security.trustProxy);
+    }
+
+    // Cabeceras de seguridad (y quita X-Powered-By)
+    router.use(helmet());
+
+    // En produccion, CORS abierto a cualquier origen no es lo normal: se avisa
+    if (process.env.NODE_ENV === 'production' && config.cors.origin === '*') {
+        Logging.warning('CORS_ORIGIN es * en produccion: pon el origen de la web en el .env');
+    }
+
     router.use(Logger);
 
     router.use(express.urlencoded({ extended: true }));

@@ -32,6 +32,29 @@ const SERVER_HOST = process.env.HOST;
 const JWT_SECRET = required('JWT_SECRET');
 const JWT_REFRESH_SECRET = required('JWT_REFRESH_SECRET');
 
+// En produccion los secretos tienen que ser largos. Los de ejemplo del .env.example sirven
+// para clase, pero con ellos cualquiera podria firmar tokens falsos. Si son cortos, el
+// servidor no arranca y dice cual hay que cambiar.
+const MIN_SECRET_LENGTH = 32;
+
+if (process.env.NODE_ENV === 'production') {
+    for (const name of ['JWT_SECRET', 'JWT_REFRESH_SECRET']) {
+        if ((process.env[name] ?? '').length < MIN_SECRET_LENGTH) {
+            throw new Error(`En produccion ${name} tiene que tener al menos ${MIN_SECRET_LENGTH} caracteres`);
+        }
+    }
+}
+
+// Cuantos proxies hay delante de la API (por ejemplo 1 con Caddy). Con 0 no se confia en
+// ninguno. Hace falta para que el limite de intentos use la IP real del cliente y no la del proxy.
+const TRUST_PROXY = process.env.TRUST_PROXY ? Number(process.env.TRUST_PROXY) : 0;
+
+// Limite de intentos por IP en login, registro y refresh: cuantos y en cuantos minutos.
+const AUTH_RATE_LIMIT_MAX = process.env.AUTH_RATE_LIMIT_MAX ? Number(process.env.AUTH_RATE_LIMIT_MAX) : 10;
+const AUTH_RATE_LIMIT_WINDOW_MINUTES = process.env.AUTH_RATE_LIMIT_WINDOW_MINUTES
+    ? Number(process.env.AUTH_RATE_LIMIT_WINDOW_MINUTES)
+    : 15;
+
 // Cuánto dura cada token, con el formato de la librería ms: '15m', '7d', '2s'...
 // El tipo de expiresIn de jsonwebtoken solo acepta ese formato, por eso el "as".
 const JWT_EXPIRES_IN = (process.env.JWT_EXPIRES_IN || '15m') as SignOptions['expiresIn'];
@@ -47,6 +70,11 @@ export const config = {
     },
     cors: {
         origin: CORS_ORIGIN
+    },
+    security: {
+        trustProxy: TRUST_PROXY,
+        authRateLimitMax: AUTH_RATE_LIMIT_MAX,
+        authRateLimitWindowMinutes: AUTH_RATE_LIMIT_WINDOW_MINUTES
     },
     jwt: {
         secret: JWT_SECRET,

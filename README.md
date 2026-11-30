@@ -113,6 +113,17 @@ Los cuerpos que se envían:
   `/users/me/workouts/:workoutId`. Cada usuario solo ve y toca las suyas; una rutina de otro responde 404.
 - **Usuarios**: `name`, `email`, `password` (8 caracteres como mínimo) y `role` (`ADMIN` o `USER`).
 
+## Seguridad
+
+- **Límite de intentos:** `POST /auth/login`, `/auth/admin/login` y `/auth/register` aceptan 10 peticiones por IP cada 15 minutos
+  (`AUTH_RATE_LIMIT_MAX` y `AUTH_RATE_LIMIT_WINDOW_MINUTES`). `/auth/refresh` acepta 6 veces más, porque se llama solo cada vez que caduca el token
+  y varias personas pueden compartir IP. Al pasarse, la API responde `429` con `{ message, code: 'TOO_MANY_REQUESTS' }` y la cabecera
+  `Retry-After` (segundos que faltan). Los contadores están en memoria: se reinician al reiniciar la API.
+- **Proxy:** detrás de Caddy hay que poner `TRUST_PROXY=1`; si no, todas las peticiones parecen venir de la IP del proxy y el límite las cuenta juntas.
+- **Cabeceras:** [helmet](https://helmetjs.github.io/) añade las cabeceras de seguridad y quita `X-Powered-By`.
+- **CORS:** con `CORS_ORIGIN` puesto, solo se acepta ese origen. En producción, con `*` la API arranca pero avisa en el log.
+- **Secretos:** con `NODE_ENV=production`, `JWT_SECRET` y `JWT_REFRESH_SECRET` tienen que tener al menos 32 caracteres; si no, la API no arranca y dice cuál cambiar.
+
 ## Tiempo real (Socket.IO)
 
 La API avisa en tiempo real cuando un usuario guarda un entrenamiento. Socket.IO va sobre el mismo servidor y el mismo puerto que la API.
@@ -162,6 +173,7 @@ src/
     Joi.ts           Guardas: validan el body (422) y el id de la URL (400)
     SocketAuth.ts    Comprueba el token en la conexion de Socket.IO y la rechaza si no vale
     Cors.ts          Cabeceras de CORS, configuradas con CORS_ORIGIN
+    RateLimit.ts     Límite de intentos por IP en login, registro y refresh (429)
     Logger.ts        Escribe en consola cada petición y su código de respuesta
     ErrorHandler.ts  Convierte cualquier error en su código: 400, 401, 404, 409, 422 o 500
   types/           Tipos compartidos: el payload de los tokens, y req.user de Express

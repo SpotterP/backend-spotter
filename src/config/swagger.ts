@@ -235,6 +235,7 @@ const swaggerDocument = swaggerJsdoc({
                 BadRequest: errorResponse('El id de la URL no tiene forma de id de MongoDB', 'exerciseId no es un id válido'),
                 NotFound: errorResponse('No existe ningún recurso con ese id', 'not found'),
                 Conflict: errorResponse('Ya existe otro recurso con ese email o ese nombre', 'name ya existe'),
+                TooManyRequests: errorResponse('Demasiados intentos desde la misma IP; la cabecera Retry-After dice cuántos segundos esperar', 'Demasiados intentos. Espera unos minutos y vuelve a probar'),
                 Unprocessable: errorResponse('El body no cumple el esquema', '"name" is required'),
                 ServerError: errorResponse('Error inesperado del servidor', 'Internal server error')
             }
