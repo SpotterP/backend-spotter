@@ -1,3 +1,5 @@
+import { Types } from 'mongoose';
+
 import WorkoutSession from '../models/WorkoutSession';
 
 // Resultado del progreso: lo que devuelve GET /users/me/progress
@@ -50,4 +52,83 @@ export const getProgress = async (userId: string): Promise<Progress> => {
 
 };
 
-export default { getProgress };
+// Una serie con su peso y repeticiones, y el dia del entrenamiento en que se hizo
+type BestSet = { reps: number; weight: number; date: Date };
+
+// Estadisticas de un ejercicio: lo que devuelve GET /users/me/progress/exercises/:exerciseId
+export type ExerciseStats = {
+    exercise: { _id: string; name: string; category: string };
+    // El peso mas alto que ha levantado, 0 si no lo ha hecho nunca
+    maxWeight: number;
+    // La serie con mas peso (si hay empate, la de mas repeticiones y, si siguen empatadas, la mas antigua). null si no lo ha hecho nunca
+    bestSet: BestSet | null;
+    // Suma de repeticiones x peso de todas sus series
+    totalVolume: number;
+    totalSets: number;
+    // En cuantos entrenamientos lo ha hecho
+    sessions: number;
+    // Un punto por entrenamiento, del mas antiguo al mas reciente
+    points: { date: Date; sets: number; maxWeight: number; volume: number }[];
+};
+
+// Quita el ruido de los decimales al sumar (por ejemplo 2.5 x 3 sumado muchas veces)
+const round = (value: number) => Math.round(value * 100) / 100;
+
+// Calcula las estadisticas de un ejercicio a partir de los entrenamientos del usuario.
+// Solo se piden los entrenamientos del usuario que llevan ese ejercicio, asi nunca se cuentan los de otros.
+// Un entrenamiento donde el ejercicio salio sin ninguna serie no cuenta: no se hizo nada.
+export const getExerciseStats = async (userId: string, exercise: { _id: Types.ObjectId; name: string; category: string }): Promise<ExerciseStats> => {
+
+    // Del mas antiguo al mas reciente; el _id desempata dos entrenamientos con la misma fecha
+    const sessions = await WorkoutSession.find({ user: userId, 'exercises.exercise': exercise._id }).sort({ startedAt: 1, _id: 1 });
+
+    const points: ExerciseStats['points'] = [];
+    let bestSet: BestSet | null = null;
+    let totalVolume = 0;
+    let totalSets = 0;
+
+    for (const session of sessions) {
+
+        // Un mismo ejercicio puede salir mas de una vez en un entrenamiento: se juntan sus series
+        const sets = session.exercises
+            .filter((item) => String(item.exercise) === String(exercise._id))
+            .flatMap((item) => item.sets);
+
+        if (sets.length === 0) continue;
+
+        const volume = sets.reduce((sum, set) => sum + set.reps * set.weight, 0);
+
+        points.push({
+            date: session.startedAt,
+            sets: sets.length,
+            maxWeight: Math.max(...sets.map((set) => set.weight)),
+            volume: round(volume)
+        });
+
+        totalVolume += volume;
+        totalSets += sets.length;
+
+        for (const set of sets) {
+
+            // Mas peso gana; con el mismo peso, mas repeticiones. Con todo igual se queda la mas antigua
+            if (!bestSet || set.weight > bestSet.weight || (set.weight === bestSet.weight && set.reps > bestSet.reps)) {
+                bestSet = { reps: set.reps, weight: set.weight, date: session.startedAt };
+            }
+
+        }
+
+    }
+
+    return {
+        exercise: { _id: String(exercise._id), name: exercise.name, category: exercise.category },
+        maxWeight: bestSet?.weight ?? 0,
+        bestSet,
+        totalVolume: round(totalVolume),
+        totalSets,
+        sessions: points.length,
+        points
+    };
+
+};
+
+export default { getProgress, getExerciseStats };
