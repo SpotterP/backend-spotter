@@ -1,6 +1,7 @@
 import { IExercise } from './models/Exercise';
 import { IUser } from './models/User';
 import { IWorkout } from './models/Workout';
+import { IWorkoutTemplate } from './models/WorkoutTemplate';
 
 // Datos de ejemplo para llenar la base de datos del gimnasio.
 // Los nombres de los ejercicios y de las rutinas son inventados.
@@ -136,6 +137,55 @@ export const workoutsSeed: WorkoutSeed[] = [
         days: [],
         exerciseItems: [
             { name: 'Cinta a intervalos', sets: 20, reps: 1 },
+            { name: 'Plancha abdominal', sets: 3, reps: 1 }
+        ]
+    }
+];
+
+// Plantillas de rutina: rutinas ya hechas que un usuario puede copiar a las suyas.
+// Igual que las rutinas, cada una trae los nombres de sus ejercicios (que tienen que estar en exercisesSeed)
+// y sus propias series y repeticiones. No tienen dueño ni dias.
+export type TemplateSeed = Omit<IWorkoutTemplate, 'exercises' | 'isDeleted' | 'deletedAt'> & {
+    exerciseItems: { name: string; sets: number; reps: number }[];
+};
+
+export const templatesSeed: TemplateSeed[] = [
+    {
+        name: 'Full body',
+        description: 'Todo el cuerpo en una sola sesión: pierna, empuje, tirón y core. Para empezar o para entrenar pocos días.',
+        exerciseItems: [
+            { name: 'Sentadilla', sets: 3, reps: 10 },
+            { name: 'Press de banca', sets: 3, reps: 10 },
+            { name: 'Remo con barra', sets: 3, reps: 10 },
+            { name: 'Press militar', sets: 3, reps: 10 },
+            { name: 'Plancha abdominal', sets: 3, reps: 1 }
+        ]
+    },
+    {
+        name: 'Empuje',
+        description: 'Pecho, hombro y tríceps: todo lo que se hace empujando.',
+        exerciseItems: [
+            { name: 'Press de banca', sets: 4, reps: 10 },
+            { name: 'Press militar', sets: 3, reps: 10 },
+            { name: 'Elevaciones laterales', sets: 3, reps: 15 },
+            { name: 'Fondos en paralelas', sets: 3, reps: 10 }
+        ]
+    },
+    {
+        name: 'Tirón',
+        description: 'Espalda y bíceps: todo lo que se hace tirando.',
+        exerciseItems: [
+            { name: 'Dominadas', sets: 4, reps: 8 },
+            { name: 'Remo con barra', sets: 4, reps: 10 },
+            { name: 'Curl de bíceps', sets: 3, reps: 12 }
+        ]
+    },
+    {
+        name: 'Pierna',
+        description: 'Sentadilla y prensa, con plancha para cerrar.',
+        exerciseItems: [
+            { name: 'Sentadilla', sets: 4, reps: 10 },
+            { name: 'Prensa de piernas', sets: 3, reps: 12 },
             { name: 'Plancha abdominal', sets: 3, reps: 1 }
         ]
     }

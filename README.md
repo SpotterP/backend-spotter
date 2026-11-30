@@ -90,6 +90,8 @@ Todo salvo `/auth/*`, `/ping` y `/api-docs` pide el token en la cabecera `Author
 | DELETE | `/workouts/:workoutId/hard` | `ADMIN` | Borrado definitivo de la base de datos: 204 o 404 |
 | GET | `/users/me/progress` | `USER` | Resumen de mis entrenamientos: cuántos, los días entrenados y los ejercicios más hechos |
 | GET | `/users/me/progress/exercises/:exerciseId` | `USER` | Mis récords y mi evolución en un ejercicio (ver "Estadísticas por ejercicio"). 404 si el ejercicio no existe o está borrado; 200 con todo a 0 si nunca lo he hecho |
+| GET | `/workout-templates` | cualquier sesión | Las plantillas de rutina (full body, empuje, tirón, pierna), por nombre, con sus ejercicios completos y sus series y repeticiones |
+| POST | `/workout-templates/:templateId/copy` | `USER` | Copia una plantilla a mis rutinas: 201 `{ workout }` con una rutina nueva que es mía. 404 si la plantilla no existe o está borrada |
 | GET | `/ping` | cualquiera | Healthcheck: `{ hello: 'world' }` |
 
 ### Quién ve qué
@@ -119,6 +121,15 @@ Los cuerpos que se envían:
 - **Mis rutinas** (rol USER): `GET` y `POST /users/me/workouts`, y `GET`, `PUT` y `DELETE`
   `/users/me/workouts/:workoutId`. Cada usuario solo ve y toca las suyas; una rutina de otro responde 404.
 - **Usuarios**: `name`, `email`, `password` (8 caracteres como mínimo) y `role` (`ADMIN` o `USER`).
+
+## Plantillas de rutina
+
+Rutinas ya hechas que un usuario copia a las suyas para no montarlas ejercicio a ejercicio. Las carga el seed (`templatesSeed` en `src/seed-data.ts`: Full body, Empuje, Tirón y Pierna); todavía no hay rutas para crearlas ni editarlas.
+
+- `GET /workout-templates` las lista, ordenadas por nombre. Los ejercicios que ya no están en el catálogo no salen.
+- `POST /workout-templates/:templateId/copy` crea una rutina **del usuario** con el nombre, la descripción y los ejercicios (con sus series y repeticiones) de la plantilla, y **sin días**. Si el usuario ya tiene una rutina activa con ese nombre, la copia se llama `Full body (2)`, `Full body (3)`... y no hay error de nombre repetido; si borra la rutina, el nombre vuelve a quedar libre.
+- La copia es independiente: editarla no toca la plantilla ni las copias de otros.
+- `npm run seed` crea las plantillas **aunque la base ya tenga datos**, siempre que no haya ninguna: así una base antigua las recibe sin tener que borrarla con `--reset`. `--reset` también borra las plantillas y las vuelve a crear.
 
 ## Estadísticas por ejercicio
 
@@ -188,7 +199,7 @@ src/
   library/
     Logging.ts       Mensajes de consola con fecha y color (info, warning, error)
   routes/          El mapa de URLs: qué petición va a qué controlador
-    Auth.ts, Users.ts, Exercise.ts, Workout.ts
+    Auth.ts, Users.ts, Exercise.ts, Workout.ts, WorkoutTemplate.ts
   controllers/     Leen la petición (req), llaman al servicio y eligen la respuesta (res)
     Auth.ts, Users.ts, Exercise.ts, Workout.ts
   services/        Leen y escriben en la base de datos a través de los modelos. No saben que existe HTTP
