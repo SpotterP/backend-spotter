@@ -88,6 +88,8 @@ Todo salvo `/auth/*`, `/ping` y `/api-docs` pide el token en la cabecera `Author
 | DELETE | `/workouts/:workoutId` | `ADMIN` | Borrado lógico (`isDeleted`): 204 o 404 |
 | PATCH | `/workouts/:workoutId/restore` | `ADMIN` | Recupera la rutina borrado (`isDeleted: false`): 200 o 404; 409 si ya hay otro activo con el mismo nombre/email |
 | DELETE | `/workouts/:workoutId/hard` | `ADMIN` | Borrado definitivo de la base de datos: 204 o 404 |
+| GET | `/users/me/progress` | `USER` | Resumen de mis entrenamientos: cuántos, los días entrenados y los ejercicios más hechos |
+| GET | `/users/me/progress/exercises/:exerciseId` | `USER` | Mis récords y mi evolución en un ejercicio (ver "Estadísticas por ejercicio"). 404 si el ejercicio no existe o está borrado; 200 con todo a 0 si nunca lo he hecho |
 | GET | `/ping` | cualquiera | Healthcheck: `{ hello: 'world' }` |
 
 ### Quién ve qué
@@ -117,6 +119,16 @@ Los cuerpos que se envían:
 - **Mis rutinas** (rol USER): `GET` y `POST /users/me/workouts`, y `GET`, `PUT` y `DELETE`
   `/users/me/workouts/:workoutId`. Cada usuario solo ve y toca las suyas; una rutina de otro responde 404.
 - **Usuarios**: `name`, `email`, `password` (8 caracteres como mínimo) y `role` (`ADMIN` o `USER`).
+
+## Estadísticas por ejercicio
+
+`GET /users/me/progress/exercises/:exerciseId` calcula, con los entrenamientos guardados del usuario (no hace falta ningún modelo nuevo), su récord y su evolución en un ejercicio del catálogo. Responde `{ stats }` con:
+
+- `maxWeight`: el peso más alto que ha levantado (0 si nunca lo ha hecho).
+- `bestSet`: la serie con más peso `{ reps, weight, date }`. Con el mismo peso gana la de más repeticiones, y si siguen empatadas, la más antigua. `null` si nunca lo ha hecho.
+- `totalVolume`: la suma de repeticiones × peso de todas sus series. `totalSets` y `sessions` (en cuántos entrenamientos lo ha hecho).
+- `points`: **un punto por entrenamiento**, del más antiguo al más reciente, `{ date, sets, maxWeight, volume }` (la fecha es la de inicio del entrenamiento). Si el ejercicio sale dos veces en un mismo entrenamiento, se juntan en un punto. Un entrenamiento donde salió sin ninguna serie no cuenta.
+- Solo cuentan los entrenamientos del propio usuario. Los pesos con decimales se redondean a 2 decimales al sumar.
 
 ## Seguridad
 

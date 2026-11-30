@@ -1,4 +1,5 @@
 import { NextFunction, Request, Response } from 'express';
+import ExerciseService from '../services/ExerciseService';
 import ProgressService from '../services/ProgressService';
 
 // Controlador del progreso del propio usuario (GET /users/me/progress).
@@ -13,4 +14,24 @@ const readProgress = async (req: Request, res: Response, next: NextFunction) => 
     }
 };
 
-export default { readProgress };
+// Estadisticas de un ejercicio del propio usuario (GET /users/me/progress/exercises/:exerciseId).
+// El ejercicio tiene que existir en el catalogo (404 si no, o si esta borrado). Si existe pero el usuario
+// nunca lo ha hecho, responde 200 con todo a 0 y la lista de puntos vacia
+const readExerciseStats = async (req: Request<{ exerciseId: string }>, res: Response, next: NextFunction) => {
+    try {
+        // Esta ruta es solo para USER, asi que ve solo los ejercicios activos (isAdmin: false)
+        const exercise = await ExerciseService.getExerciseById(req.params.exerciseId, false);
+
+        if (!exercise) {
+            return res.status(404).json({ message: 'not found' });
+        }
+
+        const stats = await ProgressService.getExerciseStats(req.user!.id, exercise);
+
+        res.status(200).json({ stats });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export default { readProgress, readExerciseStats };

@@ -1,6 +1,7 @@
 import express from 'express';
 import controller from '../controllers/Progress';
 
+import { ValidateId } from '../middleware/Joi';
 import { RequireRole } from '../middleware/RequireRole';
 
 // Ruta del progreso del propio usuario. Se monta en /users/me/progress (ver server.ts)
@@ -51,5 +52,68 @@ router.use(RequireRole('USER'));
  *       403: { $ref: '#/components/responses/Forbidden' }
  */
 router.get('/', controller.readProgress);
+
+/**
+ * @openapi
+ * /users/me/progress/exercises/{exerciseId}:
+ *   get:
+ *     tags: [My progress]
+ *     summary: Muestra mis estadísticas de un ejercicio
+ *     description: >
+ *       Récords y evolución del usuario de la sesión en un ejercicio del catálogo, calculados con sus entrenamientos
+ *       (los de otros usuarios no cuentan). `maxWeight` es el peso más alto que ha levantado y `bestSet` la serie con
+ *       más peso (con el mismo peso, la de más repeticiones; si siguen empatadas, la más antigua). `totalVolume` es la
+ *       suma de repeticiones x peso de todas sus series. `points` tiene un punto por entrenamiento, del más antiguo al más
+ *       reciente, con la fecha de inicio del entrenamiento. Un entrenamiento donde el ejercicio salió sin ninguna serie no
+ *       cuenta. Si el usuario nunca ha hecho el ejercicio, responde 200 con todo a 0, `bestSet` null y `points` vacío.
+ *       Si el ejercicio no existe en el catálogo (o está borrado), 404.
+ *     parameters:
+ *       - in: path
+ *         name: exerciseId
+ *         required: true
+ *         schema: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+ *     responses:
+ *       200:
+ *         description: Las estadísticas del ejercicio
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 stats:
+ *                   type: object
+ *                   properties:
+ *                     exercise:
+ *                       type: object
+ *                       properties:
+ *                         _id: { type: string, example: 6ab2d1ad9ada2730451295a7 }
+ *                         name: { type: string, example: Press banca }
+ *                         category: { type: string, example: CHEST }
+ *                     maxWeight: { type: number, example: 80 }
+ *                     bestSet:
+ *                       type: object
+ *                       nullable: true
+ *                       properties:
+ *                         reps: { type: integer, example: 5 }
+ *                         weight: { type: number, example: 80 }
+ *                         date: { type: string, format: date-time }
+ *                     totalVolume: { type: number, example: 5400 }
+ *                     totalSets: { type: integer, example: 12 }
+ *                     sessions: { type: integer, example: 3 }
+ *                     points:
+ *                       type: array
+ *                       items:
+ *                         type: object
+ *                         properties:
+ *                           date: { type: string, format: date-time }
+ *                           sets: { type: integer, example: 4 }
+ *                           maxWeight: { type: number, example: 75 }
+ *                           volume: { type: number, example: 1800 }
+ *       400: { $ref: '#/components/responses/BadRequest' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ */
+router.get('/exercises/:exerciseId', ValidateId('exerciseId'), controller.readExerciseStats);
 
 export = router;
