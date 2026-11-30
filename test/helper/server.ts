@@ -63,7 +63,8 @@ const waitForPing = async (baseUrl: string, child: ChildProcess, output: () => s
     throw new Error(`La API no respondio en 30 segundos:\n${output()}`);
 };
 
-export const startTestServer = async (): Promise<TestServer> => {
+// Variables de entorno extra para un test concreto (por ejemplo, un limite de intentos pequeño)
+export const startTestServer = async (extraEnv: Record<string, string> = {}): Promise<TestServer> => {
     const mongo = await MongoMemoryServer.create();
     const port = await freePort();
     const baseUrl = `http://127.0.0.1:${port}`;
@@ -80,7 +81,10 @@ export const startTestServer = async (): Promise<TestServer> => {
             MONGO_URL: mongoUrl,
             // Secretos de juguete: los tokens que se firman con ellos no valen fuera de estos tests
             JWT_SECRET: 'test-access-secret',
-            JWT_REFRESH_SECRET: 'test-refresh-secret'
+            JWT_REFRESH_SECRET: 'test-refresh-secret',
+            // Limite muy alto para que los tests que entran muchas veces no se topen con el 429
+            AUTH_RATE_LIMIT_MAX: '1000',
+            ...extraEnv
         },
         stdio: ['ignore', 'pipe', 'pipe']
     });

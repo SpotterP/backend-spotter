@@ -3,16 +3,17 @@ import express from 'express';
 import controller from '../controllers/Auth';
 
 import { Schemas, ValidateJoi } from '../middleware/Joi';
+import { AuthLimiter, RefreshLimiter } from '../middleware/RateLimit';
 import { VerifyToken } from '../middleware/VerifyToken';
 
 // Rutas de autenticacion. Son publicas: no piden token (refresh se autentica con su propio
 // refresh token, que va en el body). Cada una valida el body con Joi y llama a su controlador.
 const router = express.Router();
-router.post('/register', ValidateJoi(Schemas.auth.register), controller.register);
-router.post('/login', ValidateJoi(Schemas.auth.login), controller.login);
+router.post('/register', AuthLimiter, ValidateJoi(Schemas.auth.register), controller.register);
+router.post('/login', AuthLimiter, ValidateJoi(Schemas.auth.login), controller.login);
 // El login del backoffice: el mismo cuerpo que /auth/login, pero solo entra un ADMIN
-router.post('/admin/login', ValidateJoi(Schemas.auth.login), controller.adminLogin);
-router.post('/refresh', ValidateJoi(Schemas.auth.refresh), controller.refresh);
+router.post('/admin/login', AuthLimiter, ValidateJoi(Schemas.auth.login), controller.adminLogin);
+router.post('/refresh', RefreshLimiter, ValidateJoi(Schemas.auth.refresh), controller.refresh);
 // Cerrar sesion. A diferencia de las otras cuatro, esta si pide el access token: hay que saber
 // de quien es la sesion. Sube la version de tokens del usuario, asi que el access token y el
 // refresh token que ya existian dejan de valer en la siguiente peticion, en este dispositivo
@@ -44,6 +45,7 @@ export = router;
  *             schema: { type: object, properties: { user: { $ref: '#/components/schemas/User' } } }
  *       409: { $ref: '#/components/responses/Conflict' }
  *       422: { $ref: '#/components/responses/Unprocessable' }
+ *       429: { $ref: '#/components/responses/TooManyRequests' }
  *
  * /auth/login:
  *   post:
@@ -62,6 +64,7 @@ export = router;
  *       200: { $ref: '#/components/responses/LoginOk' }
  *       401: { $ref: '#/components/responses/BadCredentials' }
  *       422: { $ref: '#/components/responses/Unprocessable' }
+ *       429: { $ref: '#/components/responses/TooManyRequests' }
  *
  * /auth/admin/login:
  *   post:
@@ -81,6 +84,7 @@ export = router;
  *       401: { $ref: '#/components/responses/BadCredentials' }
  *       403: { $ref: '#/components/responses/Forbidden' }
  *       422: { $ref: '#/components/responses/Unprocessable' }
+ *       429: { $ref: '#/components/responses/TooManyRequests' }
  *
  * /auth/refresh:
  *   post:
@@ -103,6 +107,7 @@ export = router;
  *             example: { token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9... }
  *       401: { $ref: '#/components/responses/Unauthorized' }
  *       422: { $ref: '#/components/responses/Unprocessable' }
+ *       429: { $ref: '#/components/responses/TooManyRequests' }
  *
  * /auth/logout:
  *   post:
