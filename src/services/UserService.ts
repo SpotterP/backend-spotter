@@ -1,6 +1,7 @@
 import { HydratedDocument } from 'mongoose';
 
 import User, { IUser, IUserModel } from '../models/User';
+import { verifyPassword } from '../utils/password';
 import { buildPageInfo, buildSort, escapeRegex, getSkip } from '../utils/pagination';
 
 // Datos que hacen falta para crear un usuario.
@@ -38,6 +39,59 @@ export const getMe = (userId: string): Promise<HydratedDocument<IUserModel> | nu
 
     // El rol va en la respuesta para que la app no tenga que guardarlo del login ni suponerlo
     return User.findOne({ _id: userId, isDeleted: false }).select('name email role');
+
+};
+
+// El usuario edita su propio perfil: nombre y/o email. El rol no se toca nunca por aqui.
+// Si el email ya lo usa otro usuario activo, MongoDB lanza un error 11000 y el ErrorHandler responde 409.
+// Devuelve el perfil ya actualizado (con la misma forma que getMe) o null si el usuario ya no existe.
+export const updateMe = async (userId: string, data: { name?: string; email?: string }): Promise<HydratedDocument<IUserModel> | null> => {
+
+    const user = await User.findOne({ _id: userId, isDeleted: false });
+
+    if (!user) {
+
+        return null;
+
+    }
+
+    Object.assign(user, data);
+
+    await user.save();
+
+    return getMe(userId);
+
+};
+
+// El usuario cambia su propia contraseña. Hay que dar la actual: asi, si alguien se encuentra la
+// sesion abierta o roba el token, no puede cambiar la contraseña sin saberla.
+// Devuelve null si el usuario ya no existe y 'WRONG_PASSWORD' si la actual no es correcta.
+// Al cambiarla sube la version de tokens, asi que todas sus sesiones se cierran, tambien esta:
+// hay que volver a iniciar sesion con la contraseña nueva.
+export const changePassword = async (userId: string, currentPassword: string, newPassword: string) => {
+
+    // La contraseña tiene select: false en el modelo, asi que hay que pedirla a proposito
+    const user = await User.findOne({ _id: userId, isDeleted: false }).select('+password');
+
+    if (!user) {
+
+        return null;
+
+    }
+
+    if (!(await verifyPassword(currentPassword, user.password))) {
+
+        return 'WRONG_PASSWORD' as const;
+
+    }
+
+    // El hook pre('save') del modelo cifra la contraseña nueva
+    user.password = newPassword;
+    user.tokenVersion = (user.tokenVersion ?? 0) + 1;
+
+    await user.save();
+
+    return user;
 
 };
 
@@ -159,6 +213,10 @@ export default {
     getUserById,
 
     getMe,
+
+    updateMe,
+
+    changePassword,
 
     updateUser,
 

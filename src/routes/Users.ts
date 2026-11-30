@@ -2,6 +2,7 @@ import express from 'express';
 import controller from '../controllers/Users';
 
 import { Schemas, ValidateId, ValidateJoi, ValidateQuery } from '../middleware/Joi';
+import { AuthLimiter } from '../middleware/RateLimit';
 import { RequireRole } from '../middleware/RequireRole';
 
 // Agrupa las rutas relacionadas con los usuarios.
@@ -201,6 +202,73 @@ router.delete('/hard', RequireRole('ADMIN'), ValidateJoi(Schemas.bulkDelete), co
 
 // Perfil del usuario de la sesion. Tiene que ir ANTES de /:userId, porque si no "me" se tomaria como un id
 router.get('/me', controller.readMe);
+
+/**
+ * @openapi
+ * /users/me:
+ *   put:
+ *     tags: [Users]
+ *     summary: Edita mi perfil
+ *     description: >
+ *       El usuario de la sesión cambia su nombre y/o su email (al menos uno). El rol no se puede cambiar:
+ *       si se envía, la API responde 422. El usuario sale del token, así que cada uno solo edita el suyo.
+ *       Lo puede usar cualquier usuario con token.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema: { $ref: '#/components/schemas/UpdateMeInput' }
+ *     responses:
+ *       200:
+ *         description: Mi perfil ya actualizado
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 user:
+ *                   type: object
+ *                   properties:
+ *                     _id: { type: string, example: 6ab3f2fe9c500204a7d5f8a1 }
+ *                     name: { type: string, example: Marta }
+ *                     email: { type: string, example: marta@example.com }
+ *                     role: { type: string, enum: [ADMIN, USER], example: USER }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ *       409: { $ref: '#/components/responses/Conflict' }
+ *       422: { $ref: '#/components/responses/Unprocessable' }
+ */
+
+// Editar mi perfil. Tambien va ANTES de /:userId, porque ahi PUT es solo para ADMIN
+router.put('/me', ValidateJoi(Schemas.user.updateMe), controller.updateMe);
+
+/**
+ * @openapi
+ * /users/me/password:
+ *   put:
+ *     tags: [Users]
+ *     summary: Cambia mi contraseña
+ *     description: >
+ *       Hay que enviar la contraseña actual y la nueva (8 caracteres o más). Si la actual no es correcta responde
+ *       400 con code WRONG_PASSWORD (no es un 401, para que los clientes no lo tomen por una sesión caducada).
+ *       Al cambiarla se cierran todas las sesiones del usuario, también esta: hay que iniciar sesión con la contraseña nueva.
+ *       Tiene límite de intentos por IP, igual que el login.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema: { $ref: '#/components/schemas/ChangePasswordInput' }
+ *     responses:
+ *       204: { description: Contraseña cambiada }
+ *       400: { description: La contraseña actual no es correcta, content: { application/json: { example: { message: La contraseña actual no es correcta, code: WRONG_PASSWORD } } } }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ *       422: { $ref: '#/components/responses/Unprocessable' }
+ *       429: { $ref: '#/components/responses/TooManyRequests' }
+ */
+
+// Cambiar mi contraseña. Con limite de intentos: con un token robado se podria ir probando la contraseña actual
+router.put('/me/password', AuthLimiter, ValidateJoi(Schemas.user.changePassword), controller.changeMyPassword);
 
 /**
  * @openapi
