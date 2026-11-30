@@ -15,6 +15,9 @@ import mongoose from 'mongoose';
 export interface TestServer {
     baseUrl: string;
     mongoUrl: string;
+    // Todo lo que la API ha escrito en la consola hasta ahora. Sin servidor de correo, el correo de
+    // recuperar la contraseña sale ahi, y los tests lo leen para sacar el enlace
+    output: () => string;
     // Cierra el servidor y el Mongo. Se llama siempre, aunque un test falle
     close: () => Promise<void>;
 }
@@ -109,7 +112,7 @@ export const startTestServer = async (extraEnv: Record<string, string> = {}): Pr
         throw error;
     }
 
-    return { baseUrl, mongoUrl, close };
+    return { baseUrl, mongoUrl, output: () => output, close };
 };
 
 // Cambia el rol de un usuario ya creado. No hay forma de hacerlo por HTTP a proposito (nadie se
@@ -120,6 +123,34 @@ export const setUserRole = async (mongoUrl: string, email: string, role: 'ADMIN'
 
     try {
         const result = await connection.collection('users').updateOne({ email }, { $set: { role } });
+
+        if (result.matchedCount !== 1) {
+            throw new Error(`No hay ningun usuario con el email ${email}`);
+        }
+    } finally {
+        await connection.close();
+    }
+};
+
+// Lee un usuario tal cual esta en la base (con la contraseña y los campos ocultos), para comprobar
+// lo que no se ve por HTTP, por ejemplo que el token de recuperar la contraseña se guarda con hash.
+export const readRawUser = async (mongoUrl: string, email: string) => {
+    const connection = await mongoose.createConnection(mongoUrl).asPromise();
+
+    try {
+        return await connection.collection('users').findOne({ email });
+    } finally {
+        await connection.close();
+    }
+};
+
+// Cambia campos de un usuario ya creado, por la puerta de atras (por ejemplo, dejar un token
+// caducado sin esperar una hora, o marcar un usuario como borrado)
+export const updateRawUser = async (mongoUrl: string, email: string, changes: Record<string, unknown>) => {
+    const connection = await mongoose.createConnection(mongoUrl).asPromise();
+
+    try {
+        const result = await connection.collection('users').updateOne({ email }, { $set: changes });
 
         if (result.matchedCount !== 1) {
             throw new Error(`No hay ningun usuario con el email ${email}`);

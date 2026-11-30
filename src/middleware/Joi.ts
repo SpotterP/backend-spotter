@@ -178,6 +178,17 @@ export const Schemas = {
         // Refresh: el refresh token que se recibio al hacer login
         refresh: Joi.object<{ refreshToken: string }>({
             refreshToken: Joi.string().required()
+        }),
+
+        // Recuperar la contraseña, paso 1: el email de la cuenta
+        forgotPassword: Joi.object({
+            email: Joi.string().email().required().example('ana@example.com')
+        }),
+
+        // Recuperar la contraseña, paso 2: el token que llego por correo y la contraseña nueva
+        resetPassword: Joi.object({
+            token: Joi.string().required().example('9f2c0a5e7b1d4c8e6a3f0b2d5c7e9a1b4d6f8a0c2e4b6d8f0a1c3e5b7d9f1a3c'),
+            newPassword: Joi.string().min(8).required().example('seminari8-nueva')
         })
     },
 

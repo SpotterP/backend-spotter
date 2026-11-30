@@ -19,9 +19,13 @@ router.post('/refresh', RefreshLimiter, ValidateJoi(Schemas.auth.refresh), contr
 // refresh token que ya existian dejan de valer en la siguiente peticion, en este dispositivo
 // y en cualquier otro donde tuviera la sesion abierta.
 router.post('/logout', VerifyToken, controller.logout);
+// Recuperar la contraseña. Son publicas (no hay sesion si se ha olvidado la contraseña) y llevan el
+// mismo limite de intentos que el login, para que nadie las use para llenar de correos a otra persona
+router.post('/forgot-password', AuthLimiter, ValidateJoi(Schemas.auth.forgotPassword), controller.forgotPassword);
+router.post('/reset-password', AuthLimiter, ValidateJoi(Schemas.auth.resetPassword), controller.resetPassword);
 export = router;
 
-// Documentacion de Swagger de las cinco rutas.
+// Documentacion de Swagger de las siete rutas.
 // security: [] quita el candado: son las unicas rutas que no necesitan token.
 
 /**
@@ -122,4 +126,44 @@ export = router;
  *       204:
  *         description: Sesion cerrada. Los tokens anteriores ya no sirven.
  *       401: { $ref: '#/components/responses/Unauthorized' }
+ *
+ * /auth/forgot-password:
+ *   post:
+ *     tags: [Auth]
+ *     summary: Pide un correo para recuperar la contraseña
+ *     description: >
+ *       Si el email es de un usuario activo, se le envia un correo con un enlace y un codigo de un solo uso que caducan
+ *       en 1 hora. Responde 204 exista el email o no, para no revelar que emails estan registrados. Pedir otro correo anula
+ *       el anterior. Con limite de intentos por IP, igual que el login. Sin servidor de correo (SMTP_HOST), en desarrollo el
+ *       correo se escribe en la consola de la API.
+ *     security: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema: { $ref: '#/components/schemas/ForgotPasswordInput' }
+ *     responses:
+ *       204: { description: Peticion recibida (haya o no una cuenta con ese email) }
+ *       422: { $ref: '#/components/responses/Unprocessable' }
+ *       429: { $ref: '#/components/responses/TooManyRequests' }
+ *
+ * /auth/reset-password:
+ *   post:
+ *     tags: [Auth]
+ *     summary: Elige una contraseña nueva con el token del correo
+ *     description: >
+ *       Con el token que llego por correo y una contraseña nueva (8 caracteres o mas). El token se gasta al usarlo. Se cierran
+ *       todas las sesiones del usuario, asi que hay que iniciar sesion con la contraseña nueva. Si el token no existe, ya se uso o ha
+ *       caducado, responde 400 con code INVALID_RESET_TOKEN (no es un 401, para que los clientes no lo tomen por una sesion caducada).
+ *     security: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema: { $ref: '#/components/schemas/ResetPasswordInput' }
+ *     responses:
+ *       204: { description: Contraseña cambiada }
+ *       400: { description: El enlace no es valido o ha caducado, content: { application/json: { example: { message: El enlace no es válido o ha caducado, code: INVALID_RESET_TOKEN } } } }
+ *       422: { $ref: '#/components/responses/Unprocessable' }
+ *       429: { $ref: '#/components/responses/TooManyRequests' }
  */

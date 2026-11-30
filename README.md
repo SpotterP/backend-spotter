@@ -61,6 +61,8 @@ Todo salvo `/auth/*`, `/ping` y `/api-docs` pide el token en la cabecera `Author
 | POST | `/auth/register` | cualquiera | Crea un usuario `USER`: 201 `{ user }`, sin token |
 | POST | `/auth/login` | cualquiera | Devuelve `{ token, refreshToken, user }` o 401 |
 | POST | `/auth/admin/login` | solo `ADMIN` | Login del backoffice: 200 igual que `/auth/login`, 401 si las credenciales no son correctas, 403 si el usuario no es `ADMIN` |
+| POST | `/auth/forgot-password` | cualquiera | Pide el correo para recuperar la contraseña con `{ email }`: **204 exista el email o no** (no revela qué emails están registrados). Con límite de intentos |
+| POST | `/auth/reset-password` | cualquiera | Elige la contraseña nueva con `{ token, newPassword }` (8 caracteres o más): 204. Token no válido, ya usado o caducado: **400** con `code: INVALID_RESET_TOKEN`. Cierra todas las sesiones. Con límite de intentos |
 | POST | `/auth/refresh` | su refresh token | Devuelve un `{ token }` nuevo o 401 |
 | GET | `/users` | cualquier sesión | Lista de usuarios: solo `_id` y `name`. Un `ADMIN` ve todos; el resto, solo los activos |
 | POST | `/users` | `ADMIN` | Crea un usuario: 201 `{ user }` |
@@ -127,6 +129,17 @@ Los cuerpos que se envían:
 - **CORS:** con `CORS_ORIGIN` puesto, solo se acepta ese origen. En producción, con `*` la API arranca pero avisa en el log.
 - **Secretos:** con `NODE_ENV=production`, `JWT_SECRET` y `JWT_REFRESH_SECRET` tienen que tener al menos 32 caracteres; si no, la API no arranca y dice cuál cambiar.
 
+## Recuperar la contraseña
+
+1. `POST /auth/forgot-password` con el email. Si es de un usuario activo, se le envía un correo con un **enlace** (`WEB_URL/restablecer?token=...`) y el mismo **código** para pegarlo en la app. Caducan en 1 hora y son de un solo uso. Pedir otro correo anula el anterior.
+2. `POST /auth/reset-password` con el token y la contraseña nueva. Se gasta el token y se cierran todas las sesiones del usuario.
+
+- En la base solo se guarda el **hash** del token (`passwordResetTokenHash`) y su caducidad, nunca el token.
+- El correo se envía por SMTP si `SMTP_HOST` está en el `.env` (ver `.env.example`). Si no: **en desarrollo el correo se escribe en la consola de la API**, así se prueba sin servidor de correo; **en producción no se envía** y se avisa en el log (el correo no se escribe porque el enlace da acceso a la cuenta).
+- Un token que no vale responde 400 y no 401, porque los clientes entienden un 401 como "tu sesión ya no vale".
+- Los dos endpoints tienen el límite de intentos del login, para que nadie los use para llenar de correos a otra persona. El contador es por IP: no hay todavía un límite por email.
+- Al desplegar hay que poner `WEB_URL` (la web de producción) y los datos del servidor de correo.
+
 ## Tiempo real (Socket.IO)
 
 La API avisa en tiempo real cuando un usuario guarda un entrenamiento. Socket.IO va sobre el mismo servidor y el mismo puerto que la API.
@@ -167,7 +180,7 @@ src/
   controllers/     Leen la petición (req), llaman al servicio y eligen la respuesta (res)
     Auth.ts, Users.ts, Exercise.ts, Workout.ts
   services/        Leen y escriben en la base de datos a través de los modelos. No saben que existe HTTP
-    AuthService.ts, UserService.ts, ExerciseService.ts, WorkoutService.ts
+    AuthService.ts, UserService.ts, ExerciseService.ts, WorkoutService.ts, MailService.ts (envío de correo)
   models/          Esquemas de Mongoose: qué campos tiene cada documento y de qué tipo
     User.ts, Exercise.ts, Workout.ts
   middleware/      Lo que se ejecuta entre la ruta y el controlador
@@ -176,7 +189,7 @@ src/
     Joi.ts           Guardas: validan el body (422) y el id de la URL (400)
     SocketAuth.ts    Comprueba el token en la conexion de Socket.IO y la rechaza si no vale
     Cors.ts          Cabeceras de CORS, configuradas con CORS_ORIGIN
-    RateLimit.ts     Límite de intentos por IP en login, registro y refresh (429)
+    RateLimit.ts     Límite de intentos por IP en login, registro, refresh y recuperar contraseña (429)
     Logger.ts        Escribe en consola cada petición y su código de respuesta
     ErrorHandler.ts  Convierte cualquier error en su código: 400, 401, 404, 409, 422 o 500
   types/           Tipos compartidos: el payload de los tokens, y req.user de Express
