@@ -95,4 +95,33 @@ const logout = async (req: Request, res: Response, next: NextFunction) => {
     }
 };
 
-export default { register, login, adminLogin, refresh, logout };
+// Recuperar la contraseña, paso 1: pide el correo con el enlace.
+// Responde 204 exista el email o no, para no revelar que emails estan registrados
+const forgotPassword = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        await AuthService.forgotPassword(req.body.email);
+
+        res.status(204).send();
+    } catch (error) {
+        next(error);
+    }
+};
+
+// Recuperar la contraseña, paso 2: elige la contraseña nueva con el token del correo
+const resetPassword = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const user = await AuthService.resetPassword(req.body.token, req.body.newPassword);
+
+        if (user) {
+            res.status(204).send();
+        } else {
+            // 400: el token no vale (no existe, ya se uso o ha caducado). No se dice cual de las tres.
+            // Es un 400 y no un 401: los clientes entienden un 401 como "tu sesion ya no vale"
+            res.status(400).json({ message: 'El enlace no es válido o ha caducado', code: 'INVALID_RESET_TOKEN' });
+        }
+    } catch (error) {
+        next(error);
+    }
+};
+
+export default { register, login, adminLogin, refresh, logout, forgotPassword, resetPassword };

@@ -12,6 +12,8 @@ import { config } from './config';
 const { swagger: registerInput } = j2s(Schemas.auth.register);
 const { swagger: loginInput } = j2s(Schemas.auth.login);
 const { swagger: refreshInput } = j2s(Schemas.auth.refresh);
+const { swagger: forgotPasswordInput } = j2s(Schemas.auth.forgotPassword);
+const { swagger: resetPasswordInput } = j2s(Schemas.auth.resetPassword);
 const { swagger: userInput } = j2s(Schemas.user.create);
 const { swagger: updateMeInput } = j2s(Schemas.user.updateMe);
 const { swagger: changePasswordInput } = j2s(Schemas.user.changePassword);
@@ -200,6 +202,8 @@ const swaggerDocument = swaggerJsdoc({
                 RegisterInput: registerInput,
                 LoginInput: loginInput,
                 RefreshInput: refreshInput,
+                ForgotPasswordInput: forgotPasswordInput,
+                ResetPasswordInput: resetPasswordInput,
                 UserInput: userInput,
                 UpdateMeInput: updateMeInput,
                 ChangePasswordInput: changePasswordInput,

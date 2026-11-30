@@ -60,6 +60,17 @@ const AUTH_RATE_LIMIT_WINDOW_MINUTES = process.env.AUTH_RATE_LIMIT_WINDOW_MINUTE
 const JWT_EXPIRES_IN = (process.env.JWT_EXPIRES_IN || '15m') as SignOptions['expiresIn'];
 const JWT_REFRESH_EXPIRES_IN = (process.env.JWT_REFRESH_EXPIRES_IN || '7d') as SignOptions['expiresIn'];
 
+// Direccion de la web a la que lleva el enlace del correo de recuperar la contraseña
+const WEB_URL = (process.env.WEB_URL || 'http://localhost:5173').replace(/\/+$/, '');
+
+// Servidor de correo (SMTP) para enviar el correo de recuperar la contraseña. Si SMTP_HOST no esta,
+// no se envia nada: en desarrollo el correo se escribe en la consola y en produccion no se envia.
+const SMTP_HOST = process.env.SMTP_HOST;
+const SMTP_PORT = process.env.SMTP_PORT ? Number(process.env.SMTP_PORT) : 587;
+const SMTP_USER = process.env.SMTP_USER;
+const SMTP_PASS = process.env.SMTP_PASS;
+const SMTP_FROM = process.env.SMTP_FROM || 'Spotter <no-reply@spotter.local>';
+
 export const config = {
     mongo: {
         url: MONGO_URL
@@ -70,6 +81,14 @@ export const config = {
     },
     cors: {
         origin: CORS_ORIGIN
+    },
+    mail: {
+        webUrl: WEB_URL,
+        host: SMTP_HOST,
+        port: SMTP_PORT,
+        user: SMTP_USER,
+        pass: SMTP_PASS,
+        from: SMTP_FROM
     },
     security: {
         trustProxy: TRUST_PROXY,

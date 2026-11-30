@@ -23,6 +23,13 @@ export interface IUser {
     // los tokens firmados antes (ver VerifyToken y POST /auth/logout). Opcional porque los
     // documentos que ya estaban en la base no tienen el campo y valen como version 0.
     tokenVersion?: number;
+
+    // Recuperar la contraseña: del token que se envia por correo solo se guarda su hash (como con
+    // las contraseñas, si alguien lee la base de datos no puede usarlo) y cuando caduca.
+    // Son opcionales: solo existen mientras hay una recuperacion pedida y sin usar.
+    passwordResetTokenHash?: string;
+
+    passwordResetExpires?: Date;
 }
 
 // Esta interfaz junta los datos del usuario con las propiedades de un documento de MongoDB
@@ -51,6 +58,11 @@ const UserSchema: Schema = new Schema(
         // de valer de inmediato (no hay que esperar a que caduquen).
         tokenVersion: { type: Number, default: 0 },
 
+        // Hash del token de recuperar la contraseña y su caducidad. No salen en las consultas
+        // (select: false): para leerlos hay que pedirlos a proposito
+        passwordResetTokenHash: { type: String, select: false },
+        passwordResetExpires: { type: Date, select: false },
+
         // Marca de borrado logico: no borramos el usuario de la base de datos, solo lo ocultamos
         isDeleted: { type: Boolean, default: false },
 
@@ -71,6 +83,8 @@ const UserSchema: Schema = new Schema(
             transform: (document, result: Record<string, unknown>) => {
                 delete result.password;
                 delete result.tokenVersion;
+                delete result.passwordResetTokenHash;
+                delete result.passwordResetExpires;
 
                 return result;
             }
