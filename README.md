@@ -64,6 +64,9 @@ Todo salvo `/auth/*`, `/ping` y `/api-docs` pide el token en la cabecera `Author
 | POST | `/auth/refresh` | su refresh token | Devuelve un `{ token }` nuevo o 401 |
 | GET | `/users` | cualquier sesión | Lista de usuarios: solo `_id` y `name`. Un `ADMIN` ve todos; el resto, solo los activos |
 | POST | `/users` | `ADMIN` | Crea un usuario: 201 `{ user }` |
+| GET | `/users/me` | cualquier sesión | Mi perfil: `{ user }` con `_id`, `name`, `email` y `role` |
+| PUT | `/users/me` | cualquier sesión | Edita mi nombre y/o mi email (al menos uno): 200 `{ user }`. El rol no se puede cambiar (422) y un email repetido da 409 |
+| PUT | `/users/me/password` | cualquier sesión | Cambia mi contraseña con `{ currentPassword, newPassword }` (8 caracteres o más): 204. Si la actual no es correcta, **400** con `code: WRONG_PASSWORD` (no es un 401, para que los clientes no cierren la sesión). Cierra todas las sesiones: hay que volver a entrar. Con límite de intentos |
 | GET | `/users/:userId` | `ADMIN` | Devuelve `{ user }` o 404 |
 | PUT | `/users/:userId` | `ADMIN` | Actualiza el usuario; devuelve `{ user }` y 404 si no existe |
 | DELETE | `/users/:userId` | `ADMIN` | Borrado lógico (`isDeleted`): 204 o 404. Un admin no puede borrarse a sí mismo |

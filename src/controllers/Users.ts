@@ -51,6 +51,42 @@ const readMe = async (req: Request, res: Response, next: NextFunction) => {
     }
 };
 
+// Función para que el usuario edite su propio perfil (PUT /users/me): nombre y/o email.
+// El id sale del token, asi que solo se puede editar el perfil propio
+const updateMe = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const user = await UserService.updateMe(req.user!.id, req.body);
+
+        if (user) {
+            res.status(200).json({ user });
+        } else {
+            res.status(404).json({ message: 'not found' });
+        }
+    } catch (error) {
+        // Si el email ya existe, el ErrorHandler responde 409
+        next(error);
+    }
+};
+
+// Función para que el usuario cambie su propia contraseña (PUT /users/me/password)
+const changeMyPassword = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const result = await UserService.changePassword(req.user!.id, req.body.currentPassword, req.body.newPassword);
+
+        if (result === null) {
+            res.status(404).json({ message: 'not found' });
+        } else if (result === 'WRONG_PASSWORD') {
+            // Es un 400 y no un 401: los clientes entienden un 401 como "tu sesion ya no vale" y cerrarian la sesion
+            res.status(400).json({ message: 'La contraseña actual no es correcta', code: 'WRONG_PASSWORD' });
+        } else {
+            // 204: se ha cambiado y no hay nada que devolver
+            res.status(204).send();
+        }
+    } catch (error) {
+        next(error);
+    }
+};
+
 // Función para buscar un usuario concreto a partir de su ID
 // El modelo quita la contraseña en el toJSON, asi que la respuesta nunca la lleva
 const readUser = async (req: Request<{ userId: string }>, res: Response, next: NextFunction) => {
@@ -185,4 +221,4 @@ const restoreUser = async (req: Request<{ userId: string }>, res: Response, next
 };
 
 // Exportamos todas las funciones para poder utilizarlas desde las rutas
-export default { listUsers, readMe, createUser, readUser, updateUser, softDeleteUser, restoreUser, hardDeleteUser, softDeleteManyUsers, hardDeleteManyUsers };
+export default { listUsers, readMe, updateMe, changeMyPassword, createUser, readUser, updateUser, softDeleteUser, restoreUser, hardDeleteUser, softDeleteManyUsers, hardDeleteManyUsers };

@@ -261,6 +261,19 @@ export const Schemas = {
             // El resto de campos son opcionales
             password: Joi.string().min(8),
             role: Joi.string().valid(...USER_ROLES)
+        }),
+
+        // Esquema para que un usuario edite su propio perfil: nombre y/o email, pero al menos uno.
+        // El rol no esta aqui, asi que si alguien lo envia Joi lo rechaza (nadie se asciende a si mismo)
+        updateMe: Joi.object({
+            name: Joi.string().trim().example('Marta'),
+            email: Joi.string().email().example('marta@example.com')
+        }).min(1),
+
+        // Esquema para cambiar mi contraseña: hay que dar la actual y la nueva, de 8 caracteres o mas
+        changePassword: Joi.object({
+            currentPassword: Joi.string().required().example('seminari7'),
+            newPassword: Joi.string().min(8).required().example('seminari8-nueva')
         })
     }
 };
