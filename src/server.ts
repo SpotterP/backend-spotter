@@ -12,6 +12,7 @@ import { VerifyToken } from './middleware/VerifyToken';
 import authRoutes from './routes/Auth';
 import exerciseRoutes from './routes/Exercise';
 import workoutRoutes from './routes/Workout';
+import workoutTemplateRoutes from './routes/WorkoutTemplate';
 import myWorkoutRoutes from './routes/MyWorkouts';
 import sessionRoutes from './routes/Session';
 import progressRoutes from './routes/Progress';
@@ -62,6 +63,8 @@ const StartServer = () => {
     // Las escrituras siguen siendo solo de ADMIN y eso se comprueba en cada router.
     router.use('/exercises', VerifyToken, exerciseRoutes);
     router.use('/workouts', VerifyToken, workoutRoutes);
+    // Plantillas de rutina: las ve cualquier sesion y las copia un USER a sus rutinas
+    router.use('/workout-templates', VerifyToken, workoutTemplateRoutes);
     // La lista de usuarios (solo id y nombre) la puede consultar cualquier usuario autenticado.
     // Las escrituras (POST y PUT) y el detalle por id son solo para ADMIN, y eso se comprueba
     // en src/routes/Users.ts, porque aquí el montaje es el mismo para todas las rutas del router.

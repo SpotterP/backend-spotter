@@ -159,3 +159,17 @@ export const updateRawUser = async (mongoUrl: string, email: string, changes: Re
         await connection.close();
     }
 };
+
+// Inserta un documento tal cual en una coleccion, por la puerta de atras (por ejemplo una plantilla de rutina,
+// que no tiene ruta para crearla: las carga el seed)
+export const insertRawDocument = async (mongoUrl: string, collection: string, document: Record<string, unknown>) => {
+    const connection = await mongoose.createConnection(mongoUrl).asPromise();
+
+    try {
+        const result = await connection.collection(collection).insertOne(document);
+
+        return String(result.insertedId);
+    } finally {
+        await connection.close();
+    }
+};
