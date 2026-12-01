@@ -152,7 +152,8 @@ const handle = async (config: StorageConfig, store: Store, req: IncomingMessage,
 
 const sendError = (req: IncomingMessage, res: ServerResponse, error: unknown, requestId: string, resource = ''): void => {
     const s3Error = error instanceof S3Error ? error : errors.internal();
-    if (!(error instanceof S3Error)) log(`ERROR ${req.method} ${req.url}: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
+    // Sin la query: en una URL prefirmada lleva la firma y no debe quedar en el log
+    if (!(error instanceof S3Error)) log(`ERROR ${req.method} ${(req.url ?? '').split('?')[0]}: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
 
     if (res.headersSent) {
         res.destroy();

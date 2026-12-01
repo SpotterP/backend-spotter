@@ -124,6 +124,16 @@ const parseAmzDate = (value: string): Date | undefined => {
 
 const buildStringToSign = (amzDate: string, scope: string, canonicalRequest: string): string => [ALGORITHM, amzDate, scope, sha256Hex(canonicalRequest)].join('\n');
 
+// Como en S3, toda cabecera x-amz-* que llegue tiene que ir firmada. Si no, alguien podría coger una URL
+// prefirmada para subir un fichero y añadirle, por ejemplo, x-amz-copy-source para copiar un objeto privado.
+const requireSignedAmzHeaders = (headers: Map<string, string>, signedList: string[], malformed: (message: string) => Error, allowUnsigned: string[] = []) => {
+    for (const name of headers.keys()) {
+        if (name.startsWith('x-amz-') && !signedList.includes(name) && !allowUnsigned.includes(name)) {
+            throw malformed(`There were headers present in the request which were not signed: ${name}`);
+        }
+    }
+};
+
 const checkCredential = (credential: string, amzDate: string, config: StorageConfig, malformed: (message: string) => Error) => {
     // Credential = <access key>/<fecha>/<región>/s3/aws4_request
     const parts = credential.split('/');
@@ -181,6 +191,7 @@ const authenticateHeader = (request: SignedRequest, headers: Map<string, string>
 
     const signedList = signedHeaders.split(';');
     if (!signedList.includes('host')) throw errors.authorizationMalformed('The host header must be signed.');
+    requireSignedAmzHeaders(headers, signedList, errors.accessDenied);
 
     const canonicalRequest = [
         request.method,
@@ -223,6 +234,8 @@ const authenticatePresigned = (request: SignedRequest, headers: Map<string, stri
 
     const signedList = signedHeaders.split(';');
     if (!signedList.includes('host')) throw errors.authorizationQueryMalformed('The host header must be signed.');
+    // En una URL prefirmada, x-amz-content-sha256 puede ir sin firmar (solo declara cómo va el cuerpo)
+    requireSignedAmzHeaders(headers, signedList, errors.accessDenied, ['x-amz-content-sha256']);
 
     // En una URL prefirmada el cuerpo no va firmado, salvo que el cliente mande su hash
     const payloadHash = headers.get('x-amz-content-sha256') ?? UNSIGNED_PAYLOAD;

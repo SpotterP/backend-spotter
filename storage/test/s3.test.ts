@@ -251,6 +251,19 @@ describe('servidor de ficheros (S3)', () => {
         assert.equal((await fetch(tampered)).status, 403);
     });
 
+    it('una URL prefirmada de subida no sirve para copiar un objeto privado (cabecera x-amz-* sin firmar)', async () => {
+        const url = await getSignedUrl(s3, new PutObjectCommand({ Bucket: 'exercise-media', Key: 'robado.txt' }), { expiresIn: 60 });
+
+        const attack = await fetch(url, { method: 'PUT', headers: { 'x-amz-copy-source': '/privado/secreto.txt' } });
+        assert.equal(attack.status, 403);
+        assert.equal((await fetch(`${server.url}/exercise-media/robado.txt`)).status, 404);
+
+        // La misma URL, usada como se firmó, sí sube el fichero
+        const upload = await fetch(url, { method: 'PUT', body: 'hola' });
+        assert.equal(upload.status, 200);
+        assert.equal(await (await fetch(`${server.url}/exercise-media/robado.txt`)).text(), 'hola');
+    });
+
     it('al borrar una imagen su dirección responde 404', async () => {
         await s3.send(new DeleteObjectCommand({ Bucket: 'exercise-media', Key: 'ejercicios/sentadilla-bulgara.gif' }));
         const response = await fetch(`${server.url}/exercise-media/ejercicios/sentadilla-bulgara.gif`);
