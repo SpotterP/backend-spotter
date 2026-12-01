@@ -184,6 +184,12 @@ socket.on('session:created', (session) => console.log('Entrenamiento nuevo', ses
 socket.on('connect_error', (error) => console.log('No se pudo conectar:', error.message));
 ```
 
+## Servidor de ficheros (fotos y GIFs)
+
+Las fotos y los GIFs de los ejercicios no van en MongoDB: van a un servidor de ficheros propio, compatible con S3 (como MinIO), que
+está en la carpeta [`storage/`](storage/README.md). Es un proyecto aparte, con su propio `package.json` y su propia imagen de Docker.
+En su README está cómo arrancarlo, cómo lo usa la API, cómo meterlo en el compose del VPS y cómo hacer la copia de seguridad.
+
 ## Estructura del proyecto
 
 ```
