@@ -5,6 +5,16 @@ import { NextFunction, Request, Response } from 'express';
 import { EXERCISE_CATEGORIES,  IExercise } from '../models/Exercise';
 import { DAYS_OF_WEEK } from '../models/Workout';
 import { IUser, USER_ROLES } from '../models/User';
+import { checkPassword } from '../utils/passwordRules';
+
+// Regla de contraseña segura para Joi: usa checkPassword y, si el body trae nombre o email,
+// tambien comprueba que la contraseña no los contenga
+const strongPassword = (value: string, helpers: Joi.CustomHelpers) => {
+    const body = helpers.state.ancestors[0] ?? {};
+    const message = checkPassword(value, body);
+
+    return message ? helpers.message({ custom: message }) : value;
+};
 
 // Funcion que se encarga de validar los datos que llegan en una petición
 // Recibe un esquema de Joi y comprueba que el body cumple sus condiciones
@@ -165,7 +175,7 @@ export const Schemas = {
         register: Joi.object<IUser>({
             name: Joi.string().trim().required().example('Ana'),
             email: Joi.string().email().required().example('ana@example.com'),
-            password: Joi.string().min(8).required().example('seminari7')
+            password: Joi.string().custom(strongPassword).required().example('seminari7')
         }),
 
         // Login: el email y la contraseña. Aqui no se comprueba la longitud de la contraseña:
@@ -188,7 +198,7 @@ export const Schemas = {
         // Recuperar la contraseña, paso 2: el token que llego por correo y la contraseña nueva
         resetPassword: Joi.object({
             token: Joi.string().required().example('9f2c0a5e7b1d4c8e6a3f0b2d5c7e9a1b4d6f8a0c2e4b6d8f0a1c3e5b7d9f1a3c'),
-            newPassword: Joi.string().min(8).required().example('seminari8-nueva')
+            newPassword: Joi.string().custom(strongPassword).required().example('seminari8-nueva')
         })
     },
 
@@ -256,7 +266,7 @@ export const Schemas = {
             email: Joi.string().email().required().example('ana@example.com'),
 
             // La contraseña es obligatoria al crear y tiene que tener al menos 8 caracteres
-            password: Joi.string().min(8).required().example('seminari7'),
+            password: Joi.string().custom(strongPassword).required().example('seminari7'),
 
             // El rol es opcional: si no se indica, el modelo asigna USER
             role: Joi.string().valid(...USER_ROLES).example('USER')
@@ -270,7 +280,7 @@ export const Schemas = {
             email: Joi.string().email().required(),
 
             // El resto de campos son opcionales
-            password: Joi.string().min(8),
+            password: Joi.string().custom(strongPassword),
             role: Joi.string().valid(...USER_ROLES)
         }),
 
@@ -284,7 +294,7 @@ export const Schemas = {
         // Esquema para cambiar mi contraseña: hay que dar la actual y la nueva, de 8 caracteres o mas
         changePassword: Joi.object({
             currentPassword: Joi.string().required().example('seminari7'),
-            newPassword: Joi.string().min(8).required().example('seminari8-nueva')
+            newPassword: Joi.string().custom(strongPassword).required().example('seminari8-nueva')
         })
     }
 };
