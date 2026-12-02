@@ -161,6 +161,11 @@ export const Schemas = {
             page: listQuery.page,
             limit: listQuery.limit
         }),
+        // Periodo de los musculos trabajados: fechas ISO, y el from tiene que ser anterior al to
+        muscles: Joi.object({
+            from: Joi.date().iso().required(),
+            to: Joi.date().iso().greater(Joi.ref('from')).required()
+        }),
         user: Joi.object({
             ...listQuery,
             // Los usuarios solo se pueden ordenar por nombre
