@@ -2,16 +2,18 @@ import mongoose from 'mongoose';
 import { config } from './config/config';
 import Logging from './library/Logging';
 import Exercise from './models/Exercise';
+import Food from './models/Food';
 import User from './models/User';
 import Workout from './models/Workout';
 import WorkoutTemplate from './models/WorkoutTemplate';
-import { exercisesSeed, templatesSeed, usersSeed, workoutsSeed } from './seed-data';
+import { exercisesSeed, foodsSeed, templatesSeed, usersSeed, workoutsSeed } from './seed-data';
 
 // Llena la base de datos con los datos de ejemplo de seed-data.ts.
 //
 //   npm run seed             inserta los datos solo si la base de datos está vacía
 //   npm run seed -- --reset  borra los usuarios, los ejercicios, las rutinas y las plantillas y vuelve a insertarlos
 //
+// Los alimentos tambien se añaden aparte, igual que las plantillas.
 // Las plantillas de rutina se añaden aparte: si no hay ninguna, se crean con los ejercicios que ya haya en la base,
 // aunque la base ya tenga datos (asi una base antigua las recibe sin tener que borrarla).
 //
@@ -31,6 +33,7 @@ const seed = async () => {
         const exercises = await Exercise.deleteMany({});
         const workouts = await Workout.deleteMany({});
         const templates = await WorkoutTemplate.deleteMany({});
+        await Food.deleteMany({});
         Logging.warning(`Borrados ${users.deletedCount} usuarios, ${exercises.deletedCount} ejercicios, ${workouts.deletedCount} rutinas y ${templates.deletedCount} plantillas`);
     }
 
@@ -41,6 +44,7 @@ const seed = async () => {
     if (usersInDb > 0 || exercisesInDb > 0 || workoutsInDb > 0) {
         Logging.warning('La base de datos ya tiene datos. Para rehacerla: npm run seed -- --reset');
         await seedTemplates();
+        await seedFoods();
         return;
     }
 
@@ -78,6 +82,7 @@ const seed = async () => {
     Logging.info(`Rutinas creadas: ${createdWorkouts.length}`);
 
     await seedTemplates();
+    await seedFoods();
 };
 
 // Crea las plantillas de rutina si no hay ninguna. Usa los ejercicios que haya en la base de datos, por su nombre:
@@ -103,6 +108,17 @@ const seedTemplates = async () => {
 
     const created = await WorkoutTemplate.insertMany(templates);
     Logging.info(`Plantillas de rutina creadas: ${created.length}`);
+};
+
+// Crea los alimentos si no hay ninguno, aunque la base ya tenga otros datos (asi una base antigua los recibe)
+const seedFoods = async () => {
+    if ((await Food.countDocuments()) > 0) {
+        Logging.info('Ya hay alimentos: no se crean otros');
+        return;
+    }
+
+    const created = await Food.create(foodsSeed);
+    Logging.info(`Alimentos creados: ${created.length}`);
 };
 
 seed()

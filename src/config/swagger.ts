@@ -22,6 +22,7 @@ const { swagger: exerciseInput } = j2s(Schemas.exercise.create);
 const { swagger: workoutInput } = j2s(Schemas.workout.create);
 const { swagger: workoutAdminInput } = j2s(Schemas.workout.adminCreate);
 const { swagger: sessionInput } = j2s(Schemas.session.create);
+const { swagger: mealInput } = j2s(Schemas.meal.create);
 
 // Lo que devuelve la API no es igual a lo que se envía: lleva el _id, las fechas que
 // pone MongoDB y las marcas del borrado lógico, que no se envían nunca en el body.
@@ -91,6 +92,32 @@ const sessionSchema = {
                 }
             }
         }
+    }
+};
+
+const foodSchema = {
+    type: 'object',
+    properties: {
+        _id: storedFields._id,
+        createdAt: storedFields.createdAt,
+        updatedAt: storedFields.updatedAt,
+        name: { type: 'string', example: 'Pollo a la plancha' },
+        caloriesPer100g: { type: 'number', example: 165 }
+    }
+};
+
+// Una comida apuntada lleva el alimento completo y las calorias ya calculadas
+const mealSchema = {
+    type: 'object',
+    properties: {
+        _id: storedFields._id,
+        createdAt: storedFields.createdAt,
+        updatedAt: storedFields.updatedAt,
+        user: { type: 'string', example: '6ab3f2fe9c500204a7d5f8a2' },
+        food: foodSchema,
+        grams: { type: 'number', example: 150 },
+        date: { type: 'string', example: '2026-12-02' },
+        calories: { type: 'integer', example: 248 }
     }
 };
 
@@ -192,6 +219,8 @@ const swaggerDocument = swaggerJsdoc({
             { name: 'Users', description: 'Usuarios del backoffice' },
             { name: 'My progress', description: 'Progreso del propio usuario: entrenamientos, días y ejercicios' },
             { name: 'My sessions', description: 'Entrenamientos realizados por el propio usuario' },
+            { name: 'Foods', description: 'Catálogo de alimentos con sus calorías por 100 g' },
+            { name: 'My meals', description: 'Comidas que apunta el propio usuario, con sus calorías' },
             { name: 'My workouts', description: 'Rutinas del propio usuario: crea, ve y toca solo las suyas' }
         ],
         // Por defecto todas las rutas piden el token (el candado de Swagger).
@@ -221,6 +250,9 @@ const swaggerDocument = swaggerJsdoc({
                 Workout: workoutSchema,
                 WorkoutPopulated: populatedWorkoutSchema,
                 SessionInput: sessionInput,
+                MealInput: mealInput,
+                Food: foodSchema,
+                Meal: mealSchema,
                 Session: sessionSchema
             },
             responses: {
