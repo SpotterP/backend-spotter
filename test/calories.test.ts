@@ -137,3 +137,45 @@ describe('calorias de un entreno', () => {
         assert.equal(reply.status, 401);
     });
 });
+
+describe('calorias de cada ejercicio', () => {
+    const leer = async (token: string, series: { exercise: string; n: number }[]) => {
+        const id = (await call(server.baseUrl, 'POST', '/users/me/sessions', token, entreno(series))).body!.session._id;
+
+        return (await call(server.baseUrl, 'GET', `/users/me/sessions/${id}`, token)).body!.session;
+    };
+
+    it('cada ejercicio trae sus calorias y la suma es el total del entreno', async () => {
+        const session = await leer(marta, [{ exercise: sentadilla, n: 3 }, { exercise: sinMet, n: 1 }]);
+
+        // Sentadilla: 6 x 62 x 0,75 h = 279. Sin MET: 5 x 62 x 0,25 h = 77,5 -> 78
+        assert.equal(session.exercises[0].caloriesBurned, 279);
+        assert.equal(session.exercises[1].caloriesBurned, 78);
+        assert.equal(session.caloriesBurned, 357);
+        assert.equal(session.exercises.reduce((sum: number, e: Json) => sum + e.caloriesBurned, 0), session.caloriesBurned);
+    });
+
+    it('mas series, mas calorias', async () => {
+        // La sentadilla tiene 4 series y el otro ejercicio 1: se lleva mas tiempo y mas calorias
+        const session = await leer(marta, [{ exercise: sentadilla, n: 4 }, { exercise: sinMet, n: 1 }]);
+
+        assert.ok(session.exercises[0].caloriesBurned > session.exercises[1].caloriesBurned);
+    });
+
+    it('sin peso, las de cada ejercicio son null', async () => {
+        const session = await leer(otra, [{ exercise: sentadilla, n: 3 }, { exercise: sinMet, n: 1 }]);
+
+        assert.equal(session.caloriesBurned, null);
+        assert.deepEqual(session.exercises.map((e: Json) => e.caloriesBurned), [null, null]);
+    });
+
+    it('la lista de entrenos tambien trae las de cada ejercicio', async () => {
+        const reply = await call(server.baseUrl, 'GET', '/users/me/sessions', marta);
+
+        for (const session of reply.body!.sessions) {
+            for (const item of session.exercises) {
+                assert.equal(typeof item.caloriesBurned, 'number');
+            }
+        }
+    });
+});

@@ -85,7 +85,9 @@ const sessionSchema = {
                 type: 'object',
                 properties: {
                     exercise: exerciseSchema,
-                    sets: { type: 'array', items: { type: 'object', properties: { reps: { type: 'integer', example: 10 }, weight: { type: 'number', example: 60 } } } }
+                    sets: { type: 'array', items: { type: 'object', properties: { reps: { type: 'integer', example: 10 }, weight: { type: 'number', example: 60 } } } },
+                    // Calorias estimadas de este ejercicio. La suma de todos es el caloriesBurned del entrenamiento
+                    caloriesBurned: { type: 'integer', nullable: true, example: 186 }
                 }
             }
         }

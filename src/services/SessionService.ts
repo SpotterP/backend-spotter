@@ -1,7 +1,7 @@
 import mongoose, { HydratedDocument } from 'mongoose';
 import User from '../models/User';
 import WorkoutSession, { IWorkoutSession } from '../models/WorkoutSession';
-import { caloriesBurned } from '../utils/calories';
+import { sessionCalories } from '../utils/calories';
 import { buildPageInfo, getSkip } from '../utils/pagination';
 import { assertExercisesExist, assertWorkoutOfUser } from '../utils/references';
 
@@ -61,13 +61,24 @@ export const getSessionById = (userId: string, sessionId: string): Promise<Sessi
 
 };
 
-// Anade a cada entrenamiento sus calorias estimadas (caloriesBurned) con el peso del usuario.
-// Si el usuario no ha puesto su peso, caloriesBurned es null.
+// Anade a cada entrenamiento sus calorias estimadas (caloriesBurned), y a cada ejercicio las suyas,
+// con el peso del usuario. Si el usuario no ha puesto su peso, todas son null.
 export const withCalories = async (userId: string, sessions: SessionDocument[]) => {
 
     const user = await User.findById(userId).select('weightKg');
 
-    return sessions.map((session) => ({ ...session.toJSON(), caloriesBurned: caloriesBurned(session as unknown as Parameters<typeof caloriesBurned>[0], user?.weightKg) }));
+    return sessions.map((session) => {
+
+        const kcal = sessionCalories(session as unknown as Parameters<typeof sessionCalories>[0], user?.weightKg);
+        const json = session.toJSON();
+
+        return {
+            ...json,
+            caloriesBurned: kcal.total,
+            exercises: json.exercises.map((item, index) => ({ ...item, caloriesBurned: kcal.exercises[index] }))
+        };
+
+    });
 
 };
 
