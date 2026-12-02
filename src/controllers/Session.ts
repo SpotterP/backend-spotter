@@ -28,7 +28,10 @@ const listSessions = async (req: Request, res: Response, next: NextFunction) => 
 
         const result = await SessionService.listSessions(req.user!.id, page, limit);
 
-        res.status(200).json(result);
+        // Cada entrenamiento lleva sus calorias estimadas
+        const sessions = await SessionService.withCalories(req.user!.id, result.sessions);
+
+        res.status(200).json({ sessions, pagination: result.pagination });
     } catch (error) {
         next(error);
     }
@@ -40,7 +43,9 @@ const readSession = async (req: Request<{ sessionId: string }>, res: Response, n
         const session = await SessionService.getSessionById(req.user!.id, req.params.sessionId);
 
         if (session) {
-            res.status(200).json({ session });
+            const [withCalories] = await SessionService.withCalories(req.user!.id, [session]);
+
+            res.status(200).json({ session: withCalories });
         } else {
             res.status(404).json({ message: 'not found' });
         }

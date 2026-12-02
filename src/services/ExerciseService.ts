@@ -4,10 +4,10 @@ import Workout from '../models/Workout';
 import { buildPageInfo, buildSort, escapeRegex, getSkip } from '../utils/pagination';
 
 // Datos necesarios para crear un ejercicio.
-export type NewExercise = Pick<IExercise, 'name' | 'category'>;
+export type NewExercise = Pick<IExercise, 'name' | 'category' | 'met'>;
 
 // Datos que se pueden actualizar de un ejercicio
-export type UpdateExerciseInput = Partial<Pick<IExercise, 'name' | 'category'>>;
+export type UpdateExerciseInput = Partial<Pick<IExercise, 'name' | 'category' | 'met'>>;
 
 // Tipo de un documento de ejercicio ya cargado por Mongoose
 type ExerciseDocument = HydratedDocument<IExercise>;
