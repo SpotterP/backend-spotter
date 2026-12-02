@@ -77,6 +77,8 @@ const sessionSchema = {
         updatedAt: storedFields.updatedAt,
         user: { type: 'string', example: '6ab3f2fe9c500204a7d5f8a2' },
         ...sessionInput.properties,
+        // Calorias estimadas (MET x peso x horas). Es null si el usuario no ha puesto su peso
+        caloriesBurned: { type: 'integer', nullable: true, example: 310 },
         exercises: {
             type: 'array',
             items: {

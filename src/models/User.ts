@@ -19,6 +19,9 @@ export interface IUser {
 
     role: UserRole;
 
+    // Peso del usuario en kg. Es opcional: sirve para calcular las calorias de un entrenamiento.
+    weightKg?: number;
+
     // Version de los tokens del usuario. Sube al cerrar sesion, y con ella dejan de valer todos
     // los tokens firmados antes (ver VerifyToken y POST /auth/logout). Opcional porque los
     // documentos que ya estaban en la base no tienen el campo y valen como version 0.
@@ -52,6 +55,9 @@ const UserSchema: Schema = new Schema(
 
         // Si no se indica, un usuario nuevo es USER. Los ADMIN se crean con el seed
         role: { type: String, enum: USER_ROLES, default: 'USER' },
+
+        // Peso en kg, opcional. Entre 20 y 400 para evitar errores al escribirlo
+        weightKg: { type: Number, min: 20, max: 400 },
 
         // Version de los tokens: empieza en 0 y sube uno cada vez que el usuario cierra sesion.
         // Los dos tokens llevan la version con la que se firmaron, asi que al subir esta dejan

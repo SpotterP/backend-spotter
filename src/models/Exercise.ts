@@ -11,6 +11,9 @@ export interface IExercise {
 
     category: ExerciseCategory;
 
+    // Cuanto cuesta el ejercicio (MET): sirve para calcular las calorias. Opcional: sin el, se usa un valor medio.
+    met?: number;
+
     // Marca si el ejercicio esta borrado. Los ejercicios borrados no se eliminan fisicamente de la base de datos
     isDeleted: boolean;
 
@@ -30,6 +33,9 @@ const ExerciseSchema: Schema = new Schema(
 
         // La categoria es obligatoria y solo puede ser una de las definidas arriba
         category: { type: String, enum: EXERCISE_CATEGORIES, required: true },
+
+        // MET del ejercicio (entre 1 y 15), opcional
+        met: { type: Number, min: 1, max: 15 },
 
         isDeleted: { type: Boolean, default: false },
 

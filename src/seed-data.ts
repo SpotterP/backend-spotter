@@ -28,55 +28,68 @@ export const usersSeed: IUser[] = [
 export type ExerciseSeed = Omit<IExercise, 'isDeleted' | 'deletedAt'>;
 
 // Ejercicios repartidos entre todas las categorías de EXERCISE_CATEGORIES.
-// El catalogo solo tiene nombre y categoria: las series y repeticiones las pone cada rutina.
+// El catalogo tiene nombre, categoria y el MET (cuanto cuesta el ejercicio, para las calorias).
+// Las series y repeticiones las pone cada rutina.
 export const exercisesSeed: ExerciseSeed[] = [
     {
         name: 'Press de banca',
-        category: 'CHEST'
+        category: 'CHEST',
+        met: 5
     },
     {
         name: 'Aperturas con mancuernas',
-        category: 'CHEST'
+        category: 'CHEST',
+        met: 3.5
     },
     {
         name: 'Dominadas',
-        category: 'BACK'
+        category: 'BACK',
+        met: 6
     },
     {
         name: 'Remo con barra',
-        category: 'BACK'
+        category: 'BACK',
+        met: 5
     },
     {
         name: 'Sentadilla',
-        category: 'LEGS'
+        category: 'LEGS',
+        met: 6
     },
     {
         name: 'Prensa de piernas',
-        category: 'LEGS'
+        category: 'LEGS',
+        met: 5
     },
     {
         name: 'Press militar',
-        category: 'SHOULDERS'
+        category: 'SHOULDERS',
+        met: 5
     },
     {
         name: 'Elevaciones laterales',
-        category: 'SHOULDERS'
+        category: 'SHOULDERS',
+        met: 3.5
     },
     {
         name: 'Curl de bíceps',
-        category: 'ARMS'
+        category: 'ARMS',
+        met: 3.5
     },
     {
         name: 'Fondos en paralelas',
-        category: 'ARMS'
+        category: 'ARMS',
+        met: 6
     },
     {
         name: 'Plancha abdominal',
-        category: 'CORE'
+        category: 'CORE',
+        met: 3.5
     },
     {
         name: 'Cinta a intervalos',
-        category: 'CARDIO'
+        category: 'CARDIO',
+        met: 9
     }
 ];
 

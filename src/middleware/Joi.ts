@@ -220,14 +220,18 @@ export const Schemas = {
             name: Joi.string().trim().required().example('Press de banca'),
 
             // La categoria es obligatoria y solo puede ser una de las permitidas
-            category: Joi.string().valid(...EXERCISE_CATEGORIES).required().example('CHEST')
+            category: Joi.string().valid(...EXERCISE_CATEGORIES).required().example('CHEST'),
+
+            // Cuanto cuesta el ejercicio (MET), opcional: sirve para calcular las calorias
+            met: Joi.number().min(1).max(15).example(6)
         }),
 
         // Esquema que se utiliza para actualizar un ejercicio
         update: Joi.object<IExercise>({
             // Estos campos son obligatorios tambien al actualizar
             name: Joi.string().trim().required(),
-            category: Joi.string().valid(...EXERCISE_CATEGORIES).required()
+            category: Joi.string().valid(...EXERCISE_CATEGORIES).required(),
+            met: Joi.number().min(1).max(15)
         })
     },
 
@@ -298,7 +302,9 @@ export const Schemas = {
         // El rol no esta aqui, asi que si alguien lo envia Joi lo rechaza (nadie se asciende a si mismo)
         updateMe: Joi.object({
             name: Joi.string().trim().example('Marta'),
-            email: Joi.string().email().example('marta@example.com')
+            email: Joi.string().email().example('marta@example.com'),
+            // Peso en kg, para calcular las calorias de los entrenamientos
+            weightKg: Joi.number().min(20).max(400).example(62)
         }).min(1),
 
         // Esquema para cambiar mi contraseña: hay que dar la actual y la nueva, de 8 caracteres o mas
