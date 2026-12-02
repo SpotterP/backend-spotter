@@ -1,4 +1,5 @@
 import { IExercise } from './models/Exercise';
+import { IFood } from './models/Food';
 import { IUser } from './models/User';
 import { IWorkout } from './models/Workout';
 import { IWorkoutTemplate } from './models/WorkoutTemplate';
@@ -202,4 +203,38 @@ export const templatesSeed: TemplateSeed[] = [
             { name: 'Plancha abdominal', sets: 3, reps: 1 }
         ]
     }
+];
+
+// Alimentos comunes con sus calorias por cada 100 g (valores aproximados, para calcular las comidas).
+export const foodsSeed: IFood[] = [
+    { name: 'Pollo a la plancha', caloriesPer100g: 165 },
+    { name: 'Pechuga de pavo', caloriesPer100g: 135 },
+    { name: 'Ternera magra', caloriesPer100g: 250 },
+    { name: 'Huevo cocido', caloriesPer100g: 155 },
+    { name: 'Salmón', caloriesPer100g: 208 },
+    { name: 'Atún al natural', caloriesPer100g: 116 },
+    { name: 'Merluza', caloriesPer100g: 82 },
+    { name: 'Arroz cocido', caloriesPer100g: 130 },
+    { name: 'Pasta cocida', caloriesPer100g: 158 },
+    { name: 'Pan integral', caloriesPer100g: 247 },
+    { name: 'Patata cocida', caloriesPer100g: 87 },
+    { name: 'Avena', caloriesPer100g: 389 },
+    { name: 'Lentejas cocidas', caloriesPer100g: 116 },
+    { name: 'Garbanzos cocidos', caloriesPer100g: 164 },
+    { name: 'Plátano', caloriesPer100g: 89 },
+    { name: 'Manzana', caloriesPer100g: 52 },
+    { name: 'Naranja', caloriesPer100g: 47 },
+    { name: 'Fresas', caloriesPer100g: 32 },
+    { name: 'Aguacate', caloriesPer100g: 160 },
+    { name: 'Brócoli', caloriesPer100g: 34 },
+    { name: 'Tomate', caloriesPer100g: 18 },
+    { name: 'Lechuga', caloriesPer100g: 15 },
+    { name: 'Zanahoria', caloriesPer100g: 41 },
+    { name: 'Leche entera', caloriesPer100g: 61 },
+    { name: 'Yogur natural', caloriesPer100g: 61 },
+    { name: 'Queso fresco', caloriesPer100g: 98 },
+    { name: 'Almendras', caloriesPer100g: 579 },
+    { name: 'Aceite de oliva', caloriesPer100g: 884 },
+    { name: 'Chocolate negro', caloriesPer100g: 546 },
+    { name: 'Pizza margarita', caloriesPer100g: 266 }
 ];

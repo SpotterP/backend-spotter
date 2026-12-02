@@ -1,0 +1,45 @@
+import { NextFunction, Request, Response } from 'express';
+import MealService from '../services/MealService';
+
+// Controladores de las comidas del propio usuario (/users/me/meals).
+// El usuario siempre es el del token (req.user.id).
+
+// Apunta una comida
+const createMeal = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const meal = await MealService.createMeal(req.user!.id, req.body);
+
+        // 201: se ha creado un recurso nuevo. Si el alimento no existe, el ErrorHandler responde 404
+        res.status(201).json({ meal });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// Devuelve las comidas de un dia con el total de calorias
+const listMeals = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const result = await MealService.listMeals(req.user!.id, res.locals.query.date);
+
+        res.status(200).json(result);
+    } catch (error) {
+        next(error);
+    }
+};
+
+// Borra una comida. Si es de otro usuario o no existe, 404
+const deleteMeal = async (req: Request<{ mealId: string }>, res: Response, next: NextFunction) => {
+    try {
+        const meal = await MealService.deleteMeal(req.user!.id, req.params.mealId);
+
+        if (meal) {
+            res.status(204).send();
+        } else {
+            res.status(404).json({ message: 'not found' });
+        }
+    } catch (error) {
+        next(error);
+    }
+};
+
+export default { createMeal, listMeals, deleteMeal };

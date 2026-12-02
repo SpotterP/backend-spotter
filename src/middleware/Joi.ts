@@ -42,6 +42,17 @@ export const ValidateJoi = (schema: ObjectSchema) => {
 // Esta expresion nos sirve para comprobar que tiene el formato correcto
 const OBJECT_ID = /^[0-9a-fA-F]{24}$/;
 
+// Un dia en formato AAAA-MM-DD que existe de verdad (el 2026-02-30 no vale)
+const validDay = (value: string, helpers: Joi.CustomHelpers) => {
+    const date = new Date(`${value}T00:00:00.000Z`);
+
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
+        return helpers.error('any.invalid');
+    }
+
+    return value;
+};
+
 // Parametros que comparten todos los listados: pagina, elementos por pagina y texto a buscar.
 // Joi convierte los textos de la URL ("2") a numero (2) y rellena los valores por defecto.
 const listQuery = {
@@ -156,6 +167,14 @@ export const Schemas = {
             // Columnas por las que se pueden ordenar las rutinas
             ...sortQuery(['name', 'description'])
         }),
+        // Los alimentos se buscan por nombre y llevan pagina y limite
+        food: Joi.object({
+            ...listQuery
+        }),
+        // Las comidas de un dia: la fecha es opcional (si no se envia, hoy)
+        meal: Joi.object({
+            date: Joi.string().custom(validDay)
+        }),
         // Los entrenamientos solo tienen pagina y limite
         session: Joi.object({
             page: listQuery.page,
@@ -246,6 +265,18 @@ export const Schemas = {
         // Igual que los anteriores, pero el ADMIN tambien puede indicar el dueño (owner) de la rutina
         adminCreate: workoutCreate.keys({ owner: workoutOwner }),
         adminUpdate: workoutUpdate.keys({ owner: workoutOwner })
+    },
+
+    // Validaciones de las comidas que apunta el usuario
+    meal: {
+        create: Joi.object({
+            // El alimento, por su id (sale de GET /foods)
+            food: Joi.string().pattern(OBJECT_ID).required().example('6ab2d1ad9ada2730451295a7'),
+            // Los gramos que ha comido
+            grams: Joi.number().greater(0).max(5000).required().example(150),
+            // El dia (AAAA-MM-DD). Opcional: si no se envia, es hoy
+            date: Joi.string().custom(validDay).example('2026-12-02')
+        })
     },
 
     // Validaciones relacionadas con los entrenamientos realizados
