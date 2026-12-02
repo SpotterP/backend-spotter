@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 
+import { OAuth2Client } from 'google-auth-library';
 import jwt from 'jsonwebtoken';
 import { HydratedDocument } from 'mongoose';
 import { config } from '../config/config';
@@ -54,6 +55,49 @@ export const login = async (email: string, password: string) => {
         token: signAccessToken(user),
         refreshToken: signRefreshToken(user),
         // toJSON() quita la contraseña del usuario antes de devolverlo
+        user: user.toJSON()
+    };
+};
+
+// Entrar con Google. Recibe el ID token que le da Google a la app y lo comprueba con la libreria de Google
+// (firma, caducidad y que sea para nuestro client ID). Devuelve la misma sesion que login().
+// Devuelve null si el token no vale o Google no dice que el email esta verificado (el controlador responde 401),
+// y 'NOT_CONFIGURED' si falta GOOGLE_CLIENT_ID en el .env (503).
+// Si ya hay un usuario con ese email, se entra en su cuenta; si no, se crea uno con el rol USER.
+export const googleLogin = async (idToken: string) => {
+    const clientId = config.google.clientId;
+
+    if (!clientId) {
+        return 'NOT_CONFIGURED' as const;
+    }
+
+    let payload;
+
+    try {
+        const ticket = await new OAuth2Client(clientId).verifyIdToken({ idToken, audience: clientId });
+        payload = ticket.getPayload();
+    } catch {
+        // Token falso, mal firmado, caducado o de otra aplicacion
+        return null;
+    }
+
+    // Sin email verificado no sabemos que sea de quien dice: no se crea ni se entra en nada
+    if (!payload?.email || !payload.email_verified) {
+        return null;
+    }
+
+    const email = payload.email.toLowerCase();
+    let user = await User.findOne({ email, isDeleted: false });
+
+    if (!user) {
+        // Una cuenta de Google no tiene contraseña. El modelo la exige, asi que se guarda una aleatoria
+        // que nadie conoce: con /auth/login no se puede entrar nunca. El rol es USER (el valor por defecto)
+        user = await User.create({ name: payload.name || email.split('@')[0], email, password: randomBytes(32).toString('hex') });
+    }
+
+    return {
+        token: signAccessToken(user),
+        refreshToken: signRefreshToken(user),
         user: user.toJSON()
     };
 };
@@ -181,4 +225,4 @@ export const resetPassword = async (token: string, newPassword: string): Promise
     return user.save();
 };
 
-export default { register, login, adminLogin, refresh, logout, forgotPassword, resetPassword };
+export default { register, login, googleLogin, adminLogin, refresh, logout, forgotPassword, resetPassword };

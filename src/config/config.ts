@@ -71,7 +71,14 @@ const SMTP_USER = process.env.SMTP_USER;
 const SMTP_PASS = process.env.SMTP_PASS;
 const SMTP_FROM = process.env.SMTP_FROM || 'Spotter <no-reply@spotter.local>';
 
+// Client ID de Google para entrar con Google (POST /auth/google). Es publico, no es un secreto.
+// Si no esta, la ruta responde 503 en vez de fallar sin explicacion.
+const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
+
 export const config = {
+    google: {
+        clientId: GOOGLE_CLIENT_ID
+    },
     mongo: {
         url: MONGO_URL
     },

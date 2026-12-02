@@ -190,6 +190,11 @@ export const Schemas = {
             password: Joi.string().required().example('seminari7')
         }),
 
+        // Entrar con Google: el ID token que Google da a la app
+        google: Joi.object<{ idToken: string }>({
+            idToken: Joi.string().required().example('eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...')
+        }),
+
         // Refresh: el refresh token que se recibio al hacer login
         refresh: Joi.object<{ refreshToken: string }>({
             refreshToken: Joi.string().required()

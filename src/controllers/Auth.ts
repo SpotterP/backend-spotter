@@ -32,6 +32,25 @@ const login = async (req: Request, res: Response, next: NextFunction) => {
     }
 };
 
+// Función para iniciar sesión con Google
+const googleLogin = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const result = await AuthService.googleLogin(req.body.idToken);
+
+        if (result === 'NOT_CONFIGURED') {
+            // 503: el servidor no tiene el client ID de Google en su .env
+            res.status(503).json({ message: 'Entrar con Google no está configurado' });
+        } else if (result) {
+            // Devolvemos { token, refreshToken, user }, igual que en el login normal
+            res.status(200).json(result);
+        } else {
+            res.status(401).json({ message: 'La cuenta de Google no es válida' });
+        }
+    } catch (error) {
+        next(error);
+    }
+};
+
 // Función para iniciar sesión en el backoffice: solo entra un usuario con rol ADMIN
 const adminLogin = async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -124,4 +143,4 @@ const resetPassword = async (req: Request, res: Response, next: NextFunction) =>
     }
 };
 
-export default { register, login, adminLogin, refresh, logout, forgotPassword, resetPassword };
+export default { register, login, googleLogin, adminLogin, refresh, logout, forgotPassword, resetPassword };
