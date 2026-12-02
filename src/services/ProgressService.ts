@@ -131,4 +131,70 @@ export const getExerciseStats = async (userId: string, exercise: { _id: Types.Ob
 
 };
 
-export default { getProgress, getExerciseStats };
+// Un grupo muscular trabajado en un periodo: lo que devuelve GET /users/me/progress/muscles
+export type MuscleGroup = {
+    category: string;
+    sets: number;
+    volume: number;
+    lastDate: Date;
+    exercises: { _id: string; name: string; sets: number }[];
+};
+
+export type PeriodMuscles = {
+    from: Date;
+    to: Date;
+    totalSessions: number;
+    groups: MuscleGroup[];
+};
+
+// Agrupa por categoria (grupo muscular) lo que el usuario entreno entre from (incluido) y to (excluido).
+// Solo se piden los entrenamientos del usuario, asi nunca se cuentan los de otros.
+// Un grupo con varios ejercicios sale una sola vez, con las series sumadas.
+export const getPeriodMuscles = async (userId: string, from: Date, to: Date): Promise<PeriodMuscles> => {
+
+    const sessions = await WorkoutSession.find({ user: userId, startedAt: { $gte: from, $lt: to } })
+        .sort({ startedAt: 1, _id: 1 })
+        .populate('exercises.exercise');
+
+    const groups = new Map<string, MuscleGroup>();
+
+    for (const session of sessions) {
+
+        for (const item of session.exercises) {
+
+            // Los ejercicios borrados del catalogo no cuentan, ni los que salieron sin ninguna serie
+            const exercise = item.exercise as unknown as { _id: string; name: string; category: string; isDeleted: boolean } | null;
+            if (!exercise || exercise.isDeleted || item.sets.length === 0) continue;
+
+            const group = groups.get(exercise.category) ?? { category: exercise.category, sets: 0, volume: 0, lastDate: session.startedAt, exercises: [] };
+
+            group.sets += item.sets.length;
+            group.volume += item.sets.reduce((sum, set) => sum + set.reps * set.weight, 0);
+            // Los entrenamientos van del mas antiguo al mas reciente: el ultimo manda
+            group.lastDate = session.startedAt;
+
+            const id = String(exercise._id);
+            const entry = group.exercises.find((e) => e._id === id);
+            if (entry) {
+                entry.sets += item.sets.length;
+            } else {
+                group.exercises.push({ _id: id, name: exercise.name, sets: item.sets.length });
+            }
+
+            groups.set(exercise.category, group);
+
+        }
+
+    }
+
+    return {
+        from,
+        to,
+        totalSessions: sessions.length,
+        // De los mas trabajados a los menos
+        groups: [...groups.values()].map((g) => ({ ...g, volume: round(g.volume) })).sort((a, b) => b.sets - a.sets)
+    };
+
+};
+
+export default { getProgress, getExerciseStats, getPeriodMuscles };

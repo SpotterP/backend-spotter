@@ -1,7 +1,7 @@
 import express from 'express';
 import controller from '../controllers/Progress';
 
-import { ValidateId } from '../middleware/Joi';
+import { Schemas, ValidateId, ValidateQuery } from '../middleware/Joi';
 import { RequireRole } from '../middleware/RequireRole';
 
 // Ruta del progreso del propio usuario. Se monta en /users/me/progress (ver server.ts)
@@ -115,5 +115,64 @@ router.get('/', controller.readProgress);
  *       404: { $ref: '#/components/responses/NotFound' }
  */
 router.get('/exercises/:exerciseId', ValidateId('exerciseId'), controller.readExerciseStats);
+
+/**
+ * @openapi
+ * /users/me/progress/muscles:
+ *   get:
+ *     tags: [My progress]
+ *     summary: Muestra los músculos que he entrenado en un periodo
+ *     description: >
+ *       Agrupa por grupo muscular (la categoría del ejercicio) lo que el usuario de la sesión entrenó entre `from`
+ *       (incluido) y `to` (excluido). Los entrenamientos de otros usuarios no cuentan. El cliente manda el periodo en
+ *       su hora local (semana de lunes a domingo o mes natural). Cada grupo lleva sus series, su volumen (repeticiones
+ *       x peso), la fecha de la última vez y los ejercicios hechos. Los grupos van de más a menos series. Un periodo sin
+ *       entrenamientos responde 200 con `groups` vacío.
+ *     parameters:
+ *       - in: query
+ *         name: from
+ *         required: true
+ *         schema: { type: string, format: date-time }
+ *       - in: query
+ *         name: to
+ *         required: true
+ *         description: Tiene que ser posterior a `from`
+ *         schema: { type: string, format: date-time }
+ *     responses:
+ *       200:
+ *         description: Los grupos musculares del periodo
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 muscles:
+ *                   type: object
+ *                   properties:
+ *                     from: { type: string, format: date-time }
+ *                     to: { type: string, format: date-time }
+ *                     totalSessions: { type: integer, example: 2 }
+ *                     groups:
+ *                       type: array
+ *                       items:
+ *                         type: object
+ *                         properties:
+ *                           category: { type: string, example: LEGS }
+ *                           sets: { type: integer, example: 4 }
+ *                           volume: { type: number, example: 1800 }
+ *                           lastDate: { type: string, format: date-time }
+ *                           exercises:
+ *                             type: array
+ *                             items:
+ *                               type: object
+ *                               properties:
+ *                                 _id: { type: string, example: 6ab2d1ad9ada2730451295a7 }
+ *                                 name: { type: string, example: Sentadilla búlgara }
+ *                                 sets: { type: integer, example: 4 }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       422: { $ref: '#/components/responses/Unprocessable' }
+ */
+router.get('/muscles', ValidateQuery(Schemas.query.muscles), controller.readMuscles);
 
 export = router;

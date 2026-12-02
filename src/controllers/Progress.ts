@@ -34,4 +34,17 @@ const readExerciseStats = async (req: Request<{ exerciseId: string }>, res: Resp
     }
 };
 
-export default { readProgress, readExerciseStats };
+// Musculos trabajados en un periodo (GET /users/me/progress/muscles?from=&to=).
+// El periodo ya viene validado en res.locals.query (el cliente lo manda en su hora local)
+const readMuscles = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const { from, to } = res.locals.query as { from: Date; to: Date };
+        const muscles = await ProgressService.getPeriodMuscles(req.user!.id, from, to);
+
+        res.status(200).json({ muscles });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export default { readProgress, readExerciseStats, readMuscles };
