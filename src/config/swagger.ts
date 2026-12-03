@@ -42,7 +42,16 @@ const { password: _password, ...userFields } = userInput.properties;
 
 const userSchema = { type: 'object', properties: { ...storedFields, ...userFields } };
 
-const exerciseSchema = { type: 'object', properties: { ...storedFields, ...exerciseInput.properties } };
+const exerciseSchema = {
+    type: 'object',
+    properties: {
+        ...storedFields,
+        ...exerciseInput.properties,
+        // La imagen es opcional: un ejercicio sin ella lleva los dos campos en null
+        mediaUrl: { type: 'string', nullable: true, example: 'http://localhost:9000/exercise-media/sentadilla-bulgara.gif' },
+        mediaType: { type: 'string', enum: ['IMAGE', 'GIF'], nullable: true, example: 'GIF' }
+    }
+};
 
 // Una rutina guardada lleva el dueño (owner) y cada ejercicio como { exercise: id, sets, reps }.
 const workoutSchema = {
