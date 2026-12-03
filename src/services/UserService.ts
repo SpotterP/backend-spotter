@@ -1,6 +1,9 @@
 import { HydratedDocument } from 'mongoose';
 
+import BodyWeight from '../models/BodyWeight';
 import User, { IUser, IUserModel } from '../models/User';
+import Workout from '../models/Workout';
+import WorkoutSession from '../models/WorkoutSession';
 import { verifyPassword } from '../utils/password';
 import { buildPageInfo, buildSort, escapeRegex, getSkip } from '../utils/pagination';
 
@@ -206,6 +209,50 @@ export const restoreUser = (userId: string): Promise<HydratedDocument<IUserModel
 };
 
 // Exportamos todas las funciones para poder utilizarlas desde el controlador
+// Borra la cuenta del propio usuario después de comprobar su contraseña. El usuario se marca como
+// borrado (isDeleted + deletedAt) y sube tokenVersion, asi que el token deja de valer de inmediato y
+// el login responde 401 porque los usuarios borrados quedan fuera. La cuenta se puede deshacer desde
+// la base, pero sus datos no: la cascada que los elimina de verdad la hace el llamador (tarjeta MD-04).
+export const deleteMyAccount = async (userId: string, password: string): Promise<void> => {
+
+    const user = await User.findOne({ _id: userId, isDeleted: false }).select('+password');
+
+    if (!user) {
+
+        throw Object.assign(new Error('Not found'), { status: 404 });
+    }
+
+    // La contraseña se compara con verifyPassword: nunca a mano, y siempre en tiempo constante
+    if (!(await verifyPassword(password, user.password))) {
+
+        throw Object.assign(new Error('La contraseña no es correcta'), { status: 400, code: 'WRONG_PASSWORD' });
+    }
+
+    // La aplicacion no puede quedarse sin administradores: si es el ultimo que queda, no se borra.
+    // Se cuentan los activos, porque los borrados ya no pueden entrar.
+    if (user.role === 'ADMIN' && (await User.countDocuments({ role: 'ADMIN', isDeleted: false })) <= 1) {
+
+        throw Object.assign(new Error('No puedes borrar la única cuenta de administrador'), { status: 409 });
+    }
+
+    // Borrado logico, como el que hace un ADMIN, mas el salto de version de los tokens para que la
+    // sesion abierta en cualquier dispositivo deje de valer en el acto
+    await User.findOneAndUpdate(
+        { _id: userId, isDeleted: false },
+        { isDeleted: true, deletedAt: new Date(), $inc: { tokenVersion: 1 } }
+    );
+
+    // Cascada: lo que era suyo se elimina de verdad. No hay borrado logico para sus datos porque
+    // nadie los va a recuperar, y asi no quedan rutinas ni pesos de una cuenta que ya no existe.
+    // Lo de los demas usuarios no se toca: las tres consultas van filtradas por el dueño.
+    await Promise.all([
+        Workout.deleteMany({ owner: userId }),
+        WorkoutSession.deleteMany({ user: userId }),
+        BodyWeight.deleteMany({ owner: userId })
+    ]);
+
+};
+
 export default {
 
     createUser,
@@ -217,6 +264,8 @@ export default {
     updateMe,
 
     changePassword,
+
+    deleteMyAccount,
 
     updateUser,
 

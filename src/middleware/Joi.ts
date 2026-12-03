@@ -352,6 +352,11 @@ export const Schemas = {
         changePassword: Joi.object({
             currentPassword: Joi.string().required().example('seminari7'),
             newPassword: Joi.string().custom(strongPassword).required().example('seminari8-nueva')
+        }),
+
+        // Esquema para borrar mi cuenta: la contraseña actual es la confirmación de que es él
+        deleteMe: Joi.object({
+            password: Joi.string().required().example('seminari7')
         })
     }
 };
