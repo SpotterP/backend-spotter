@@ -221,4 +221,15 @@ const restoreUser = async (req: Request<{ userId: string }>, res: Response, next
 };
 
 // Exportamos todas las funciones para poder utilizarlas desde las rutas
-export default { listUsers, readMe, updateMe, changeMyPassword, createUser, readUser, updateUser, softDeleteUser, restoreUser, hardDeleteUser, softDeleteManyUsers, hardDeleteManyUsers };
+// Borra la cuenta del usuario de la sesión. Pide la contraseña actual como confirmación
+const deleteMyAccount = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        await UserService.deleteMyAccount(req.user!.id, req.body.password);
+
+        res.status(204).send();
+    } catch (error) {
+        next(error);
+    }
+};
+
+export default { listUsers, readMe, deleteMyAccount, updateMe, changeMyPassword, createUser, readUser, updateUser, softDeleteUser, restoreUser, hardDeleteUser, softDeleteManyUsers, hardDeleteManyUsers };

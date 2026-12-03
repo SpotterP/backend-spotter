@@ -206,6 +206,38 @@ router.get('/me', controller.readMe);
 /**
  * @openapi
  * /users/me:
+ *   delete:
+ *     tags: [Users]
+ *     summary: Borra mi cuenta
+ *     description: >
+ *       Borra la cuenta del usuario de la sesión después de comprobar su contraseña. La cuenta queda
+ *       marcada como borrada, sus datos se eliminan y la sesión deja de valer en todos los dispositivos.
+ *       Con la contraseña equivocada responde 400 con `code: WRONG_PASSWORD` y no borra nada.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema: { $ref: '#/components/schemas/DeleteMeInput' }
+ *     responses:
+ *       204: { description: La cuenta se ha borrado }
+ *       400:
+ *         description: La contraseña no es correcta
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 message: { type: string }
+ *                 code: { type: string, enum: [WRONG_PASSWORD] }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       422: { $ref: '#/components/responses/Unprocessable' }
+ */
+// Tambien antes de /:userId, para que "me" nunca se tome por un id
+router.delete('/me', ValidateJoi(Schemas.user.deleteMe), controller.deleteMyAccount);
+
+/**
+ * @openapi
+ * /users/me:
  *   put:
  *     tags: [Users]
  *     summary: Edita mi perfil
