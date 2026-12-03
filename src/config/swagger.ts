@@ -18,6 +18,7 @@ const { swagger: resetPasswordInput } = j2s(Schemas.auth.resetPassword);
 const { swagger: userInput } = j2s(Schemas.user.create);
 const { swagger: updateMeInput } = j2s(Schemas.user.updateMe);
 const { swagger: changePasswordInput } = j2s(Schemas.user.changePassword);
+const { swagger: deleteMeInput } = j2s(Schemas.user.deleteMe);
 const { swagger: exerciseInput } = j2s(Schemas.exercise.create);
 const { swagger: workoutInput } = j2s(Schemas.workout.create);
 const { swagger: workoutAdminInput } = j2s(Schemas.workout.adminCreate);
@@ -270,6 +271,7 @@ const swaggerDocument = swaggerJsdoc({
                 UserInput: userInput,
                 UpdateMeInput: updateMeInput,
                 ChangePasswordInput: changePasswordInput,
+                DeleteMeInput: deleteMeInput,
                 User: userSchema,
                 ExerciseInput: exerciseInput,
                 Exercise: exerciseSchema,
