@@ -181,9 +181,11 @@ router.delete('/hard', RequireRole('ADMIN'), ValidateJoi(Schemas.bulkDelete), co
  *     description: >
  *       Devuelve un archivo con el perfil, las rutinas, los entrenamientos y los pesos del usuario de la
  *       sesión, para que se los pueda llevar. Solo trae sus datos y nunca la contraseña ni los tokens.
- *       Un `format` que no exista responde 422.
+ *       Con `format=json` (lo que viene por defecto) llega todo; con `format=csv` llega una tabla de los
+ *       entrenamientos, con una fila por serie: fecha, ejercicio, repeticiones y peso. Un `format` que no
+ *       exista responde 422.
  *     parameters:
- *       - { in: query, name: format, schema: { type: string, enum: [json], default: json } }
+ *       - { in: query, name: format, schema: { type: string, enum: [json, csv], default: json } }
  *     responses:
  *       200:
  *         description: El archivo con mis datos
@@ -196,6 +198,11 @@ router.delete('/hard', RequireRole('ADMIN'), ValidateJoi(Schemas.bulkDelete), co
  *                 routines: { type: array, items: { $ref: '#/components/schemas/Workout' } }
  *                 sessions: { type: array, items: { $ref: '#/components/schemas/Session' } }
  *                 bodyWeights: { type: array, items: { $ref: '#/components/schemas/BodyWeight' } }
+ *           text/csv:
+ *             schema: { type: string }
+ *             example: |
+ *               fecha,ejercicio,repeticiones,peso
+ *               2026-11-21,Sentadilla,10,60
  *       401: { $ref: '#/components/responses/Unauthorized' }
  *       422: { $ref: '#/components/responses/Unprocessable' }
  */

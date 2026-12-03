@@ -154,7 +154,7 @@ export const Schemas = {
     query: {
         // El export de mis datos: los formatos que existen hoy
         export: Joi.object({
-            format: Joi.string().valid('json').default('json')
+            format: Joi.string().valid('json', 'csv').default('json')
         }),
         exercise: Joi.object({
             ...listQuery,

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import { after, before, describe, it } from 'node:test';
 
-import { insertRawDocument, startTestServer, TestServer } from './helper/server';
+import { insertRawDocument, setUserRole, startTestServer, TestServer } from './helper/server';
 
 // Tests del export de datos del propio usuario (/users/me/export), por HTTP contra la API de verdad.
 // Lo que se comprueba: que el archivo traiga perfil, rutinas, entrenamientos y pesos con su nombre de
@@ -139,5 +139,61 @@ describe('GET /users/me/export', () => {
         const reply = await call(server.baseUrl, 'GET', `${ROUTE}?format=xml`, ana.token);
 
         assert.equal(reply.status, 422, `format=xml debería dar 422: ${reply.text}`);
+    });
+});
+
+describe('GET /users/me/export?format=csv', () => {
+    it('devuelve una fila por serie con la fecha, el ejercicio, las repeticiones y el peso', async () => {
+        // El catálogo de ejercicios empieza vacío: un ADMIN crea el que usará el entrenamiento
+        const beto = await createUser('Beto');
+
+        await setUserRole(server.mongoUrl, beto.user.email, 'ADMIN');
+
+        const exercise = await call(server.baseUrl, 'POST', '/exercises', beto.token, { name: 'Sentadilla, búlgara', category: 'LEGS', met: 5 });
+
+        assert.equal(exercise.status, 201, `no se pudo crear el ejercicio: ${JSON.stringify(exercise.body)}`);
+
+        // Un entrenamiento de dos series, por la puerta de atrás, apuntando al ejercicio de verdad
+        await insertRawDocument(server.mongoUrl, 'workoutsessions', {
+            user: new mongoose.Types.ObjectId(ana.user._id),
+            startedAt: new Date('2026-11-21T18:00:00.000Z'),
+            finishedAt: new Date('2026-11-21T19:00:00.000Z'),
+            exercises: [
+                {
+                    exercise: new mongoose.Types.ObjectId(exercise.body.exercise._id),
+                    sets: [
+                        { reps: 10, weight: 60 },
+                        { reps: 8, weight: 70 }
+                    ]
+                }
+            ]
+        });
+
+        const reply = await call(server.baseUrl, 'GET', `${ROUTE}?format=csv`, ana.token);
+
+        assert.equal(reply.status, 200, `el CSV falló: ${reply.text}`);
+        assert.ok(reply.disposition?.includes('spotter-datos.csv'), `la cabecera no nombra el archivo: ${reply.disposition}`);
+
+        const lines = reply.text.trim().split('\n');
+
+        assert.equal(lines[0], 'fecha,ejercicio,repeticiones,peso', `la cabecera del CSV no es la esperada: ${lines[0]}`);
+
+        // Una fila por serie: la del primer entrenamiento (1 serie) y las dos de este
+        assert.equal(lines.length, 4, `filas: ${JSON.stringify(lines)}`);
+
+        // El nombre con coma va entre comillas, o rompería las columnas
+        assert.ok(
+            lines.some((line) => line.includes('"Sentadilla, búlgara"') && line.endsWith(',60')),
+            `falta la serie de 60 kg con su ejercicio: ${JSON.stringify(lines)}`
+        );
+        assert.ok(lines.some((line) => line.startsWith('2026-11-21,')), `falta la fecha del entrenamiento: ${JSON.stringify(lines)}`);
+    });
+
+    it('el CSV tampoco trae los datos de otra persona', async () => {
+        const reply = await call(server.baseUrl, 'GET', `${ROUTE}?format=csv`, ana.token);
+
+        assert.equal(reply.status, 200, `el CSV falló: ${reply.text}`);
+        assert.ok(!reply.text.includes('Brazo de Carla'), 'el CSV de Ana trae una rutina de Carla');
+        assert.ok(!reply.text.includes(carla.user._id), 'el CSV de Ana trae datos de Carla');
     });
 });
