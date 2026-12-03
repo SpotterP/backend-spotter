@@ -61,6 +61,16 @@ export const getSessionById = (userId: string, sessionId: string): Promise<Sessi
 
 };
 
+// Historial de una rutina: los entrenamientos del usuario que se hicieron con esa rutina,
+// del mas reciente al mas antiguo. Si la rutina no es suya (o no existe) lanza 404.
+export const listWorkoutHistory = async (userId: string, workoutId: string) => {
+
+    await assertWorkoutOfUser(workoutId, userId);
+
+    return WorkoutSession.find({ user: userId, workout: workoutId }).sort({ startedAt: -1, _id: -1 }).populate('exercises.exercise');
+
+};
+
 // Anade a cada entrenamiento sus calorias estimadas (caloriesBurned), y a cada ejercicio las suyas,
 // con el peso del usuario. Si el usuario no ha puesto su peso, todas son null.
 export const withCalories = async (userId: string, sessions: SessionDocument[]) => {
@@ -82,4 +92,4 @@ export const withCalories = async (userId: string, sessions: SessionDocument[]) 
 
 };
 
-export default { createSession, listSessions, getSessionById, withCalories };
+export default { createSession, listSessions, getSessionById, listWorkoutHistory, withCalories };
