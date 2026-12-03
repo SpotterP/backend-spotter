@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import mongoose from 'mongoose';
 import { after, before, describe, it } from 'node:test';
 
-import { readRawUser, startTestServer, TestServer } from './helper/server';
+import { countRawDocuments, insertRawDocument, readRawUser, setUserRole, startTestServer, TestServer } from './helper/server';
 
 // Tests de borrar la cuenta del propio usuario (DELETE /users/me), por HTTP contra la API de verdad.
 // Lo que se comprueba: que con la contraseña equivocada no se borre nada y responda 400 con su código,
@@ -49,6 +50,17 @@ const createUser = async (name: string) => {
     return logged.body as Json;
 };
 
+// Apunta un entrenamiento terminado por la puerta de atrás: crearlo por HTTP necesita un ejercicio
+// del catálogo, y el catálogo de un entorno de test empieza vacío
+const insertSession = async (user: Json) => {
+    await insertRawDocument(server.mongoUrl, 'workoutsessions', {
+        user: new mongoose.Types.ObjectId(user.user._id),
+        startedAt: new Date('2026-11-22T18:00:00.000Z'),
+        finishedAt: new Date('2026-11-22T19:00:00.000Z'),
+        exercises: [{ exercise: new mongoose.Types.ObjectId(), sets: [{ reps: 10, weight: 50 }] }]
+    });
+};
+
 before(async () => {
     server = await startTestServer();
 
@@ -90,5 +102,34 @@ describe('DELETE /users/me', () => {
         assert.ok(enLaBase, 'la cuenta desapareció de la base: tenía que quedar marcada como borrada');
         assert.equal(enLaBase.isDeleted, true, 'la cuenta no quedó marcada como borrada');
         assert.ok(enLaBase.deletedAt, 'la cuenta no tiene fecha de borrado');
+    });
+});
+
+describe('DELETE /users/me borra también lo suyo', () => {
+    it('se van sus rutinas, entrenamientos y pesos, y lo de otra persona no se toca', async () => {
+        const dora = await createUser('Dora');
+        const otra = await createUser('Otra');
+
+        assert.equal((await call(server.baseUrl, 'POST', '/users/me/workouts', dora.token, { name: 'Pierna de Dora' })).status, 201);
+        assert.equal((await call(server.baseUrl, 'POST', '/users/me/body-weights', dora.token, { weightKg: 70 })).status, 201);
+        await insertSession(dora);
+
+        assert.equal((await call(server.baseUrl, 'POST', '/users/me/workouts', otra.token, { name: 'Brazo de Otra' })).status, 201);
+        assert.equal((await call(server.baseUrl, 'POST', '/users/me/body-weights', otra.token, { weightKg: 55 })).status, 201);
+
+        const borrar = await call(server.baseUrl, 'DELETE', '/users/me', dora.token, { password: PASSWORD });
+
+        assert.equal(borrar.status, 204, `no se pudo borrar la cuenta de Dora: ${JSON.stringify(borrar.body)}`);
+
+        const idDora = new mongoose.Types.ObjectId(dora.user._id);
+
+        assert.equal(await countRawDocuments(server.mongoUrl, 'workouts', { owner: idDora }), 0, 'quedaron rutinas de Dora');
+        assert.equal(await countRawDocuments(server.mongoUrl, 'workoutsessions', { user: idDora }), 0, 'quedaron entrenamientos de Dora');
+        assert.equal(await countRawDocuments(server.mongoUrl, 'bodyweights', { owner: idDora }), 0, 'quedaron pesos de Dora');
+
+        const idOtra = new mongoose.Types.ObjectId(otra.user._id);
+
+        assert.equal(await countRawDocuments(server.mongoUrl, 'workouts', { owner: idOtra }), 1, 'se borró la rutina de otra persona');
+        assert.equal(await countRawDocuments(server.mongoUrl, 'bodyweights', { owner: idOtra }), 1, 'se borraron los pesos de otra persona');
     });
 });

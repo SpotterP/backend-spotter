@@ -1,6 +1,9 @@
 import { HydratedDocument } from 'mongoose';
 
+import BodyWeight from '../models/BodyWeight';
 import User, { IUser, IUserModel } from '../models/User';
+import Workout from '../models/Workout';
+import WorkoutSession from '../models/WorkoutSession';
 import { verifyPassword } from '../utils/password';
 import { buildPageInfo, buildSort, escapeRegex, getSkip } from '../utils/pagination';
 
@@ -231,6 +234,15 @@ export const deleteMyAccount = async (userId: string, password: string): Promise
         { _id: userId, isDeleted: false },
         { isDeleted: true, deletedAt: new Date(), $inc: { tokenVersion: 1 } }
     );
+
+    // Cascada: lo que era suyo se elimina de verdad. No hay borrado logico para sus datos porque
+    // nadie los va a recuperar, y asi no quedan rutinas ni pesos de una cuenta que ya no existe.
+    // Lo de los demas usuarios no se toca: las tres consultas van filtradas por el dueño.
+    await Promise.all([
+        Workout.deleteMany({ owner: userId }),
+        WorkoutSession.deleteMany({ user: userId }),
+        BodyWeight.deleteMany({ owner: userId })
+    ]);
 
 };
 
