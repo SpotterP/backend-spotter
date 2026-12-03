@@ -28,4 +28,20 @@ const listMyBodyWeights = async (req: Request, res: Response, next: NextFunction
     }
 };
 
-export default { createBodyWeight, listMyBodyWeights };
+// Borra un peso del usuario. Si es de otro, ya estaba borrado o no existe, 404:
+// un peso de otro usuario se comporta como si no existiera.
+const deleteMyBodyWeight = async (req: Request<{ bodyWeightId: string }>, res: Response, next: NextFunction) => {
+    try {
+        const bodyWeight = await BodyWeightService.softDeleteBodyWeight(req.user!.id, req.params.bodyWeightId);
+
+        if (bodyWeight) {
+            res.status(204).send();
+        } else {
+            res.status(404).json({ message: 'not found' });
+        }
+    } catch (error) {
+        next(error);
+    }
+};
+
+export default { createBodyWeight, listMyBodyWeights, deleteMyBodyWeight };

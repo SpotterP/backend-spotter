@@ -34,4 +34,14 @@ export const createBodyWeight = async (data: NewBodyWeight, ownerId: string): Pr
 export const listBodyWeights = (ownerId: string): Promise<BodyWeightDocument[]> =>
     BodyWeight.find({ owner: ownerId, isDeleted: false }).sort({ date: -1, createdAt: -1 });
 
-export default { createBodyWeight, listBodyWeights };
+// Borrado logico de un peso: el registro sigue en la base, marcado como borrado, para no perder
+// el historial si hubo que deshacer. Devuelve null si no existe, ya estaba borrado o es de otro usuario
+// (el controlador responde 404 en los tres casos, para no confirmar que existe).
+export const softDeleteBodyWeight = (ownerId: string, bodyWeightId: string): Promise<BodyWeightDocument | null> =>
+    BodyWeight.findOneAndUpdate(
+        { _id: bodyWeightId, owner: ownerId, isDeleted: false },
+        { isDeleted: true, deletedAt: new Date() },
+        { new: true }
+    );
+
+export default { createBodyWeight, listBodyWeights, softDeleteBodyWeight };

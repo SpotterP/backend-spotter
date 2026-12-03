@@ -148,3 +148,50 @@ describe('GET /users/me/body-weights', () => {
         assert.deepEqual(deCarla.body.bodyWeights, [], 'el que no apuntó nada ve la lista vacía, no 404');
     });
 });
+
+describe('DELETE /users/me/body-weights/:bodyWeightId', () => {
+    it('borra un peso propio y deja de aparecer en el historial', async () => {
+        const created = await call(server.baseUrl, 'POST', ROUTE, ana.token, { weightKg: 79, date: '2026-11-27' });
+
+        assert.equal(created.status, 201, `no se pudo apuntar el peso a borrar: ${JSON.stringify(created.body)}`);
+
+        const id = created.body.bodyWeight._id;
+        const deleted = await call(server.baseUrl, 'DELETE', `${ROUTE}/${id}`, ana.token);
+
+        assert.equal(deleted.status, 204, `no se pudo borrar el peso: ${JSON.stringify(deleted.body)}`);
+
+        const list = await call(server.baseUrl, 'GET', ROUTE, ana.token);
+
+        assert.ok(
+            !list.body.bodyWeights.some((weight: Json) => weight._id === id),
+            'el peso borrado sigue apareciendo en el historial'
+        );
+    });
+
+    it('no deja borrar el peso de otro usuario', async () => {
+        const created = await call(server.baseUrl, 'POST', ROUTE, ana.token, { weightKg: 77.5, date: '2026-11-26' });
+
+        assert.equal(created.status, 201, `no se pudo apuntar el peso de Ana: ${JSON.stringify(created.body)}`);
+
+        const id = created.body.bodyWeight._id;
+        const reply = await call(server.baseUrl, 'DELETE', `${ROUTE}/${id}`, carla.token);
+
+        assert.equal(reply.status, 404, `Carla no debería poder borrar el peso de Ana: ${JSON.stringify(reply.body)}`);
+
+        const list = await call(server.baseUrl, 'GET', ROUTE, ana.token);
+
+        assert.ok(list.body.bodyWeights.some((weight: Json) => weight._id === id), 'el peso de Ana se borró desde la sesión de otra');
+    });
+
+    it('un peso que no existe responde 404', async () => {
+        const reply = await call(server.baseUrl, 'DELETE', `${ROUTE}/6ab3f2fe9c500204a7d5f999`, ana.token);
+
+        assert.equal(reply.status, 404, `un id inexistente debería dar 404: ${JSON.stringify(reply.body)}`);
+    });
+
+    it('un id mal formado responde 400', async () => {
+        const reply = await call(server.baseUrl, 'DELETE', `${ROUTE}/no-es-un-id`, ana.token);
+
+        assert.equal(reply.status, 400, `un id mal formado debería dar 400: ${JSON.stringify(reply.body)}`);
+    });
+});

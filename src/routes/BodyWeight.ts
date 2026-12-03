@@ -1,7 +1,7 @@
 import express from 'express';
 import controller from '../controllers/BodyWeight';
 
-import { Schemas, ValidateJoi } from '../middleware/Joi';
+import { Schemas, ValidateId, ValidateJoi } from '../middleware/Joi';
 import { RequireRole } from '../middleware/RequireRole';
 
 // Rutas del peso corporal del propio usuario. Se montan en /users/me/body-weights (ver server.ts)
@@ -51,5 +51,28 @@ router.use(RequireRole('USER'));
  */
 router.post('/', ValidateJoi(Schemas.bodyWeight.create), controller.createBodyWeight);
 router.get('/', controller.listMyBodyWeights);
+
+/**
+ * @openapi
+ * /users/me/body-weights/{bodyWeightId}:
+ *   delete:
+ *     tags: [My body weight]
+ *     summary: Borra un peso mío
+ *     description: >
+ *       Se usa cuando el usuario apuntó un peso equivocado. Responde 204. Si el peso es de otro usuario,
+ *       ya estaba borrado o no existe, responde 404: no se confirma que exista.
+ *     parameters:
+ *       - in: path
+ *         name: bodyWeightId
+ *         required: true
+ *         schema: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+ *     responses:
+ *       204: { description: El peso se ha borrado }
+ *       400: { $ref: '#/components/responses/BadRequest' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ */
+router.delete('/:bodyWeightId', ValidateId('bodyWeightId'), controller.deleteMyBodyWeight);
 
 export default router;
