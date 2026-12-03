@@ -4,6 +4,7 @@ import controller from '../controllers/Exercise';
 
 import { Schemas, ValidateId, ValidateJoi, ValidateQuery  } from '../middleware/Joi';
 import { RequireRole } from '../middleware/RequireRole';
+import { uploadExerciseMedia } from '../middleware/UploadExerciseMedia';
 
 // Creamos el router que se encargara de las rutas relacionadas con los ejercicios
 const router = express.Router();
@@ -278,6 +279,48 @@ router.delete('/:exerciseId', RequireRole('ADMIN'), ValidateId('exerciseId'), co
 
 // Recuperar: solo ADMIN
 router.patch('/:exerciseId/restore', RequireRole('ADMIN'), ValidateId('exerciseId'), controller.restoreExercise);
+
+/**
+ * @openapi
+ * /exercises/{exerciseId}/media:
+ *   post:
+ *     tags: [Exercises]
+ *     summary: Sube la imagen de un ejercicio
+ *     description: >
+ *       Sube la foto o el GIF de un ejercicio al servidor de imágenes y deja su dirección en el
+ *       ejercicio. Se aceptan JPEG, PNG, GIF y WebP de hasta 5 MB; cualquier otra cosa responde 422
+ *       y no guarda nada. Solo el ADMIN puede hacerlo: un USER recibe 403.
+ *     parameters:
+ *       - in: path
+ *         name: exerciseId
+ *         required: true
+ *         schema: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         multipart/form-data:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               file:
+ *                 type: string
+ *                 format: binary
+ *     responses:
+ *       201:
+ *         description: El ejercicio con su nueva imagen
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 exercise: { $ref: '#/components/schemas/Exercise' }
+ *       400: { $ref: '#/components/responses/BadRequest' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ *       422: { $ref: '#/components/responses/Unprocessable' }
+ */
+router.post('/:exerciseId/media', RequireRole('ADMIN'), ValidateId('exerciseId'), uploadExerciseMedia, controller.uploadMedia);
 
 /**
  * @openapi

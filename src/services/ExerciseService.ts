@@ -1,6 +1,7 @@
 import { HydratedDocument } from 'mongoose';
 import Exercise, { ExerciseCategory, IExercise } from '../models/Exercise';
 import Workout from '../models/Workout';
+import * as StorageService from './StorageService';
 import { buildPageInfo, buildSort, escapeRegex, getSkip } from '../utils/pagination';
 
 // Datos necesarios para crear un ejercicio.
@@ -135,9 +136,44 @@ export const restoreExercise = (exerciseId: string): Promise<ExerciseDocument | 
 };
 
 // Exportamos todas las funciones para poder utilizarlas desde el controlador
+// Extension del archivo segun el tipo, para que la direccion publica diga lo que es
+export const MEDIA_EXTENSIONS: Record<string, string> = {
+    'image/jpeg': 'jpg',
+    'image/png': 'png',
+    'image/gif': 'gif',
+    'image/webp': 'webp'
+};
+
+// Sube la imagen de un ejercicio al servidor de ficheros y deja la direccion en el ejercicio.
+// Devuelve null si el ejercicio no existe o esta borrado, y el controlador responde 404.
+// La clave lleva el id y la fecha, para que dos subidas del mismo ejercicio no se pisen a medias.
+export const setExerciseMedia = async (
+    exerciseId: string,
+    file: { buffer: Buffer; mimetype: string }
+): Promise<HydratedDocument<IExercise> | null> => {
+
+    const exercise = await Exercise.findOne({ _id: exerciseId, isDeleted: false });
+
+    if (!exercise) {
+
+        return null;
+    }
+
+    const extension = MEDIA_EXTENSIONS[file.mimetype] ?? 'bin';
+    const key = `exercise-${exerciseId}-${Date.now()}.${extension}`;
+
+    exercise.mediaUrl = await StorageService.uploadObject(key, file.buffer, file.mimetype);
+    exercise.mediaType = file.mimetype === 'image/gif' ? 'GIF' : 'IMAGE';
+
+    return exercise.save();
+
+};
+
 export default {
 
     createExercise,
+
+    setExerciseMedia,
 
     getExerciseById,
 
