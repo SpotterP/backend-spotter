@@ -29,4 +29,9 @@ export const createBodyWeight = async (data: NewBodyWeight, ownerId: string): Pr
 
 };
 
-export default { createBodyWeight };
+// Funcion que devuelve los pesos del usuario del mas reciente al mas viejo, listos para la grafica.
+// Solo los suyos y sin los borrados logicamente; si no tiene ninguno, la lista va vacia (no es un 404).
+export const listBodyWeights = (ownerId: string): Promise<BodyWeightDocument[]> =>
+    BodyWeight.find({ owner: ownerId, isDeleted: false }).sort({ date: -1, createdAt: -1 });
+
+export default { createBodyWeight, listBodyWeights };

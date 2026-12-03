@@ -31,7 +31,25 @@ router.use(RequireRole('USER'));
  *       403: { $ref: '#/components/responses/Forbidden' }
  *       404: { $ref: '#/components/responses/NotFound' }
  *       422: { $ref: '#/components/responses/Unprocessable' }
+ *   get:
+ *     tags: [My body weight]
+ *     summary: Mi historial de peso
+ *     description: >
+ *       Los pesos del usuario de la sesión, del más reciente al más viejo, listos para la gráfica.
+ *       Si no ha apuntado ninguno, la lista va vacía (no es un 404).
+ *     responses:
+ *       200:
+ *         description: Mis pesos, del más reciente al más viejo
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 bodyWeights: { type: array, items: { $ref: '#/components/schemas/BodyWeight' } }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
  */
 router.post('/', ValidateJoi(Schemas.bodyWeight.create), controller.createBodyWeight);
+router.get('/', controller.listMyBodyWeights);
 
 export default router;

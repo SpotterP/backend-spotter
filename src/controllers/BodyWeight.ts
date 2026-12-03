@@ -16,4 +16,16 @@ const createBodyWeight = async (req: Request, res: Response, next: NextFunction)
     }
 };
 
-export default { createBodyWeight };
+// Devuelve el historial de peso del usuario, del mas reciente al mas viejo.
+// Si no ha apuntado ninguno, la lista va vacia: no es un 404.
+const listMyBodyWeights = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const bodyWeights = await BodyWeightService.listBodyWeights(req.user!.id);
+
+        res.status(200).json({ bodyWeights });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export default { createBodyWeight, listMyBodyWeights };
