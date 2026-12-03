@@ -279,6 +279,16 @@ export const Schemas = {
         })
     },
 
+    // Validaciones del peso corporal que apunta el usuario
+    bodyWeight: {
+        create: Joi.object({
+            // El peso en kg. Cero, negativo o mas de 500 no valen (responde 422)
+            weightKg: Joi.number().greater(0).max(500).required().example(78.5),
+            // El dia del pesaje (AAAA-MM-DD). Opcional: si no se envia, es hoy
+            date: Joi.string().custom(validDay).example('2026-12-02')
+        })
+    },
+
     // Validaciones relacionadas con los entrenamientos realizados
     session: {
         // Esquema que se utiliza para guardar un entrenamiento terminado. El usuario es el del token

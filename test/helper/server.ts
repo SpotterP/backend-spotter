@@ -173,3 +173,15 @@ export const insertRawDocument = async (mongoUrl: string, collection: string, do
         await connection.close();
     }
 };
+
+// Cuenta los documentos de una coleccion tal y como estan en la base, por la puerta de atras.
+// Sirve para comprobar lo que una respuesta 4xx promete y no se ve por HTTP: que el dato no se guardo.
+export const countRawDocuments = async (mongoUrl: string, collection: string, filter: Record<string, unknown> = {}) => {
+    const connection = await mongoose.createConnection(mongoUrl).asPromise();
+
+    try {
+        return await connection.collection(collection).countDocuments(filter);
+    } finally {
+        await connection.close();
+    }
+};
