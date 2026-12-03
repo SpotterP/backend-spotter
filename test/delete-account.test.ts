@@ -133,3 +133,37 @@ describe('DELETE /users/me borra también lo suyo', () => {
         assert.equal(await countRawDocuments(server.mongoUrl, 'bodyweights', { owner: idOtra }), 1, 'se borraron los pesos de otra persona');
     });
 });
+
+describe('DELETE /users/me siendo ADMIN', () => {
+    it('el único ADMIN no puede borrarse', async () => {
+        const unico = await createUser('Unico');
+
+        await setUserRole(server.mongoUrl, unico.user.email, 'ADMIN');
+
+        const reply = await call(server.baseUrl, 'DELETE', '/users/me', unico.token, { password: PASSWORD });
+
+        assert.equal(reply.status, 409, `el único ADMIN debería recibir 409: ${JSON.stringify(reply.body)}`);
+
+        const sigueViva = await call(server.baseUrl, 'GET', '/users/me', unico.token);
+
+        assert.equal(sigueViva.status, 200, 'el único ADMIN se borró igual');
+    });
+
+    it('con dos ADMIN, el que se borra desaparece y queda el otro', async () => {
+        const segundo = await createUser('Segundo');
+
+        await setUserRole(server.mongoUrl, segundo.user.email, 'ADMIN');
+
+        const reply = await call(server.baseUrl, 'DELETE', '/users/me', segundo.token, { password: PASSWORD });
+
+        assert.equal(reply.status, 204, `con dos ADMIN debería poder borrarse: ${JSON.stringify(reply.body)}`);
+
+        const enLaBase = await readRawUser(server.mongoUrl, segundo.user.email);
+
+        assert.equal(enLaBase?.isDeleted, true, 'el ADMIN que se borró sigue activo');
+
+        const admins = await countRawDocuments(server.mongoUrl, 'users', { role: 'ADMIN', isDeleted: false });
+
+        assert.ok(admins >= 1, 'la app se quedó sin administradores');
+    });
+});

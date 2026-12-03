@@ -228,6 +228,13 @@ export const deleteMyAccount = async (userId: string, password: string): Promise
         throw Object.assign(new Error('La contraseña no es correcta'), { status: 400, code: 'WRONG_PASSWORD' });
     }
 
+    // La aplicacion no puede quedarse sin administradores: si es el ultimo que queda, no se borra.
+    // Se cuentan los activos, porque los borrados ya no pueden entrar.
+    if (user.role === 'ADMIN' && (await User.countDocuments({ role: 'ADMIN', isDeleted: false })) <= 1) {
+
+        throw Object.assign(new Error('No puedes borrar la única cuenta de administrador'), { status: 409 });
+    }
+
     // Borrado logico, como el que hace un ADMIN, mas el salto de version de los tokens para que la
     // sesion abierta en cualquier dispositivo deje de valer en el acto
     await User.findOneAndUpdate(
