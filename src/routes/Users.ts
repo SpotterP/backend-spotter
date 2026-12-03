@@ -174,6 +174,43 @@ router.delete('/hard', RequireRole('ADMIN'), ValidateJoi(Schemas.bulkDelete), co
 
 /**
  * @openapi
+ * /users/me/export:
+ *   get:
+ *     tags: [Users]
+ *     summary: Descarga todos mis datos
+ *     description: >
+ *       Devuelve un archivo con el perfil, las rutinas, los entrenamientos y los pesos del usuario de la
+ *       sesión, para que se los pueda llevar. Solo trae sus datos y nunca la contraseña ni los tokens.
+ *       Con `format=json` (lo que viene por defecto) llega todo; con `format=csv` llega una tabla de los
+ *       entrenamientos, con una fila por serie: fecha, ejercicio, repeticiones y peso. Un `format` que no
+ *       exista responde 422.
+ *     parameters:
+ *       - { in: query, name: format, schema: { type: string, enum: [json, csv], default: json } }
+ *     responses:
+ *       200:
+ *         description: El archivo con mis datos
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 profile: { type: object }
+ *                 routines: { type: array, items: { $ref: '#/components/schemas/Workout' } }
+ *                 sessions: { type: array, items: { $ref: '#/components/schemas/Session' } }
+ *                 bodyWeights: { type: array, items: { $ref: '#/components/schemas/BodyWeight' } }
+ *           text/csv:
+ *             schema: { type: string }
+ *             example: |
+ *               fecha,ejercicio,repeticiones,peso
+ *               2026-11-21,Sentadilla,10,60
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       422: { $ref: '#/components/responses/Unprocessable' }
+ */
+// Va antes de /me y de /:userId: "me" y "me/export" nunca se toman por un id
+router.get('/me/export', ValidateQuery(Schemas.query.export), controller.exportMyData);
+
+/**
+ * @openapi
  * /users/me:
  *   get:
  *     tags: [Users]

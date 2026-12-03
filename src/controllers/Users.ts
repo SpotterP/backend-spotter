@@ -1,4 +1,5 @@
 import { NextFunction, Request, Response } from 'express';
+import ExportService from '../services/ExportService';
 import UserService from '../services/UserService';
 
 // Devuelve los datos básicos de los usuarios (id y nombre) con paginación y buscador,
@@ -35,6 +36,30 @@ const createUser = async (req: Request, res: Response, next: NextFunction) => {
 
 // Función para ver el perfil del usuario de la sesión (GET /users/me)
 // El id sale del token (req.user), no de la URL, asi que cada usuario solo ve el suyo
+// Descarga todo lo que la app sabe del usuario en un archivo, para que se lo pueda llevar
+const exportMyData = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const data = await ExportService.exportMyData(req.user!.id);
+
+        // El CSV lleva solo los entrenamientos, una fila por serie; el JSON lleva todo
+        if (res.locals.query?.format === 'csv') {
+
+            res.setHeader('Content-Disposition', 'attachment; filename="spotter-datos.csv"');
+            res.type('text/csv');
+
+            res.status(200).send(ExportService.sessionsToCsv(data.sessions));
+
+            return;
+        }
+
+        // Se descarga como archivo, no se abre en el navegador
+        res.setHeader('Content-Disposition', 'attachment; filename="spotter-datos.json"');
+        res.status(200).json(data);
+    } catch (error) {
+        next(error);
+    }
+};
+
 const readMe = async (req: Request, res: Response, next: NextFunction) => {
     try {
         const user = await UserService.getMe(req.user!.id);
