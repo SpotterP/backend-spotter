@@ -223,3 +223,76 @@ describe('POST /exercises/:exerciseId/media', () => {
         assert.equal(reply.status, 400, `un id mal formado debería dar 400: ${JSON.stringify(reply.body)}`);
     });
 });
+
+describe('PUT y DELETE /exercises/:exerciseId/media', () => {
+    // Sube una imagen y devuelve la dirección que quedó en el ejercicio
+    const subir = async (exerciseId: string, type: string, filename: string) => {
+        const reply = await uploadMedia(`/exercises/${exerciseId}/media`, beto.token, Buffer.alloc(1024, 3), filename, type);
+
+        assert.equal(reply.status, 201, `no se pudo subir la imagen: ${JSON.stringify(reply.body)}`);
+
+        return reply.body.exercise.mediaUrl as string;
+    };
+
+    it('la imagen nueva sustituye a la anterior y la vieja deja de servir', async () => {
+        const exerciseId = await createExercise('Hip thrust', 'LEGS');
+        const vieja = await subir(exerciseId, 'image/gif', 'hip.gif');
+
+        const form = new FormData();
+        form.append('file', new Blob([new Uint8Array(Buffer.alloc(1024, 4))], { type: 'image/png' }), 'hip.png');
+
+        const reply = await fetch(`${server.baseUrl}/exercises/${exerciseId}/media`, {
+            method: 'PUT',
+            headers: { Authorization: `Bearer ${beto.token}` },
+            body: form
+        });
+        const cuerpo = await reply.json();
+
+        assert.equal(reply.status, 200, `no se pudo cambiar la imagen: ${JSON.stringify(cuerpo)}`);
+        assert.notEqual(cuerpo.exercise.mediaUrl, vieja, 'la dirección no cambió');
+        assert.equal(cuerpo.exercise.mediaType, 'IMAGE');
+
+        const anterior = await fetch(vieja);
+
+        assert.equal(anterior.status, 404, 'la imagen vieja sigue sirviéndose');
+
+        const nueva = await fetch(cuerpo.exercise.mediaUrl);
+
+        assert.equal(nueva.status, 200, 'la imagen nueva no se sirve');
+    });
+
+    it('quitar la imagen deja el ejercicio sin ella, pero vivo', async () => {
+        const exerciseId = await createExercise('Curl de bíceps', 'ARMS');
+        const url = await subir(exerciseId, 'image/webp', 'curl.webp');
+
+        const reply = await call(server.baseUrl, 'DELETE', `/exercises/${exerciseId}/media`, beto.token);
+
+        assert.equal(reply.status, 200, `no se pudo quitar la imagen: ${JSON.stringify(reply.body)}`);
+        assert.equal(reply.body.exercise.mediaUrl, null);
+        assert.equal(reply.body.exercise.mediaType, null);
+
+        assert.equal((await fetch(url)).status, 404, 'el archivo sigue en el servidor de ficheros');
+
+        const catalogo = await call(server.baseUrl, 'GET', '/exercises?search=Curl', beto.token);
+
+        assert.ok(findByName(catalogo, 'Curl de bíceps'), 'el ejercicio desapareció al quitarle la imagen');
+    });
+
+    it('una persona normal no puede cambiar ni quitar la imagen', async () => {
+        const exerciseId = await createExercise('Plancha', 'CORE');
+        await subir(exerciseId, 'image/png', 'plancha.png');
+
+        const form = new FormData();
+        form.append('file', new Blob([new Uint8Array(Buffer.alloc(10, 1))], { type: 'image/png' }), 'otra.png');
+
+        const cambiar = await fetch(`${server.baseUrl}/exercises/${exerciseId}/media`, {
+            method: 'PUT',
+            headers: { Authorization: `Bearer ${marta.token}` },
+            body: form
+        });
+        const quitar = await call(server.baseUrl, 'DELETE', `/exercises/${exerciseId}/media`, marta.token);
+
+        assert.equal(cambiar.status, 403, 'un USER no debería poder cambiar la imagen');
+        assert.equal(quitar.status, 403, 'un USER no debería poder quitar la imagen');
+    });
+});

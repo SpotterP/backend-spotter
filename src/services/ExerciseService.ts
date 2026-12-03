@@ -169,11 +169,79 @@ export const setExerciseMedia = async (
 
 };
 
+// Devuelve la clave del objeto a partir de su direccion publica: es el ultimo trozo de la ruta
+const keyFromUrl = (url: string): string => decodeURIComponent(url.split('/').pop() ?? '');
+
+// Cambia la imagen de un ejercicio: sube la nueva, guarda su direccion y borra del servidor de
+// ficheros la anterior, para no dejar archivos que ya nadie usa. Devuelve null si el ejercicio no existe.
+export const replaceExerciseMedia = async (
+    exerciseId: string,
+    file: { buffer: Buffer; mimetype: string }
+): Promise<HydratedDocument<IExercise> | null> => {
+
+    const exercise = await Exercise.findOne({ _id: exerciseId, isDeleted: false });
+
+    if (!exercise) {
+
+        return null;
+    }
+
+    const anterior = exercise.mediaUrl;
+    const extension = MEDIA_EXTENSIONS[file.mimetype] ?? 'bin';
+    const key = `exercise-${exerciseId}-${Date.now()}.${extension}`;
+
+    exercise.mediaUrl = await StorageService.uploadObject(key, file.buffer, file.mimetype);
+    exercise.mediaType = file.mimetype === 'image/gif' ? 'GIF' : 'IMAGE';
+
+    const guardado = await exercise.save();
+
+    // La vieja se borra despues de guardar la nueva: si algo falla antes, el ejercicio sigue con
+    // una imagen que existe, en vez de quedarse sin ninguna
+    if (anterior) {
+
+        await StorageService.deleteObject(keyFromUrl(anterior));
+    }
+
+    return guardado;
+
+};
+
+// Quita la imagen de un ejercicio: la borra del servidor de ficheros y deja el ejercicio sin ella.
+// El ejercicio no se toca mas que esos dos campos. Devuelve null si el ejercicio no existe.
+export const removeExerciseMedia = async (exerciseId: string): Promise<HydratedDocument<IExercise> | null> => {
+
+    const exercise = await Exercise.findOne({ _id: exerciseId, isDeleted: false });
+
+    if (!exercise) {
+
+        return null;
+    }
+
+    const anterior = exercise.mediaUrl;
+
+    exercise.mediaUrl = null;
+    exercise.mediaType = null;
+
+    const guardado = await exercise.save();
+
+    if (anterior) {
+
+        await StorageService.deleteObject(keyFromUrl(anterior));
+    }
+
+    return guardado;
+
+};
+
 export default {
 
     createExercise,
 
     setExerciseMedia,
+
+    replaceExerciseMedia,
+
+    removeExerciseMedia,
 
     getExerciseById,
 

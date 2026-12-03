@@ -324,6 +324,71 @@ router.post('/:exerciseId/media', RequireRole('ADMIN'), ValidateId('exerciseId')
 
 /**
  * @openapi
+ * /exercises/{exerciseId}/media:
+ *   put:
+ *     tags: [Exercises]
+ *     summary: Cambia la imagen de un ejercicio
+ *     description: >
+ *       Sube otra imagen y sustituye a la que tenía. La anterior se borra del servidor de imágenes,
+ *       así que su dirección deja de servir. Mismos formatos y tamaño que al subirla: 422 si no vale.
+ *     parameters:
+ *       - in: path
+ *         name: exerciseId
+ *         required: true
+ *         schema: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         multipart/form-data:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               file:
+ *                 type: string
+ *                 format: binary
+ *     responses:
+ *       200:
+ *         description: El ejercicio con su nueva imagen
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 exercise: { $ref: '#/components/schemas/Exercise' }
+ *       400: { $ref: '#/components/responses/BadRequest' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ *       422: { $ref: '#/components/responses/Unprocessable' }
+ *   delete:
+ *     tags: [Exercises]
+ *     summary: Quita la imagen de un ejercicio
+ *     description: >
+ *       El ejercicio se queda sin imagen y sigue existiendo. El archivo se borra del servidor de imágenes.
+ *     parameters:
+ *       - in: path
+ *         name: exerciseId
+ *         required: true
+ *         schema: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+ *     responses:
+ *       200:
+ *         description: El ejercicio sin imagen
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 exercise: { $ref: '#/components/schemas/Exercise' }
+ *       400: { $ref: '#/components/responses/BadRequest' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ */
+router.put('/:exerciseId/media', RequireRole('ADMIN'), ValidateId('exerciseId'), uploadExerciseMedia, controller.replaceMedia);
+router.delete('/:exerciseId/media', RequireRole('ADMIN'), ValidateId('exerciseId'), controller.removeMedia);
+
+/**
+ * @openapi
  * /exercises/{exerciseId}/hard:
  *   delete:
  *     tags: [Exercises]
