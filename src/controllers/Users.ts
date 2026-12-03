@@ -257,4 +257,4 @@ const deleteMyAccount = async (req: Request, res: Response, next: NextFunction) 
     }
 };
 
-export default { listUsers, readMe, deleteMyAccount, updateMe, changeMyPassword, createUser, readUser, updateUser, softDeleteUser, restoreUser, hardDeleteUser, softDeleteManyUsers, hardDeleteManyUsers };
+export default { listUsers, readMe, exportMyData, deleteMyAccount, updateMe, changeMyPassword, createUser, readUser, updateUser, softDeleteUser, restoreUser, hardDeleteUser, softDeleteManyUsers, hardDeleteManyUsers };
