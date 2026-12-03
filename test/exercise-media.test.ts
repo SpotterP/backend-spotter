@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import mongoose from 'mongoose';
 import { after, before, describe, it } from 'node:test';
 
 import { insertRawDocument, setUserRole, startTestServer, TestServer } from './helper/server';
@@ -294,5 +295,42 @@ describe('PUT y DELETE /exercises/:exerciseId/media', () => {
 
         assert.equal(cambiar.status, 403, 'un USER no debería poder cambiar la imagen');
         assert.equal(quitar.status, 403, 'un USER no debería poder quitar la imagen');
+    });
+});
+
+describe('la imagen dentro de un entrenamiento', () => {
+    // Apunta un entrenamiento del usuario con ese ejercicio, por la puerta de atrás
+    const insertSession = (user: Json, exerciseId: string) =>
+        insertRawDocument(server.mongoUrl, 'workoutsessions', {
+            user: new mongoose.Types.ObjectId(user.user._id),
+            startedAt: new Date('2026-12-02T18:00:00.000Z'),
+            finishedAt: new Date('2026-12-02T19:00:00.000Z'),
+            exercises: [{ exercise: new mongoose.Types.ObjectId(exerciseId), sets: [{ reps: 10, weight: 50 }] }]
+        });
+
+    it('el detalle del entrenamiento trae cada ejercicio con su imagen', async () => {
+        const exerciseId = await createExercise('Sentadilla frontal', 'LEGS');
+        const subida = await uploadMedia(`/exercises/${exerciseId}/media`, beto.token, Buffer.alloc(512, 2), 'frontal.gif', 'image/gif');
+        const sessionId = await insertSession(marta, exerciseId);
+
+        const reply = await call(server.baseUrl, 'GET', `/users/me/sessions/${sessionId}`, marta.token);
+
+        assert.equal(reply.status, 200, `el entrenamiento falló: ${JSON.stringify(reply.body)}`);
+
+        const bloque = reply.body.session.exercises[0];
+
+        assert.equal(bloque.exercise.mediaUrl, subida.body.exercise.mediaUrl, 'el ejercicio del entrenamiento no trae su imagen');
+        assert.equal(bloque.exercise.mediaType, 'GIF');
+    });
+
+    it('un ejercicio sin imagen viene igual, sin errores', async () => {
+        const exerciseId = await createExercise('Sentadilla sin foto', 'LEGS');
+        const sessionId = await insertSession(marta, exerciseId);
+
+        const reply = await call(server.baseUrl, 'GET', `/users/me/sessions/${sessionId}`, marta.token);
+
+        assert.equal(reply.status, 200, `el entrenamiento sin imagen falló: ${JSON.stringify(reply.body)}`);
+        assert.equal(reply.body.session.exercises[0].exercise.mediaUrl, null);
+        assert.equal(reply.body.session.exercises[0].exercise.name, 'Sentadilla sin foto');
     });
 });
