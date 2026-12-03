@@ -23,6 +23,7 @@ const { swagger: workoutInput } = j2s(Schemas.workout.create);
 const { swagger: workoutAdminInput } = j2s(Schemas.workout.adminCreate);
 const { swagger: sessionInput } = j2s(Schemas.session.create);
 const { swagger: mealInput } = j2s(Schemas.meal.create);
+const { swagger: bodyWeightInput } = j2s(Schemas.bodyWeight.create);
 
 // Lo que devuelve la API no es igual a lo que se envía: lleva el _id, las fechas que
 // pone MongoDB y las marcas del borrado lógico, que no se envían nunca en el body.
@@ -121,6 +122,21 @@ const mealSchema = {
     }
 };
 
+// Un peso apuntado lleva el dueño y el dia del pesaje
+const bodyWeightSchema = {
+    type: 'object',
+    properties: {
+        _id: storedFields._id,
+        createdAt: storedFields.createdAt,
+        updatedAt: storedFields.updatedAt,
+        owner: { type: 'string', example: '6ab3f2fe9c500204a7d5f8a2' },
+        weightKg: { type: 'number', example: 78.5 },
+        date: { type: 'string', example: '2026-12-02' },
+        isDeleted: storedFields.isDeleted,
+        deletedAt: storedFields.deletedAt
+    }
+};
+
 // Ejemplos que se ven en la página de Swagger, con datos del dominio del gimnasio
 const exerciseExample = {
     _id: '6ab3f2fe9c500204a7d5f8b1',
@@ -200,6 +216,17 @@ const userExample = {
     deletedAt: null
 };
 
+const bodyWeightExample = {
+    _id: '6ab3f2fe9c500204a7d5f8c4',
+    owner: '6ab3f2fe9c500204a7d5f8a2',
+    weightKg: 78.5,
+    date: '2026-12-02',
+    createdAt: '2026-12-02T07:30:00.000Z',
+    updatedAt: '2026-12-02T07:30:00.000Z',
+    isDeleted: false,
+    deletedAt: null
+};
+
 const swaggerPath = (filePath: string) => filePath.replace(/\\/g, '/');
 
 const swaggerDocument = swaggerJsdoc({
@@ -221,6 +248,7 @@ const swaggerDocument = swaggerJsdoc({
             { name: 'My sessions', description: 'Entrenamientos realizados por el propio usuario' },
             { name: 'Foods', description: 'Catálogo de alimentos con sus calorías por 100 g' },
             { name: 'My meals', description: 'Comidas que apunta el propio usuario, con sus calorías' },
+            { name: 'My body weight', description: 'Peso corporal que apunta el propio usuario' },
             { name: 'My workouts', description: 'Rutinas del propio usuario: crea, ve y toca solo las suyas' }
         ],
         // Por defecto todas las rutas piden el token (el candado de Swagger).
@@ -253,6 +281,8 @@ const swaggerDocument = swaggerJsdoc({
                 MealInput: mealInput,
                 Food: foodSchema,
                 Meal: mealSchema,
+                BodyWeightInput: bodyWeightInput,
+                BodyWeight: bodyWeightSchema,
                 Session: sessionSchema
             },
             responses: {
@@ -279,6 +309,11 @@ const swaggerDocument = swaggerJsdoc({
                     { workout: populatedWorkoutExample }
                 ),
                 BadRequest: errorResponse('El id de la URL no tiene forma de id de MongoDB', 'exerciseId no es un id válido'),
+                BodyWeightOne: okResponse(
+                    'El peso apuntado, con su día',
+                    { type: 'object', properties: { bodyWeight: bodyWeightSchema } },
+                    { bodyWeight: bodyWeightExample }
+                ),
                 NotFound: errorResponse('No existe ningún recurso con ese id', 'not found'),
                 Conflict: errorResponse('Ya existe otro recurso con ese email o ese nombre', 'name ya existe'),
                 TooManyRequests: errorResponse('Demasiados intentos desde la misma IP; la cabecera Retry-After dice cuántos segundos esperar', 'Demasiados intentos. Espera unos minutos y vuelve a probar'),
