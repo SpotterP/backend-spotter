@@ -1,4 +1,4 @@
-import { IExercise } from './models/Exercise';
+import { IExercise, MediaType } from './models/Exercise';
 import { IFood } from './models/Food';
 import { IUser } from './models/User';
 import { IWorkout } from './models/Workout';
@@ -26,7 +26,12 @@ export const usersSeed: IUser[] = [
 ];
 
 // El campo 'isDeleted' no se indica aquí: el esquema lo pone en false por defecto.
-export type ExerciseSeed = Omit<IExercise, 'isDeleted' | 'deletedAt'>;
+// Los ejercicios del seed no llevan imagen: se pone después desde el backoffice,
+// así que los campos de la imagen son opcionales aquí
+export type ExerciseSeed = Omit<IExercise, 'isDeleted' | 'deletedAt' | 'mediaUrl' | 'mediaType'> & {
+    mediaUrl?: string | null;
+    mediaType?: MediaType | null;
+};
 
 // Ejercicios repartidos entre todas las categorías de EXERCISE_CATEGORIES.
 // El catalogo tiene nombre, categoria y el MET (cuanto cuesta el ejercicio, para las calorias).

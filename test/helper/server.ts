@@ -87,6 +87,13 @@ export const startTestServer = async (extraEnv: Record<string, string> = {}): Pr
             JWT_REFRESH_SECRET: 'test-refresh-secret',
             // Limite muy alto para que los tests que entran muchas veces no se topen con el 429
             AUTH_RATE_LIMIT_MAX: '1000',
+            // Servidor de ficheros de juguete: los tests que suben archivos pasan su propio doble
+            // por extraEnv, y los demás solo necesitan que la API arranque
+            S3_ENDPOINT: 'http://127.0.0.1:1',
+            S3_PUBLIC_URL: 'http://127.0.0.1:1',
+            S3_BUCKET: 'exercise-media',
+            S3_KEY: 'test-key',
+            S3_SECRET: 'test-secret',
             ...extraEnv
         },
         stdio: ['ignore', 'pipe', 'pipe']

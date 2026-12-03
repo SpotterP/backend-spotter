@@ -18,8 +18,23 @@ const createExercise = async (req: Request, res: Response, next: NextFunction) =
 };
 
 // Función para buscar un ejercicio concreto a partir de su ID
-const readExercise = async (req: Request<{ exerciseId: string }>, res: Response, next: NextFunction) => {
-    // Cogemos el ID del ejercicio que viene en los parametros de la URL
+// Sube la foto o el GIF de un ejercicio. Solo ADMIN: el catalogo lo escribe el backoffice.
+// El archivo se guarda en el servidor de ficheros y en el ejercicio queda solo su direccion.
+const uploadMedia = async (req: Request<{ exerciseId: string }>, res: Response, next: NextFunction) => {
+    try {
+        const exercise = await ExerciseService.setExerciseMedia(req.params.exerciseId, req.file!);
+
+        if (exercise) {
+            res.status(201).json({ exercise });
+        } else {
+            res.status(404).json({ message: 'not found' });
+        }
+    } catch (error) {
+        next(error);
+    }
+};
+
+const readExercise = async (req: Request<{ exerciseId: string }>, res: Response, next: NextFunction) => {    // Cogemos el ID del ejercicio que viene en los parametros de la URL
     const exerciseId = req.params.exerciseId;
 
     try {
@@ -151,4 +166,34 @@ const restoreExercise = async (req: Request<{ exerciseId: string }>, res: Respon
 };
 
 // Exportamos todas las funciones para poder utilizarlas desde las rutas
-export default { createExercise, readExercise, updateExercise, softDeleteExercise, restoreExercise, hardDeleteExercise, softDeleteManyExercises, hardDeleteManyExercises, listExercises };
+// Cambia la imagen de un ejercicio: la nueva sustituye a la anterior, que se borra del servidor
+const replaceMedia = async (req: Request<{ exerciseId: string }>, res: Response, next: NextFunction) => {
+    try {
+        const exercise = await ExerciseService.replaceExerciseMedia(req.params.exerciseId, req.file!);
+
+        if (exercise) {
+            res.status(200).json({ exercise });
+        } else {
+            res.status(404).json({ message: 'not found' });
+        }
+    } catch (error) {
+        next(error);
+    }
+};
+
+// Quita la imagen de un ejercicio: el ejercicio sigue existiendo, sin imagen
+const removeMedia = async (req: Request<{ exerciseId: string }>, res: Response, next: NextFunction) => {
+    try {
+        const exercise = await ExerciseService.removeExerciseMedia(req.params.exerciseId);
+
+        if (exercise) {
+            res.status(200).json({ exercise });
+        } else {
+            res.status(404).json({ message: 'not found' });
+        }
+    } catch (error) {
+        next(error);
+    }
+};
+
+export default { createExercise, readExercise, uploadMedia, replaceMedia, removeMedia, updateExercise, softDeleteExercise, restoreExercise, hardDeleteExercise, softDeleteManyExercises, hardDeleteManyExercises, listExercises };
