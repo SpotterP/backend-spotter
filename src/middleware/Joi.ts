@@ -152,6 +152,10 @@ export const Schemas = {
     bulkDelete: bulkIds,
         // Validaciones de los parametros de la URL de los listados
     query: {
+        // El export de mis datos: los formatos que existen hoy
+        export: Joi.object({
+            format: Joi.string().valid('json').default('json')
+        }),
         exercise: Joi.object({
             ...listQuery,
             category: Joi.string().valid(...EXERCISE_CATEGORIES),

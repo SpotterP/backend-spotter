@@ -1,4 +1,5 @@
 import { NextFunction, Request, Response } from 'express';
+import ExportService from '../services/ExportService';
 import UserService from '../services/UserService';
 
 // Devuelve los datos básicos de los usuarios (id y nombre) con paginación y buscador,
@@ -35,8 +36,20 @@ const createUser = async (req: Request, res: Response, next: NextFunction) => {
 
 // Función para ver el perfil del usuario de la sesión (GET /users/me)
 // El id sale del token (req.user), no de la URL, asi que cada usuario solo ve el suyo
-const readMe = async (req: Request, res: Response, next: NextFunction) => {
+// Descarga todo lo que la app sabe del usuario en un archivo, para que se lo pueda llevar
+const exportMyData = async (req: Request, res: Response, next: NextFunction) => {
     try {
+        const data = await ExportService.exportMyData(req.user!.id);
+
+        // Se descarga como archivo, no se abre en el navegador
+        res.setHeader('Content-Disposition', 'attachment; filename="spotter-datos.json"');
+        res.status(200).json(data);
+    } catch (error) {
+        next(error);
+    }
+};
+
+const readMe = async (req: Request, res: Response, next: NextFunction) => {    try {
         const user = await UserService.getMe(req.user!.id);
 
         if (user) {
@@ -221,4 +234,4 @@ const restoreUser = async (req: Request<{ userId: string }>, res: Response, next
 };
 
 // Exportamos todas las funciones para poder utilizarlas desde las rutas
-export default { listUsers, readMe, updateMe, changeMyPassword, createUser, readUser, updateUser, softDeleteUser, restoreUser, hardDeleteUser, softDeleteManyUsers, hardDeleteManyUsers };
+export default { listUsers, readMe, exportMyData, updateMe, changeMyPassword, createUser, readUser, updateUser, softDeleteUser, restoreUser, hardDeleteUser, softDeleteManyUsers, hardDeleteManyUsers };
