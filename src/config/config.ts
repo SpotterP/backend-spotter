@@ -32,6 +32,18 @@ const SERVER_HOST = process.env.HOST;
 const JWT_SECRET = required('JWT_SECRET');
 const JWT_REFRESH_SECRET = required('JWT_REFRESH_SECRET');
 
+// Servidor de ficheros de las fotos y GIFs de los ejercicios. Habla el protocolo S3, asi que las
+// cuatro variables son las mismas que usaria MinIO o Amazon S3. Sin ellas el servidor no arranca:
+// es preferible a arrancar y descubrir en la primera subida que no hay donde guardar nada.
+const S3_ENDPOINT = required('S3_ENDPOINT');
+const S3_PUBLIC_URL = required('S3_PUBLIC_URL');
+const S3_KEY = required('S3_KEY');
+const S3_SECRET = required('S3_SECRET');
+
+// El bucket tiene valor por defecto: el del servidor de ficheros del equipo
+const S3_BUCKET = process.env.S3_BUCKET || 'exercise-media';
+const S3_REGION = process.env.S3_REGION || 'us-east-1';
+
 // En produccion los secretos tienen que ser largos. Los de ejemplo del .env.example sirven
 // para clase, pero con ellos cualquiera podria firmar tokens falsos. Si son cortos, el
 // servidor no arranca y dice cual hay que cambiar.
@@ -107,5 +119,13 @@ export const config = {
         refreshSecret: JWT_REFRESH_SECRET,
         expiresIn: JWT_EXPIRES_IN,
         refreshExpiresIn: JWT_REFRESH_EXPIRES_IN
+    },
+    storage: {
+        endpoint: S3_ENDPOINT,
+        publicUrl: S3_PUBLIC_URL,
+        bucket: S3_BUCKET,
+        region: S3_REGION,
+        key: S3_KEY,
+        secret: S3_SECRET
     }
 };

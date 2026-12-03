@@ -134,7 +134,13 @@ describe('secretos en produccion', () => {
                 NODE_ENV: 'production',
                 MONGO_URL: 'mongodb://127.0.0.1:1/no-existe?serverSelectionTimeoutMS=500',
                 JWT_SECRET: secret,
-                JWT_REFRESH_SECRET: 'b'.repeat(40)
+                JWT_REFRESH_SECRET: 'b'.repeat(40),
+                // El servidor tambien exige estas para arrancar: el test mira el largo del secreto,
+                // no que falte otra variable
+                S3_ENDPOINT: 'http://127.0.0.1:1',
+                S3_PUBLIC_URL: 'http://127.0.0.1:1',
+                S3_KEY: 'test-key',
+                S3_SECRET: 'test-secret'
             },
             encoding: 'utf8',
             timeout: 15_000
