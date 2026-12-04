@@ -1,9 +1,9 @@
 import mongoose from 'mongoose';
 import Food from '../models/Food';
-import Meal from '../models/Meal';
+import Meal, { MealTime } from '../models/Meal';
 
 // Lo que llega en el body para apuntar una comida. La fecha es opcional: si no viene, es hoy.
-export type NewMeal = { food: string; grams: number; date?: string };
+export type NewMeal = { food: string; grams: number; date?: string; mealTime?: MealTime };
 
 // Hoy en formato AAAA-MM-DD (en UTC). La app normalmente manda su fecha local.
 const today = () => new Date().toISOString().slice(0, 10);
@@ -23,6 +23,7 @@ export const createMeal = async (userId: string, data: NewMeal) => {
         food: food._id,
         grams: data.grams,
         date: data.date ?? today(),
+        mealTime: data.mealTime ?? 'snack',
         calories: Math.round((food.caloriesPer100g * data.grams) / 100)
     });
 

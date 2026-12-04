@@ -128,6 +128,7 @@ const mealSchema = {
         food: foodSchema,
         grams: { type: 'number', example: 150 },
         date: { type: 'string', example: '2026-12-02' },
+        mealTime: { type: 'string', enum: ['desayuno', 'comida', 'cena', 'snack'], example: 'comida' },
         calories: { type: 'integer', example: 248 }
     }
 };

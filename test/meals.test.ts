@@ -129,6 +129,29 @@ describe('comidas de Marta', () => {
         assert.equal(reply.body?.totalCalories, 0);
     });
 
+    it('apunta la hora de la comida y sin hora es snack', async () => {
+        const conHora = await call(server.baseUrl, 'POST', '/users/me/meals', marta, { food: pollo, grams: 150, date: '2025-07-01', mealTime: 'comida' });
+        const sinHora = await call(server.baseUrl, 'POST', '/users/me/meals', marta, { food: arroz, grams: 200, date: '2025-07-01' });
+
+        assert.equal(conHora.status, 201);
+        assert.equal(conHora.body?.meal.mealTime, 'comida');
+        assert.equal(sinHora.status, 201);
+        assert.equal(sinHora.body?.meal.mealTime, 'snack');
+
+        const dia = await call(server.baseUrl, 'GET', '/users/me/meals?date=2025-07-01', marta);
+        assert.deepEqual(dia.body?.meals.map((meal: { mealTime: string }) => meal.mealTime), ['comida', 'snack']);
+
+        for (const meal of [conHora.body?.meal, sinHora.body?.meal]) {
+            await call(server.baseUrl, 'DELETE', `/users/me/meals/${meal._id}`, marta);
+        }
+    });
+
+    it('una hora que no existe responde 422', async () => {
+        const reply = await call(server.baseUrl, 'POST', '/users/me/meals', marta, { food: pollo, grams: 100, mealTime: 'medianoche' });
+
+        assert.equal(reply.status, 422);
+    });
+
     it('sin date usa hoy', async () => {
         await call(server.baseUrl, 'POST', '/users/me/meals', otra, { food: arroz, grams: 100 });
         const reply = await call(server.baseUrl, 'GET', '/users/me/meals', otra);

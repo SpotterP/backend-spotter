@@ -4,6 +4,7 @@ import { NextFunction, Request, Response } from 'express';
 
 import { EXERCISE_CATEGORIES,  IExercise } from '../models/Exercise';
 import { DAYS_OF_WEEK } from '../models/Workout';
+import { MEAL_TIMES } from '../models/Meal';
 import { IUser, USER_ROLES } from '../models/User';
 import { checkPassword } from '../utils/passwordRules';
 
@@ -279,7 +280,9 @@ export const Schemas = {
             // Los gramos que ha comido
             grams: Joi.number().greater(0).max(5000).required().example(150),
             // El dia (AAAA-MM-DD). Opcional: si no se envia, es hoy
-            date: Joi.string().custom(validDay).example('2026-12-02')
+            date: Joi.string().custom(validDay).example('2026-12-02'),
+            // Desayuno, comida, cena o snack. Opcional: si no se envia, es snack
+            mealTime: Joi.string().valid(...MEAL_TIMES).example('comida')
         })
     },
 
