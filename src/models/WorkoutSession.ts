@@ -33,6 +33,11 @@ export interface IWorkoutSession {
 
     exercises: ISessionExercise[];
 
+    // Como se sintio el usuario al terminar: una nota y una valoracion de 1 a 5. Las dos son opcionales
+    note?: string;
+
+    rating?: number;
+
 }
 
 // Esta interfaz junta los datos del entrenamiento con las propiedades de un documento de MongoDB
@@ -50,6 +55,11 @@ const WorkoutSessionSchema: Schema = new Schema(
         startedAt: { type: Date, required: true },
 
         finishedAt: { type: Date, required: true },
+
+        // Sin required: los entrenamientos antiguos no las tienen
+        note: { type: String, trim: true, maxlength: 500 },
+
+        rating: { type: Number, min: 1, max: 5 },
 
         // Cada ejercicio lleva sus series. _id: false porque no necesitan id propio
         exercises: [

@@ -20,7 +20,8 @@ router.use(RequireRole('USER'));
  *     description: >
  *       La app lo envía entero al pulsar finalizar. El usuario es el de la sesión. `workout` es
  *       opcional: se omite si el entrenamiento se empezó de cero; si se envía, tiene que ser una rutina mía. Si la rutina o algún ejercicio no existe, responde 404. Cada ejercicio lleva las series
- *       que se han hecho, con sus repeticiones y su peso en kg.
+ *       que se han hecho, con sus repeticiones y su peso en kg. Opcionalmente lleva una nota (hasta 500 caracteres)
+ *       y una valoración de 1 a 5; si no se envían, el entrenamiento se guarda igual, sin nota y sin valoración.
  *     requestBody:
  *       required: true
  *       content:
