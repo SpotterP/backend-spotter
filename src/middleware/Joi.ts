@@ -304,6 +304,10 @@ export const Schemas = {
             startedAt: Joi.date().iso().required().example('2026-11-17T18:00:00.000Z'),
             finishedAt: Joi.date().iso().min(Joi.ref('startedAt')).required().example('2026-11-17T19:05:00.000Z'),
 
+            // Como se sintio: una nota de hasta 500 caracteres y una valoracion de 1 a 5. Las dos son opcionales
+            note: Joi.string().trim().max(500).example('Me molestó el hombro en el press'),
+            rating: Joi.number().integer().min(1).max(5).example(4),
+
             // Ejercicios hechos, cada uno con sus series (repeticiones y peso en kg)
             exercises: Joi.array().items(
                 Joi.object({
