@@ -232,6 +232,10 @@ export const Schemas = {
             page: listQuery.page,
             limit: listQuery.limit
         }),
+        // Comparacion con una amiga: los ultimos dias a comparar (entre 1 y 365; si no se manda, 30)
+        compare: Joi.object({
+            days: Joi.number().integer().min(1).max(365).default(30)
+        }),
         // Periodo de los musculos trabajados: fechas ISO, y el from tiene que ser anterior al to
         muscles: Joi.object({
             from: Joi.date().iso().required(),

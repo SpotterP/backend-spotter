@@ -1,7 +1,7 @@
 import express from 'express';
 import controller from '../controllers/Friend';
 
-import { Schemas, ValidateId, ValidateJoi } from '../middleware/Joi';
+import { Schemas, ValidateId, ValidateJoi, ValidateQuery } from '../middleware/Joi';
 import { RequireRole } from '../middleware/RequireRole';
 
 // Rutas de los amigos del propio usuario. Se montan en /users/me/friends (ver server.ts)
@@ -79,6 +79,60 @@ router.get('/', controller.listFriends);
  *       404: { $ref: '#/components/responses/NotFound' }
  */
 router.post('/:requestId/accept', ValidateId('requestId'), controller.acceptRequest);
+
+/**
+ * @openapi
+ * /users/me/friends/{friendId}/compare:
+ *   get:
+ *     tags: [My friends]
+ *     summary: Compara mis músculos con los de una amiga
+ *     description: >
+ *       Devuelve, por cada músculo (la categoría del ejercicio), el volumen (repeticiones x peso) del usuario
+ *       de la sesión (`me`) y el de su amiga (`friend`) en los últimos `days` días. Salen siempre todos los
+ *       músculos, con 0 si alguien no lo ha entrenado. Solo se ven totales: nunca los entrenamientos ni el
+ *       peso corporal de la amiga. `friendId` es el id del usuario amigo (el `_id` que sale en `friends`).
+ *       Si no son amigas (o no existe ese usuario) responde 404 sin decir cuál de los dos casos es.
+ *     parameters:
+ *       - in: path
+ *         name: friendId
+ *         required: true
+ *         schema: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+ *       - in: query
+ *         name: days
+ *         description: Los últimos días a comparar, de 1 a 365 (por defecto 30)
+ *         schema: { type: integer, minimum: 1, maximum: 365, default: 30 }
+ *     responses:
+ *       200:
+ *         description: El volumen de cada músculo, el mío y el de mi amiga
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 comparison:
+ *                   type: object
+ *                   properties:
+ *                     friend:
+ *                       type: object
+ *                       properties:
+ *                         _id: { type: string, example: 6ab3f2fe9c500204a7d5f8a2 }
+ *                         name: { type: string, example: Ana }
+ *                     days: { type: integer, example: 30 }
+ *                     muscles:
+ *                       type: array
+ *                       items:
+ *                         type: object
+ *                         properties:
+ *                           category: { type: string, example: CHEST }
+ *                           me: { type: number, example: 1800 }
+ *                           friend: { type: number, example: 2400 }
+ *       400: { $ref: '#/components/responses/BadRequest' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ *       422: { $ref: '#/components/responses/Unprocessable' }
+ */
+router.get('/:friendId/compare', ValidateId('friendId'), ValidateQuery(Schemas.query.compare), controller.compareWithFriend);
 
 /**
  * @openapi

@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import FriendshipService from '../services/FriendshipService';
+import ProgressService from '../services/ProgressService';
 
 // Controladores de los amigos del propio usuario (/users/me/friends).
 // El usuario siempre es el del token (req.user.id), nunca un dato que llegue en la peticion.
@@ -57,4 +58,23 @@ const removeFriend = async (req: Request<{ friendId: string }>, res: Response, n
     }
 };
 
-export default { sendRequest, acceptRequest, listFriends, removeFriend };
+// Compara mis musculos con los de una amiga (GET /users/me/friends/:friendId/compare?days=30).
+// Los dias ya vienen validados en res.locals.query. Si no son amigas, 404 sin decir si ese usuario existe.
+const compareWithFriend = async (req: Request<{ friendId: string }>, res: Response, next: NextFunction) => {
+    try {
+        const { days } = res.locals.query as { days: number };
+        const friend = await FriendshipService.findFriend(req.user!.id, req.params.friendId);
+
+        if (!friend) {
+            return res.status(404).json({ message: 'not found' });
+        }
+
+        const comparison = await ProgressService.compareMuscles(req.user!.id, req.params.friendId, days);
+
+        res.status(200).json({ comparison: { friend: { _id: friend._id, name: friend.name }, ...comparison } });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export default { sendRequest, acceptRequest, listFriends, removeFriend, compareWithFriend };

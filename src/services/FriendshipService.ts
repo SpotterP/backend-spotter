@@ -100,4 +100,24 @@ export const removeFriend = (userId: string, friendId: string): Promise<Friendsh
         ]
     });
 
-export default { sendRequest, acceptRequest, listFriends, removeFriend };
+// Devuelve a la amiga (su id y su nombre) si son amigas de verdad, y null si no.
+// Una solicitud pendiente no cuenta, y tampoco una amiga cuya cuenta se ha borrado.
+export const findFriend = async (userId: string, friendId: string): Promise<{ _id: mongoose.Types.ObjectId; name: string } | null> => {
+
+    const friendship = await Friendship.exists({
+        status: 'ACCEPTED',
+        $or: [
+            { requester: userId, recipient: friendId },
+            { requester: friendId, recipient: userId }
+        ]
+    });
+
+    if (!friendship) {
+        return null;
+    }
+
+    return User.findOne({ _id: friendId, isDeleted: false }).select('name').lean();
+
+};
+
+export default { sendRequest, acceptRequest, listFriends, removeFriend, findFriend };
