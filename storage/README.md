@@ -77,11 +77,15 @@ La API se conecta con el SDK de AWS. Las variables de la API apuntan a este serv
 
 ```
 S3_ENDPOINT=http://storage:9000            # dirección interna, dentro de la red de Docker
-S3_PUBLIC_URL=https://<dominio público>/exercise-media   # la que reciben la app y la web
+S3_PUBLIC_URL=https://<dominio público>                  # SIN el bucket: la API añade /exercise-media/ y el nombre del archivo
 S3_BUCKET=exercise-media
 S3_KEY=<STORAGE_ROOT_USER>
 S3_SECRET=<STORAGE_ROOT_PASSWORD>
 ```
+
+La dirección que se guarda en el ejercicio y que abren la app y la web es `S3_PUBLIC_URL` + `/` + `S3_BUCKET` + `/` + el nombre del archivo
+(por ejemplo `https://dominio/exercise-media/exercise-<id>-<fecha>.png`). Si se pone el nombre del bucket también en `S3_PUBLIC_URL`, sale
+repetido (`/exercise-media/exercise-media/...`) y la imagen da 404.
 
 ```ts
 const s3 = new S3Client({
