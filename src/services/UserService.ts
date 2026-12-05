@@ -41,14 +41,14 @@ export const getUserById = (userId: string): Promise<HydratedDocument<IUserModel
 export const getMe = (userId: string): Promise<HydratedDocument<IUserModel> | null> => {
 
     // El rol va en la respuesta para que la app no tenga que guardarlo del login ni suponerlo
-    return User.findOne({ _id: userId, isDeleted: false }).select('name email role weightKg');
+    return User.findOne({ _id: userId, isDeleted: false }).select('name email role weightKg calorieGoal');
 
 };
 
 // El usuario edita su propio perfil: nombre y/o email. El rol no se toca nunca por aqui.
 // Si el email ya lo usa otro usuario activo, MongoDB lanza un error 11000 y el ErrorHandler responde 409.
 // Devuelve el perfil ya actualizado (con la misma forma que getMe) o null si el usuario ya no existe.
-export const updateMe = async (userId: string, data: { name?: string; email?: string; weightKg?: number }): Promise<HydratedDocument<IUserModel> | null> => {
+export const updateMe = async (userId: string, data: { name?: string; email?: string; weightKg?: number; calorieGoal?: number }): Promise<HydratedDocument<IUserModel> | null> => {
 
     const user = await User.findOne({ _id: userId, isDeleted: false });
 

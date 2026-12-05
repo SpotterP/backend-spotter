@@ -179,3 +179,40 @@ describe('calorias de cada ejercicio', () => {
         }
     });
 });
+
+describe('objetivo diario de calorias en el perfil', () => {
+    it('sin objetivo, el perfil no lo trae', async () => {
+        const me = await call(server.baseUrl, 'GET', '/users/me', marta);
+
+        assert.equal(me.body?.user.calorieGoal, undefined);
+    });
+
+    it('PUT /users/me con calorieGoal lo guarda y lo cambia', async () => {
+        const reply = await call(server.baseUrl, 'PUT', '/users/me', marta, { calorieGoal: 2500 });
+
+        assert.equal(reply.status, 200);
+        assert.equal(reply.body?.user.calorieGoal, 2500);
+        assert.equal((await call(server.baseUrl, 'GET', '/users/me', marta)).body?.user.calorieGoal, 2500);
+
+        await call(server.baseUrl, 'PUT', '/users/me', marta, { calorieGoal: 2300 });
+        assert.equal((await call(server.baseUrl, 'GET', '/users/me', marta)).body?.user.calorieGoal, 2300);
+    });
+
+    it('un objetivo incorrecto responde 422 y no cambia', async () => {
+        for (const calorieGoal of [0, 100, 20000, 2500.5, 'mucho']) {
+            const reply = await call(server.baseUrl, 'PUT', '/users/me', marta, { calorieGoal });
+
+            assert.equal(reply.status, 422, `calorieGoal ${calorieGoal}`);
+        }
+
+        assert.equal((await call(server.baseUrl, 'GET', '/users/me', marta)).body?.user.calorieGoal, 2300);
+    });
+
+    it('sin sesion responde 401', async () => {
+        assert.equal((await call(server.baseUrl, 'PUT', '/users/me', undefined, { calorieGoal: 2500 })).status, 401);
+    });
+
+    it('el objetivo es de cada usuario', async () => {
+        assert.equal((await call(server.baseUrl, 'GET', '/users/me', otra)).body?.user.calorieGoal, undefined);
+    });
+});

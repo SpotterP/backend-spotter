@@ -22,6 +22,9 @@ export interface IUser {
     // Peso del usuario en kg. Es opcional: sirve para calcular las calorias de un entrenamiento.
     weightKg?: number;
 
+    // Objetivo de calorias al dia. Es opcional: la app y la web lo comparan con lo que come el usuario.
+    calorieGoal?: number;
+
     // Version de los tokens del usuario. Sube al cerrar sesion, y con ella dejan de valer todos
     // los tokens firmados antes (ver VerifyToken y POST /auth/logout). Opcional porque los
     // documentos que ya estaban en la base no tienen el campo y valen como version 0.
@@ -58,6 +61,9 @@ const UserSchema: Schema = new Schema(
 
         // Peso en kg, opcional. Entre 20 y 400 para evitar errores al escribirlo
         weightKg: { type: Number, min: 20, max: 400 },
+
+        // Objetivo de calorias al dia, entero y opcional. Entre 500 y 10000 para evitar errores al escribirlo
+        calorieGoal: { type: Number, min: 500, max: 10000, validate: Number.isInteger },
 
         // Version de los tokens: empieza en 0 y sube uno cada vez que el usuario cierra sesion.
         // Los dos tokens llevan la version con la que se firmaron, asi que al subir esta dejan

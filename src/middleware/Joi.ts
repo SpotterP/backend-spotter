@@ -356,7 +356,9 @@ export const Schemas = {
             name: Joi.string().trim().example('Marta'),
             email: Joi.string().email().example('marta@example.com'),
             // Peso en kg, para calcular las calorias de los entrenamientos
-            weightKg: Joi.number().min(20).max(400).example(62)
+            weightKg: Joi.number().min(20).max(400).example(62),
+            // Objetivo de calorias al dia (entero, de 500 a 10000)
+            calorieGoal: Joi.number().integer().min(500).max(10000).example(2500)
         }).min(1),
 
         // Esquema para cambiar mi contraseña: hay que dar la actual y la nueva, de 8 caracteres o mas
