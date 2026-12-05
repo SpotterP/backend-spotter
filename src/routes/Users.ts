@@ -212,6 +212,43 @@ router.get('/me/export', ValidateQuery(Schemas.query.export), controller.exportM
 
 /**
  * @openapi
+ * /users/me/import:
+ *   post:
+ *     tags: [Users]
+ *     summary: Importa mis datos desde el archivo del export
+ *     description: >
+ *       Lee el archivo que se descargó con `GET /users/me/export` y lo guarda en la cuenta del usuario de la
+ *       sesión. Todo se guarda a su nombre: el perfil, el id y el dueño que traiga el archivo se ignoran, y
+ *       su nombre, su email y su rol no cambian. Una rutina cuyo nombre ya tiene se importa como
+ *       "Pierna (2)" y la suya no se toca. Si el archivo no es de Spotter o nombra un ejercicio que no existe
+ *       responde 422 con el motivo y no se importa nada.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [routines]
+ *             properties:
+ *               routines: { type: array, items: { $ref: '#/components/schemas/Workout' } }
+ *     responses:
+ *       200:
+ *         description: Cuántas cosas nuevas se han guardado
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 routines: { type: integer, example: 1 }
+ *                 sessions: { type: integer, example: 0 }
+ *                 bodyWeights: { type: integer, example: 0 }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       422: { $ref: '#/components/responses/Unprocessable' }
+ */
+router.post('/me/import', ValidateJoi(Schemas.importFile), controller.importMyData);
+
+/**
+ * @openapi
  * /users/me:
  *   get:
  *     tags: [Users]

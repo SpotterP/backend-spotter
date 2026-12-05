@@ -147,8 +147,25 @@ const workoutUpdate = Joi.object({
     exercises: workoutExercises
 });
 
+// El archivo que se importa es el que da GET /users/me/export. Solo se exige lo que hace falta para guardar
+// las rutinas; lo demas que traiga (perfil, ids, dueño, fechas) se acepta y se ignora
+const importFile = Joi.object({
+    routines: Joi.array()
+        .items(
+            Joi.object({
+                name: Joi.string().trim().required(),
+                description: Joi.string().allow('').optional(),
+                days: Joi.array().items(Joi.string().valid(...DAYS_OF_WEEK)).unique(),
+                exercises: Joi.array().items(workoutExercise.unknown(true))
+            }).unknown(true)
+        )
+        .required()
+}).unknown(true);
+
 // Aqui tenemos todos los esquemas de validacion que utilizamos en la aplicacion
 export const Schemas = {
+    // Importar mis datos desde el archivo del export
+    importFile,
     // Borrado multiple (lo usan las tres entidades)
     bulkDelete: bulkIds,
         // Validaciones de los parametros de la URL de los listados
