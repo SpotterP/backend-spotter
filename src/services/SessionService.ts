@@ -1,4 +1,5 @@
 import mongoose, { HydratedDocument } from 'mongoose';
+import { ExerciseCategory } from '../models/Exercise';
 import User from '../models/User';
 import WorkoutSession, { IWorkoutSession } from '../models/WorkoutSession';
 import { sessionCalories } from '../utils/calories';
@@ -14,6 +15,8 @@ export type NewSession = {
     startedAt: Date;
     finishedAt: Date;
     exercises?: SessionExerciseInput[];
+    // Molestias por grupo. Las de nivel 0 no se guardan
+    soreness?: { category: ExerciseCategory; level: number }[];
 };
 
 // Tipo de un documento de entrenamiento ya cargado por Mongoose
@@ -31,6 +34,8 @@ export const createSession = async (data: NewSession, userId: string): Promise<S
     const session = new WorkoutSession({
         ...data,
         user: new mongoose.Types.ObjectId(userId),
+        // Solo se guardan los grupos que duelen (nivel mayor que 0)
+        soreness: (data.soreness ?? []).filter(({ level }) => level > 0),
         // Convertimos los ids de los ejercicios (texto) a ObjectId
         exercises: (data.exercises ?? []).map(({ exercise, sets }) => ({ exercise: new mongoose.Types.ObjectId(exercise), sets }))
     });

@@ -1,4 +1,5 @@
 import mongoose, { Document, Schema } from 'mongoose';
+import { EXERCISE_CATEGORIES, ExerciseCategory } from './Exercise';
 
 // Una serie que ha hecho el usuario: cuantas repeticiones y con cuanto peso (en kg)
 export interface ISessionSet {
@@ -15,6 +16,15 @@ export interface ISessionExercise {
     exercise: mongoose.Types.ObjectId;
 
     sets: ISessionSet[];
+
+}
+
+// Una molestia muscular: el grupo (una categoria de ejercicio) y cuanto duele, de 1 (poco) a 5 (mucho)
+export interface ISoreness {
+
+    category: ExerciseCategory;
+
+    level: number;
 
 }
 
@@ -38,6 +48,9 @@ export interface IWorkoutSession {
 
     rating?: number;
 
+    // Los grupos que le dolian al terminar. Solo salen los que tienen molestia: sin molestias va vacio
+    soreness: ISoreness[];
+
 }
 
 // Esta interfaz junta los datos del entrenamiento con las propiedades de un documento de MongoDB
@@ -60,6 +73,15 @@ const WorkoutSessionSchema: Schema = new Schema(
         note: { type: String, trim: true, maxlength: 500 },
 
         rating: { type: Number, min: 1, max: 5 },
+
+        // Los entrenamientos antiguos no lo tienen y se leen como una lista vacia. _id: false porque no necesita id propio
+        soreness: [
+            {
+                _id: false,
+                category: { type: String, enum: EXERCISE_CATEGORIES, required: true },
+                level: { type: Number, required: true, min: 1, max: 5, validate: Number.isInteger }
+            }
+        ],
 
         // Cada ejercicio lleva sus series. _id: false porque no necesitan id propio
         exercises: [
