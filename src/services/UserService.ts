@@ -5,6 +5,8 @@ import User, { IUser, IUserModel } from '../models/User';
 import Workout from '../models/Workout';
 import WorkoutSession from '../models/WorkoutSession';
 import { verifyPassword } from '../utils/password';
+import { MEDIA_EXTENSIONS } from './ExerciseService';
+import * as StorageService from './StorageService';
 import { buildPageInfo, buildSort, escapeRegex, getSkip } from '../utils/pagination';
 
 // Datos que hacen falta para crear un usuario.
@@ -63,6 +65,66 @@ export const updateMe = async (userId: string, data: { name?: string; email?: st
     await user.save();
 
     return getMe(userId);
+
+};
+
+// El usuario sube su foto de perfil: se guarda en el servidor de ficheros y su direccion queda en el perfil.
+// Si ya tenia una foto, se borra la anterior despues de guardar la nueva, para no dejar archivos que nadie usa.
+// Devuelve el perfil ya actualizado (con la misma forma que getMe) o null si el usuario ya no existe.
+export const setMyAvatar = async (userId: string, file: { buffer: Buffer; mimetype: string }): Promise<HydratedDocument<IUserModel> | null> => {
+
+    const user = await User.findOne({ _id: userId, isDeleted: false });
+
+    if (!user) {
+
+        return null;
+
+    }
+
+    const anterior = user.avatarUrl;
+    const extension = MEDIA_EXTENSIONS[file.mimetype] ?? 'bin';
+    // La clave lleva el id y la fecha, para que dos subidas seguidas no se pisen a medias
+    const key = `avatar-${userId}-${Date.now()}.${extension}`;
+
+    user.avatarUrl = await StorageService.uploadObject(key, file.buffer, file.mimetype);
+
+    await user.save();
+
+    if (anterior) {
+
+        await StorageService.deleteObject(StorageService.keyFromUrl(anterior));
+
+    }
+
+    return getMe(userId);
+
+};
+
+// El usuario quita su foto de perfil: la borra del servidor de ficheros y deja el perfil sin ella.
+// Si no tenia foto no pasa nada. Devuelve false si el usuario ya no existe.
+export const removeMyAvatar = async (userId: string): Promise<boolean> => {
+
+    const user = await User.findOne({ _id: userId, isDeleted: false });
+
+    if (!user) {
+
+        return false;
+
+    }
+
+    const anterior = user.avatarUrl;
+
+    user.avatarUrl = null;
+
+    await user.save();
+
+    if (anterior) {
+
+        await StorageService.deleteObject(StorageService.keyFromUrl(anterior));
+
+    }
+
+    return true;
 
 };
 
@@ -262,6 +324,10 @@ export default {
     getMe,
 
     updateMe,
+
+    setMyAvatar,
+
+    removeMyAvatar,
 
     changePassword,
 
