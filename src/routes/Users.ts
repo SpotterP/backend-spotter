@@ -233,6 +233,7 @@ router.get('/me/export', ValidateQuery(Schemas.query.export), controller.exportM
  *                     name: { type: string, example: Marta }
  *                     email: { type: string, example: marta@example.com }
  *                     role: { type: string, enum: [ADMIN, USER], example: USER }
+ *                     calorieGoal: { type: integer, example: 2500, description: 'Objetivo de calorías al día. No sale si no se ha puesto' }
  *       401: { $ref: '#/components/responses/Unauthorized' }
  *       404: { $ref: '#/components/responses/NotFound' }
  */
@@ -279,7 +280,7 @@ router.delete('/me', ValidateJoi(Schemas.user.deleteMe), controller.deleteMyAcco
  *     tags: [Users]
  *     summary: Edita mi perfil
  *     description: >
- *       El usuario de la sesión cambia su nombre y/o su email (al menos uno). El rol no se puede cambiar:
+ *       El usuario de la sesión cambia su nombre, su email, su peso y/o su objetivo de calorías al día (al menos uno). El rol no se puede cambiar:
  *       si se envía, la API responde 422. El usuario sale del token, así que cada uno solo edita el suyo.
  *       Lo puede usar cualquier usuario con token.
  *     requestBody:
@@ -302,6 +303,7 @@ router.delete('/me', ValidateJoi(Schemas.user.deleteMe), controller.deleteMyAcco
  *                     name: { type: string, example: Marta }
  *                     email: { type: string, example: marta@example.com }
  *                     role: { type: string, enum: [ADMIN, USER], example: USER }
+ *                     calorieGoal: { type: integer, example: 2500, description: 'Objetivo de calorías al día. No sale si no se ha puesto' }
  *       401: { $ref: '#/components/responses/Unauthorized' }
  *       404: { $ref: '#/components/responses/NotFound' }
  *       409: { $ref: '#/components/responses/Conflict' }
