@@ -1,0 +1,103 @@
+import mongoose, { HydratedDocument } from 'mongoose';
+import Friendship, { IFriendship } from '../models/Friendship';
+import User from '../models/User';
+
+// Tipo de un documento de amistad ya cargado por Mongoose
+type FriendshipDocument = HydratedDocument<IFriendship>;
+
+// Errores con status: el ErrorHandler los convierte en la respuesta
+const notFound = () => Object.assign(new Error('not found'), { status: 404 });
+const conflict = (message: string) => Object.assign(new Error(message), { status: 409 });
+const unprocessable = (message: string) => Object.assign(new Error(message), { status: 422 });
+
+// Envia una solicitud de amistad a la persona que tiene ese email.
+// Si el email no existe, 404 sin decir mas. Si es el suyo, 422. Si ya hay solicitud o ya son amigos, 409.
+export const sendRequest = async (email: string, requesterId: string): Promise<FriendshipDocument> => {
+
+    const recipient = await User.findOne({ email: email.toLowerCase().trim(), isDeleted: false });
+
+    if (!recipient) {
+        throw notFound();
+    }
+
+    if (recipient.id === requesterId) {
+        throw unprocessable('No puedes añadirte a ti mismo');
+    }
+
+    // Miramos las dos direcciones: que yo ya la enviara o que ella ya me la enviara a mi
+    const existing = await Friendship.exists({
+        $or: [
+            { requester: requesterId, recipient: recipient._id },
+            { requester: recipient._id, recipient: requesterId }
+        ]
+    });
+
+    if (existing) {
+        throw conflict('Ya existe una solicitud o una amistad con esa persona');
+    }
+
+    return Friendship.create({ requester: requesterId, recipient: recipient._id });
+
+};
+
+// Acepta una solicitud. Solo puede aceptarla quien la recibe y mientras este pendiente;
+// en cualquier otro caso devuelve null y el controlador responde 404.
+export const acceptRequest = (requestId: string, userId: string): Promise<FriendshipDocument | null> =>
+    Friendship.findOneAndUpdate(
+        { _id: requestId, recipient: userId, status: 'PENDING' },
+        { status: 'ACCEPTED' },
+        { new: true }
+    );
+
+// Devuelve mis amigos y mis solicitudes pendientes (las que me han enviado y las que he enviado).
+// De cada persona solo se enseña el id y el nombre, nunca el email.
+export const listFriends = async (userId: string) => {
+
+    const me = new mongoose.Types.ObjectId(userId);
+
+    const friendships = await Friendship.find({ $or: [{ requester: me }, { recipient: me }] })
+        .sort({ createdAt: -1 })
+        .populate({ path: 'requester recipient', select: 'name' });
+
+    const friends: unknown[] = [];
+    const requests: unknown[] = [];
+    const sent: unknown[] = [];
+
+    for (const friendship of friendships) {
+
+        const requester = friendship.requester as unknown as { _id: mongoose.Types.ObjectId; name: string } | null;
+        const recipient = friendship.recipient as unknown as { _id: mongoose.Types.ObjectId; name: string } | null;
+
+        // Si alguno de los dos se ha borrado de la base, lo saltamos
+        if (!requester || !recipient) {
+            continue;
+        }
+
+        const iAmRequester = requester._id.equals(me);
+        const other = iAmRequester ? recipient : requester;
+
+        if (friendship.status === 'ACCEPTED') {
+            friends.push({ _id: other._id, name: other.name });
+        } else if (iAmRequester) {
+            sent.push({ _id: friendship._id, user: { _id: other._id, name: other.name } });
+        } else {
+            requests.push({ _id: friendship._id, user: { _id: other._id, name: other.name } });
+        }
+    }
+
+    return { friends, requests, sent };
+
+};
+
+// Quita a una amiga: se borra la amistad en las dos direcciones a la vez.
+// Devuelve null si no eran amigas (el controlador responde 404).
+export const removeFriend = (userId: string, friendId: string): Promise<FriendshipDocument | null> =>
+    Friendship.findOneAndDelete({
+        status: 'ACCEPTED',
+        $or: [
+            { requester: userId, recipient: friendId },
+            { requester: friendId, recipient: userId }
+        ]
+    });
+
+export default { sendRequest, acceptRequest, listFriends, removeFriend };
