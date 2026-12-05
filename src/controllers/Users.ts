@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import ExportService from '../services/ExportService';
+import ImportService from '../services/ImportService';
 import UserService from '../services/UserService';
 
 // Devuelve los datos básicos de los usuarios (id y nombre) con paginación y buscador,
@@ -55,6 +56,17 @@ const exportMyData = async (req: Request, res: Response, next: NextFunction) => 
         // Se descarga como archivo, no se abre en el navegador
         res.setHeader('Content-Disposition', 'attachment; filename="spotter-datos.json"');
         res.status(200).json(data);
+    } catch (error) {
+        next(error);
+    }
+};
+
+// Guarda en la cuenta del usuario lo que trae el archivo del export (POST /users/me/import)
+const importMyData = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const result = await ImportService.importMyData(req.body, req.user!.id);
+
+        res.status(200).json(result);
     } catch (error) {
         next(error);
     }
@@ -288,4 +300,4 @@ const deleteMyAccount = async (req: Request, res: Response, next: NextFunction) 
     }
 };
 
-export default { listUsers, readMe, exportMyData, deleteMyAccount, updateMe, uploadMyAvatar, removeMyAvatar, changeMyPassword, createUser, readUser, updateUser, softDeleteUser, restoreUser, hardDeleteUser, softDeleteManyUsers, hardDeleteManyUsers };
+export default { listUsers, readMe, exportMyData, importMyData, deleteMyAccount, updateMe, uploadMyAvatar, removeMyAvatar, changeMyPassword, createUser, readUser, updateUser, softDeleteUser, restoreUser, hardDeleteUser, softDeleteManyUsers, hardDeleteManyUsers };
