@@ -47,4 +47,15 @@ const readMuscles = async (req: Request, res: Response, next: NextFunction) => {
     }
 };
 
-export default { readProgress, readExerciseStats, readMuscles };
+// Racha, records y volumen por semana del propio usuario (GET /users/me/progress/summary)
+const readSummary = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const summary = await ProgressService.getSummary(req.user!.id);
+
+        res.status(200).json({ summary });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export default { readProgress, readExerciseStats, readMuscles, readSummary };
