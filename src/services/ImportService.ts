@@ -1,19 +1,40 @@
 import mongoose from 'mongoose';
-import Exercise from '../models/Exercise';
+import BodyWeight from '../models/BodyWeight';
+import Exercise, { ExerciseCategory } from '../models/Exercise';
 import Workout, { DayOfWeek } from '../models/Workout';
+import WorkoutSession from '../models/WorkoutSession';
 import { assertUserExists } from '../utils/references';
 
 // Una rutina tal y como llega en el archivo que dio GET /users/me/export. Solo se leen estos campos:
 // el id, el dueño y el resto de lo que traiga el archivo se ignoran.
 export interface ImportedRoutine {
+    _id?: string;
     name: string;
     description?: string;
     days?: DayOfWeek[];
     exercises?: { exercise: string; sets: number; reps: number }[];
 }
 
+// Un entrenamiento del archivo: el ejercicio llega como id o como { _id, name } (asi lo da el export)
+export interface ImportedSession {
+    workout?: string;
+    startedAt: string | Date;
+    finishedAt: string | Date;
+    note?: string;
+    rating?: number;
+    soreness?: { category: ExerciseCategory; level: number }[];
+    exercises?: { exercise: string | { _id: string }; sets?: { reps: number; weight: number }[] }[];
+}
+
+export interface ImportedBodyWeight {
+    weightKg: number;
+    date: string;
+}
+
 export interface ImportFile {
     routines: ImportedRoutine[];
+    sessions?: ImportedSession[];
+    bodyWeights?: ImportedBodyWeight[];
 }
 
 // Lo que se devuelve al terminar: cuantas cosas nuevas se han guardado de cada tipo
@@ -22,6 +43,9 @@ export interface ImportResult {
     sessions: number;
     bodyWeights: number;
 }
+
+// El id de un ejercicio del entrenamiento, venga como texto o como objeto con _id
+const exerciseIdOf = (exercise: string | { _id: string }) => (typeof exercise === 'string' ? exercise : exercise._id);
 
 const unprocessable = (message: string) => Object.assign(new Error(message), { status: 422 });
 
@@ -51,7 +75,15 @@ export const importMyData = async (file: ImportFile, userId: string): Promise<Im
     const owner = new mongoose.Types.ObjectId(userId);
 
     // Todos los ejercicios que nombra el archivo tienen que existir en el catalogo
-    const exerciseIds = [...new Set(file.routines.flatMap((routine) => (routine.exercises ?? []).map((item) => item.exercise)))];
+    const sessions = file.sessions ?? [];
+    const bodyWeights = file.bodyWeights ?? [];
+
+    const exerciseIds = [
+        ...new Set([
+            ...file.routines.flatMap((routine) => (routine.exercises ?? []).map((item) => item.exercise)),
+            ...sessions.flatMap((session) => (session.exercises ?? []).map((item) => exerciseIdOf(item.exercise)))
+        ])
+    ];
 
     if (exerciseIds.length > 0) {
 
@@ -67,6 +99,9 @@ export const importMyData = async (file: ImportFile, userId: string): Promise<Im
 
     let routines = 0;
 
+    // El id que tenia cada rutina en el archivo y el de la rutina nueva, para ligar los entrenamientos a ella
+    const newRoutineIds = new Map<string, mongoose.Types.ObjectId>();
+
     for (const routine of file.routines) {
 
         // Sin espacios en los extremos, como los guarda Mongoose: si no, "Pierna " no chocaria con "Pierna"
@@ -75,7 +110,7 @@ export const importMyData = async (file: ImportFile, userId: string): Promise<Im
 
         taken.add(name);
 
-        await Workout.create({
+        const created = await Workout.create({
             owner,
             name,
             description: routine.description,
@@ -83,10 +118,57 @@ export const importMyData = async (file: ImportFile, userId: string): Promise<Im
             exercises: (routine.exercises ?? []).map((item) => ({ exercise: item.exercise, sets: item.sets, reps: item.reps }))
         });
 
+        if (routine._id) {
+            newRoutineIds.set(String(routine._id), created._id as mongoose.Types.ObjectId);
+        }
+
         routines++;
     }
 
-    return { routines, sessions: 0, bodyWeights: 0 };
+    // Un entrenamiento ya guardado es el que empezo y acabo en las mismas fechas: no se repite
+    let importedSessions = 0;
+
+    for (const session of sessions) {
+
+        const startedAt = new Date(session.startedAt);
+        const finishedAt = new Date(session.finishedAt);
+
+        if (await WorkoutSession.exists({ user: owner, startedAt, finishedAt })) {
+            continue;
+        }
+
+        await WorkoutSession.create({
+            user: owner,
+            workout: session.workout ? newRoutineIds.get(String(session.workout)) : undefined,
+            startedAt,
+            finishedAt,
+            note: session.note,
+            rating: session.rating,
+            soreness: session.soreness ?? [],
+            exercises: (session.exercises ?? []).map((item) => ({
+                exercise: exerciseIdOf(item.exercise),
+                sets: (item.sets ?? []).map((set) => ({ reps: set.reps, weight: set.weight }))
+            }))
+        });
+
+        importedSessions++;
+    }
+
+    // Un peso ya guardado es el del mismo dia con los mismos kilos: no se repite
+    let importedWeights = 0;
+
+    for (const bodyWeight of bodyWeights) {
+
+        if (await BodyWeight.exists({ owner, date: bodyWeight.date, weightKg: bodyWeight.weightKg, isDeleted: false })) {
+            continue;
+        }
+
+        await BodyWeight.create({ owner, weightKg: bodyWeight.weightKg, date: bodyWeight.date });
+
+        importedWeights++;
+    }
+
+    return { routines, sessions: importedSessions, bodyWeights: importedWeights };
 
 };
 

@@ -97,6 +97,79 @@ after(async () => {
     await server.close();
 });
 
+// Un entrenamiento y un peso como salen del export: el ejercicio va con su nombre y el peso con su día
+const sessionAndWeight = () => ({
+    sessions: [
+        {
+            _id: '6ab2d1ad9ada2730451295b1',
+            user: '6ab2d1ad9ada2730451295a7',
+            workout: '6ab2d1ad9ada2730451295a8',
+            startedAt: '2026-11-20T18:00:00.000Z',
+            finishedAt: '2026-11-20T19:00:00.000Z',
+            note: 'Buen día',
+            rating: 4,
+            exercises: [{ exercise: { _id: exerciseId, name: 'Sentadilla' }, sets: [{ reps: 10, weight: 60 }] }]
+        }
+    ],
+    bodyWeights: [{ _id: '6ab2d1ad9ada2730451295b2', owner: '6ab2d1ad9ada2730451295a7', weightKg: 79.5, date: '2026-11-20', isDeleted: false }]
+});
+
+describe('POST /users/me/import (entrenamientos y pesos)', () => {
+    it('importa el entrenamiento y el peso junto a la rutina y los cuenta', async () => {
+        const marta = await createUser('MartaFull');
+
+        const reply = await call(server.baseUrl, 'POST', ROUTE, marta.token, exportFile(sessionAndWeight()));
+
+        assert.equal(reply.status, 200, `la importación falló: ${reply.text}`);
+        assert.deepEqual(reply.body, { routines: 1, sessions: 1, bodyWeights: 1 });
+
+        const weights = await call(server.baseUrl, 'GET', '/users/me/body-weights', marta.token);
+
+        assert.ok(weights.text.includes('79.5'), `pesos: ${weights.text}`);
+
+        const history = await call(server.baseUrl, 'GET', '/users/me/sessions', marta.token);
+
+        assert.equal(history.status, 200, `historial: ${history.text}`);
+        assert.ok(history.text.includes('Buen día'), `entrenamientos: ${history.text}`);
+    });
+
+    it('importar el mismo archivo otra vez no repite entrenamientos ni pesos', async () => {
+        const pepe = await createUser('PepeDup');
+
+        await call(server.baseUrl, 'POST', ROUTE, pepe.token, exportFile(sessionAndWeight()));
+
+        const again = await call(server.baseUrl, 'POST', ROUTE, pepe.token, exportFile(sessionAndWeight()));
+
+        assert.equal(again.status, 200, `la segunda importación falló: ${again.text}`);
+        assert.equal(again.body.sessions, 0);
+        assert.equal(again.body.bodyWeights, 0);
+
+        const weights = await call(server.baseUrl, 'GET', '/users/me/body-weights', pepe.token);
+        const history = await call(server.baseUrl, 'GET', '/users/me/sessions', pepe.token);
+
+        assert.equal((weights.text.match(/79\.5/g) ?? []).length, 1, `pesos repetidos: ${weights.text}`);
+        assert.equal((history.text.match(/Buen día/g) ?? []).length, 1, `entrenamientos repetidos: ${history.text}`);
+    });
+
+    it('un ejercicio inexistente en un entrenamiento da 422 y no importa nada, ni las rutinas', async () => {
+        const ines = await createUser('InesBad');
+
+        const extra = sessionAndWeight();
+
+        extra.sessions[0].exercises[0].exercise._id = '6ab2d1ad9ada2730451295ff';
+
+        const reply = await call(server.baseUrl, 'POST', ROUTE, ines.token, exportFile(extra));
+
+        assert.equal(reply.status, 422, `debería dar 422: ${reply.text}`);
+
+        const mine = await call(server.baseUrl, 'GET', '/users/me/workouts', ines.token);
+        const weights = await call(server.baseUrl, 'GET', '/users/me/body-weights', ines.token);
+
+        assert.equal((mine.body.workouts ?? mine.body).length, 0, `se importó una rutina: ${mine.text}`);
+        assert.ok(!weights.text.includes('79.5'), `se importó un peso: ${weights.text}`);
+    });
+});
+
 describe('POST /users/me/import (rutinas)', () => {
     it('guarda la rutina del archivo en la cuenta y cuenta cuántas importó', async () => {
         const marta = await createUser('Marta');

@@ -159,7 +159,37 @@ const importFile = Joi.object({
                 exercises: Joi.array().items(workoutExercise.unknown(true))
             }).unknown(true)
         )
-        .required()
+        .required(),
+
+    // Los entrenamientos son opcionales. El ejercicio llega como id o como { _id, name }, que es como lo da el export
+    sessions: Joi.array().items(
+        Joi.object({
+            startedAt: Joi.date().iso().required(),
+            finishedAt: Joi.date().iso().required(),
+            note: Joi.string().allow('').max(500),
+            rating: Joi.number().integer().min(1).max(5),
+            soreness: Joi.array().items(
+                Joi.object({ category: Joi.string().valid(...EXERCISE_CATEGORIES).required(), level: Joi.number().integer().min(1).max(5).required() }).unknown(true)
+            ),
+            exercises: Joi.array().items(
+                Joi.object({
+                    exercise: Joi.alternatives().try(
+                        Joi.string().pattern(OBJECT_ID),
+                        Joi.object({ _id: Joi.string().pattern(OBJECT_ID).required() }).unknown(true)
+                    ).required(),
+                    sets: Joi.array().items(Joi.object({ reps: Joi.number().integer().min(1).required(), weight: Joi.number().min(0).required() }).unknown(true))
+                }).unknown(true)
+            )
+        }).unknown(true)
+    ),
+
+    // Los pesos tambien son opcionales: kilos entre 0 y 500 y un dia que existe de verdad
+    bodyWeights: Joi.array().items(
+        Joi.object({
+            weightKg: Joi.number().greater(0).max(500).required(),
+            date: Joi.string().custom(validDay).required()
+        }).unknown(true)
+    )
 }).unknown(true);
 
 // Aqui tenemos todos los esquemas de validacion que utilizamos en la aplicacion
