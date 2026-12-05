@@ -25,6 +25,7 @@ const { swagger: workoutAdminInput } = j2s(Schemas.workout.adminCreate);
 const { swagger: sessionInput } = j2s(Schemas.session.create);
 const { swagger: mealInput } = j2s(Schemas.meal.create);
 const { swagger: bodyWeightInput } = j2s(Schemas.bodyWeight.create);
+const { swagger: friendInput } = j2s(Schemas.friend.create);
 
 // Lo que devuelve la API no es igual a lo que se envía: lleva el _id, las fechas que
 // pone MongoDB y las marcas del borrado lógico, que no se envían nunca en el body.
@@ -294,6 +295,7 @@ const swaggerDocument = swaggerJsdoc({
                 Food: foodSchema,
                 Meal: mealSchema,
                 BodyWeightInput: bodyWeightInput,
+                FriendInput: friendInput,
                 BodyWeight: bodyWeightSchema,
                 Session: sessionSchema
             },

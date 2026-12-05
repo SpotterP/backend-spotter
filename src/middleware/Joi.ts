@@ -272,6 +272,14 @@ export const Schemas = {
         adminUpdate: workoutUpdate.keys({ owner: workoutOwner })
     },
 
+    // Validaciones de los amigos del usuario
+    friend: {
+        create: Joi.object({
+            // El email de la persona a la que se envia la solicitud
+            email: Joi.string().email().required().example('ana@example.com')
+        })
+    },
+
     // Validaciones de las comidas que apunta el usuario
     meal: {
         create: Joi.object({

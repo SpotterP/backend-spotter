@@ -1,0 +1,106 @@
+import express from 'express';
+import controller from '../controllers/Friend';
+
+import { Schemas, ValidateId, ValidateJoi } from '../middleware/Joi';
+import { RequireRole } from '../middleware/RequireRole';
+
+// Rutas de los amigos del propio usuario. Se montan en /users/me/friends (ver server.ts)
+// ANTES que /users, para que "me" no se confunda con un :userId.
+// Solo para el rol USER.
+const router = express.Router();
+
+router.use(RequireRole('USER'));
+
+/**
+ * @openapi
+ * /users/me/friends:
+ *   post:
+ *     tags: [My friends]
+ *     summary: Envía una solicitud de amistad
+ *     description: >
+ *       Se envía el email de la otra persona. La solicitud queda pendiente hasta que ella la acepte.
+ *       Si el email no existe responde 404 sin decir nada más. Si es el email del propio usuario responde 422.
+ *       Si ya hay una solicitud (en cualquier sentido) o ya son amigos responde 409.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema: { $ref: '#/components/schemas/FriendInput' }
+ *     responses:
+ *       201: { description: La solicitud queda pendiente }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ *       409: { $ref: '#/components/responses/Conflict' }
+ *       422: { $ref: '#/components/responses/Unprocessable' }
+ *   get:
+ *     tags: [My friends]
+ *     summary: Mis amigos y mis solicitudes
+ *     description: >
+ *       Devuelve `friends` (mis amigos), `requests` (solicitudes que me han enviado y están pendientes)
+ *       y `sent` (las que he enviado y aún no han aceptado). De cada persona solo se ve el id y el nombre.
+ *       Si no hay ninguna, las listas van vacías (no es un 404).
+ *     responses:
+ *       200:
+ *         description: Mis amigos y mis solicitudes pendientes
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 friends: { type: array, items: { type: object, properties: { _id: { type: string }, name: { type: string } } } }
+ *                 requests: { type: array, items: { type: object, properties: { _id: { type: string }, user: { type: object, properties: { _id: { type: string }, name: { type: string } } } } } }
+ *                 sent: { type: array, items: { type: object, properties: { _id: { type: string }, user: { type: object, properties: { _id: { type: string }, name: { type: string } } } } } }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ */
+router.post('/', ValidateJoi(Schemas.friend.create), controller.sendRequest);
+router.get('/', controller.listFriends);
+
+/**
+ * @openapi
+ * /users/me/friends/{requestId}/accept:
+ *   post:
+ *     tags: [My friends]
+ *     summary: Acepta una solicitud de amistad
+ *     description: >
+ *       Solo puede aceptarla quien la recibió. Responde 200 y las dos personas pasan a ser amigas.
+ *       Si la solicitud no existe, es de otra persona o ya no está pendiente, responde 404.
+ *     parameters:
+ *       - in: path
+ *         name: requestId
+ *         required: true
+ *         schema: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+ *     responses:
+ *       200: { description: Ya son amigas }
+ *       400: { $ref: '#/components/responses/BadRequest' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ */
+router.post('/:requestId/accept', ValidateId('requestId'), controller.acceptRequest);
+
+/**
+ * @openapi
+ * /users/me/friends/{friendId}:
+ *   delete:
+ *     tags: [My friends]
+ *     summary: Quita a una amiga
+ *     description: >
+ *       `friendId` es el id del usuario amigo (el `_id` que sale en `friends`). Responde 204 y deja de
+ *       ser amiga de las dos partes. Si no eran amigas responde 404.
+ *     parameters:
+ *       - in: path
+ *         name: friendId
+ *         required: true
+ *         schema: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+ *     responses:
+ *       204: { description: Ya no son amigas }
+ *       400: { $ref: '#/components/responses/BadRequest' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ */
+router.delete('/:friendId', ValidateId('friendId'), controller.removeFriend);
+
+export default router;
