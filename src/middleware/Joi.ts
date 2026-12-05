@@ -311,6 +311,17 @@ export const Schemas = {
             note: Joi.string().trim().max(500).example('Me molestó el hombro en el press'),
             rating: Joi.number().integer().min(1).max(5).example(4),
 
+            // Molestias musculares: cada grupo (una categoria de ejercicio) con su nivel, de 0 (ninguna) a 5 (mucho).
+            // Un grupo no puede salir dos veces. Los de nivel 0 no se guardan
+            soreness: Joi.array()
+                .items(
+                    Joi.object({
+                        category: Joi.string().valid(...EXERCISE_CATEGORIES).required().example('CHEST'),
+                        level: Joi.number().integer().min(0).max(5).required().example(4)
+                    })
+                )
+                .unique('category'),
+
             // Ejercicios hechos, cada uno con sus series (repeticiones y peso en kg)
             exercises: Joi.array().items(
                 Joi.object({
