@@ -169,9 +169,6 @@ export const setExerciseMedia = async (
 
 };
 
-// Devuelve la clave del objeto a partir de su direccion publica: es el ultimo trozo de la ruta
-const keyFromUrl = (url: string): string => decodeURIComponent(url.split('/').pop() ?? '');
-
 // Cambia la imagen de un ejercicio: sube la nueva, guarda su direccion y borra del servidor de
 // ficheros la anterior, para no dejar archivos que ya nadie usa. Devuelve null si el ejercicio no existe.
 export const replaceExerciseMedia = async (
@@ -199,7 +196,7 @@ export const replaceExerciseMedia = async (
     // una imagen que existe, en vez de quedarse sin ninguna
     if (anterior) {
 
-        await StorageService.deleteObject(keyFromUrl(anterior));
+        await StorageService.deleteObject(StorageService.keyFromUrl(anterior));
     }
 
     return guardado;
@@ -226,7 +223,7 @@ export const removeExerciseMedia = async (exerciseId: string): Promise<HydratedD
 
     if (anterior) {
 
-        await StorageService.deleteObject(keyFromUrl(anterior));
+        await StorageService.deleteObject(StorageService.keyFromUrl(anterior));
     }
 
     return guardado;
