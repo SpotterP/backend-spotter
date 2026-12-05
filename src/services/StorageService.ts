@@ -38,6 +38,9 @@ export const publicUrl = (key: string): string => {
     return `${base}/${config.storage.bucket}/${key}`;
 };
 
+// Devuelve la clave del objeto a partir de su direccion publica: es el ultimo trozo de la ruta
+export const keyFromUrl = (url: string): string => decodeURIComponent(url.split('/').pop() ?? '');
+
 // Sube un archivo al servidor de ficheros y devuelve su direccion publica.
 // El tipo (image/png, image/gif...) se guarda con el objeto para que se sirva bien.
 export const uploadObject = async (key: string, body: Buffer, contentType: string): Promise<string> => {
@@ -63,4 +66,4 @@ export const deleteObject = async (key: string): Promise<void> => {
 
 };
 
-export default { uploadObject, deleteObject, publicUrl };
+export default { uploadObject, deleteObject, publicUrl, keyFromUrl };

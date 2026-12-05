@@ -93,6 +93,37 @@ const updateMe = async (req: Request, res: Response, next: NextFunction) => {
     }
 };
 
+// Función para que el usuario suba su foto de perfil (PUT /users/me/avatar).
+// El middleware de subida ya ha comprobado el archivo: llega en req.file
+const uploadMyAvatar = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const user = await UserService.setMyAvatar(req.user!.id, req.file!);
+
+        if (user) {
+            res.status(200).json({ user });
+        } else {
+            res.status(404).json({ message: 'not found' });
+        }
+    } catch (error) {
+        next(error);
+    }
+};
+
+// Función para que el usuario quite su foto de perfil (DELETE /users/me/avatar). Responde 204 sin cuerpo
+const removeMyAvatar = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const found = await UserService.removeMyAvatar(req.user!.id);
+
+        if (found) {
+            res.status(204).send();
+        } else {
+            res.status(404).json({ message: 'not found' });
+        }
+    } catch (error) {
+        next(error);
+    }
+};
+
 // Función para que el usuario cambie su propia contraseña (PUT /users/me/password)
 const changeMyPassword = async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -257,4 +288,4 @@ const deleteMyAccount = async (req: Request, res: Response, next: NextFunction) 
     }
 };
 
-export default { listUsers, readMe, exportMyData, deleteMyAccount, updateMe, changeMyPassword, createUser, readUser, updateUser, softDeleteUser, restoreUser, hardDeleteUser, softDeleteManyUsers, hardDeleteManyUsers };
+export default { listUsers, readMe, exportMyData, deleteMyAccount, updateMe, uploadMyAvatar, removeMyAvatar, changeMyPassword, createUser, readUser, updateUser, softDeleteUser, restoreUser, hardDeleteUser, softDeleteManyUsers, hardDeleteManyUsers };

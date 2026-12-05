@@ -3,6 +3,7 @@ import controller from '../controllers/Users';
 
 import { Schemas, ValidateId, ValidateJoi, ValidateQuery } from '../middleware/Joi';
 import { AuthLimiter } from '../middleware/RateLimit';
+import { uploadAvatar } from '../middleware/UploadAvatar';
 import { RequireRole } from '../middleware/RequireRole';
 
 // Agrupa las rutas relacionadas con los usuarios.
@@ -234,6 +235,7 @@ router.get('/me/export', ValidateQuery(Schemas.query.export), controller.exportM
  *                     email: { type: string, example: marta@example.com }
  *                     role: { type: string, enum: [ADMIN, USER], example: USER }
  *                     calorieGoal: { type: integer, example: 2500, description: 'Objetivo de calorías al día. No sale si no se ha puesto' }
+ *                     avatarUrl: { type: string, nullable: true, example: 'http://localhost:9000/exercise-media/avatar-6ab3f2fe9c500204a7d5f8a1-1764000000000.jpg', description: 'Foto de perfil. Es null si no se ha subido' }
  *       401: { $ref: '#/components/responses/Unauthorized' }
  *       404: { $ref: '#/components/responses/NotFound' }
  */
@@ -304,6 +306,7 @@ router.delete('/me', ValidateJoi(Schemas.user.deleteMe), controller.deleteMyAcco
  *                     email: { type: string, example: marta@example.com }
  *                     role: { type: string, enum: [ADMIN, USER], example: USER }
  *                     calorieGoal: { type: integer, example: 2500, description: 'Objetivo de calorías al día. No sale si no se ha puesto' }
+ *                     avatarUrl: { type: string, nullable: true, example: 'http://localhost:9000/exercise-media/avatar-6ab3f2fe9c500204a7d5f8a1-1764000000000.jpg', description: 'Foto de perfil. Es null si no se ha subido' }
  *       401: { $ref: '#/components/responses/Unauthorized' }
  *       404: { $ref: '#/components/responses/NotFound' }
  *       409: { $ref: '#/components/responses/Conflict' }
@@ -312,6 +315,63 @@ router.delete('/me', ValidateJoi(Schemas.user.deleteMe), controller.deleteMyAcco
 
 // Editar mi perfil. Tambien va ANTES de /:userId, porque ahi PUT es solo para ADMIN
 router.put('/me', ValidateJoi(Schemas.user.updateMe), controller.updateMe);
+
+/**
+ * @openapi
+ * /users/me/avatar:
+ *   put:
+ *     tags: [Users]
+ *     summary: Sube o cambia mi foto de perfil
+ *     description: >
+ *       Sube la foto del usuario de la sesión al servidor de imágenes y deja su dirección en el perfil
+ *       (`avatarUrl`). Si ya tenía foto, se sustituye y la anterior se borra. Se aceptan JPEG, PNG y WebP de
+ *       hasta 2 MB; cualquier otra cosa (un PDF, un GIF, una imagen más grande o un formulario sin archivo)
+ *       responde 422 y no guarda nada.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         multipart/form-data:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               file:
+ *                 type: string
+ *                 format: binary
+ *     responses:
+ *       200:
+ *         description: El perfil con su nueva foto
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 user:
+ *                   type: object
+ *                   properties:
+ *                     _id: { type: string, example: 6ab3f2fe9c500204a7d5f8a1 }
+ *                     name: { type: string, example: Marta }
+ *                     email: { type: string, example: marta@example.com }
+ *                     role: { type: string, enum: [ADMIN, USER], example: USER }
+ *                     avatarUrl: { type: string, example: 'http://localhost:9000/exercise-media/avatar-6ab3f2fe9c500204a7d5f8a1-1764000000000.jpg' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ *       422: { $ref: '#/components/responses/Unprocessable' }
+ *   delete:
+ *     tags: [Users]
+ *     summary: Quita mi foto de perfil
+ *     description: >
+ *       Borra la foto del usuario de la sesión del servidor de imágenes y deja el perfil sin ella
+ *       (`avatarUrl` pasa a null). Si no tenía foto, responde 204 igual.
+ *     responses:
+ *       204:
+ *         description: Foto quitada. Sin cuerpo
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ */
+
+// Foto de perfil. Tambien antes de /:userId, para que "me" nunca se tome por un id
+router.put('/me/avatar', uploadAvatar, controller.uploadMyAvatar);
+router.delete('/me/avatar', controller.removeMyAvatar);
 
 /**
  * @openapi
