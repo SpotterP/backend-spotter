@@ -1,5 +1,6 @@
 import { Types } from 'mongoose';
 
+import { EXERCISE_CATEGORIES } from '../models/Exercise';
 import WorkoutSession from '../models/WorkoutSession';
 
 // Resultado del progreso: lo que devuelve GET /users/me/progress
@@ -281,4 +282,38 @@ export const getSummary = async (userId: string, today: Date = new Date()): Prom
 
 };
 
-export default { getProgress, getExerciseStats, getPeriodMuscles, getSummary };
+// Comparacion por musculo entre el usuario y una amiga: lo que devuelve GET /users/me/friends/:friendId/compare
+export type MuscleComparison = {
+    days: number;
+    // Todos los musculos salen siempre, con 0 si esa persona no los ha entrenado
+    muscles: { category: string; me: number; friend: number }[];
+};
+
+// Compara el volumen (repeticiones x peso) de cada musculo del usuario y de su amiga en los ultimos dias.
+// Solo se devuelven totales por musculo: nunca los entrenamientos ni el peso de la amiga.
+export const compareMuscles = async (userId: string, friendId: string, days: number): Promise<MuscleComparison> => {
+
+    const to = new Date();
+    const from = new Date(to.getTime() - days * DAY);
+
+    // El "to" no se incluye, asi que se suma 1 ms para que cuente un entrenamiento de justo ahora
+    const end = new Date(to.getTime() + 1);
+
+    const mine = await getPeriodMuscles(userId, from, end);
+    const theirs = await getPeriodMuscles(friendId, from, end);
+
+    // El volumen de un musculo, o 0 si no lo ha entrenado
+    const volumeOf = (period: PeriodMuscles, category: string) => period.groups.find((g) => g.category === category)?.volume ?? 0;
+
+    return {
+        days,
+        muscles: EXERCISE_CATEGORIES.map((category) => ({
+            category,
+            me: volumeOf(mine, category),
+            friend: volumeOf(theirs, category)
+        }))
+    };
+
+};
+
+export default { getProgress, getExerciseStats, getPeriodMuscles, getSummary, compareMuscles };
