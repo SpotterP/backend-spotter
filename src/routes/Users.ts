@@ -234,6 +234,7 @@ router.get('/me/export', ValidateQuery(Schemas.query.export), controller.exportM
  *                     email: { type: string, example: marta@example.com }
  *                     role: { type: string, enum: [ADMIN, USER], example: USER }
  *                     calorieGoal: { type: integer, example: 2500, description: 'Objetivo de calorías al día. No sale si no se ha puesto' }
+ *                     avatarUrl: { type: string, nullable: true, example: 'http://localhost:9000/exercise-media/avatar-6ab3f2fe9c500204a7d5f8a1-1764000000000.jpg', description: 'Foto de perfil. Es null si no se ha subido' }
  *       401: { $ref: '#/components/responses/Unauthorized' }
  *       404: { $ref: '#/components/responses/NotFound' }
  */
@@ -304,6 +305,7 @@ router.delete('/me', ValidateJoi(Schemas.user.deleteMe), controller.deleteMyAcco
  *                     email: { type: string, example: marta@example.com }
  *                     role: { type: string, enum: [ADMIN, USER], example: USER }
  *                     calorieGoal: { type: integer, example: 2500, description: 'Objetivo de calorías al día. No sale si no se ha puesto' }
+ *                     avatarUrl: { type: string, nullable: true, example: 'http://localhost:9000/exercise-media/avatar-6ab3f2fe9c500204a7d5f8a1-1764000000000.jpg', description: 'Foto de perfil. Es null si no se ha subido' }
  *       401: { $ref: '#/components/responses/Unauthorized' }
  *       404: { $ref: '#/components/responses/NotFound' }
  *       409: { $ref: '#/components/responses/Conflict' }

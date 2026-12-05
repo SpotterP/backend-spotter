@@ -41,7 +41,7 @@ export const getUserById = (userId: string): Promise<HydratedDocument<IUserModel
 export const getMe = (userId: string): Promise<HydratedDocument<IUserModel> | null> => {
 
     // El rol va en la respuesta para que la app no tenga que guardarlo del login ni suponerlo
-    return User.findOne({ _id: userId, isDeleted: false }).select('name email role weightKg calorieGoal');
+    return User.findOne({ _id: userId, isDeleted: false }).select('name email role weightKg calorieGoal avatarUrl');
 
 };
 
