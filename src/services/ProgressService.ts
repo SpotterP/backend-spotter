@@ -197,4 +197,88 @@ export const getPeriodMuscles = async (userId: string, from: Date, to: Date): Pr
 
 };
 
-export default { getProgress, getExerciseStats, getPeriodMuscles };
+// Resumen del progreso: lo que devuelve GET /users/me/progress/summary
+export type ProgressSummary = {
+    // Dias seguidos con al menos un entrenamiento
+    streak: number;
+    // El mejor peso de cada ejercicio, con la fecha en que lo levanto
+    records: { exercise: { _id: string; name: string }; weight: number; date: Date }[];
+    // Lo levantado cada semana (lunes a domingo, en UTC), de la mas antigua a la mas reciente
+    weeks: { weekStart: string; volume: number }[];
+};
+
+const DAY = 24 * 60 * 60 * 1000;
+
+// El dia (AAAA-MM-DD, en UTC) del lunes de la semana de una fecha
+const mondayOf = (date: Date) => {
+    const day = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+    // getUTCDay: 0 es domingo, asi que el domingo retrocede 6 dias y el resto (dia - 1)
+    day.setTime(day.getTime() - ((day.getUTCDay() + 6) % 7) * DAY);
+    return day.toISOString().slice(0, 10);
+};
+
+// Cuenta los dias seguidos con entrenamiento hasta hoy. Si hoy todavia no ha entrenado,
+// la racha sigue viva si entreno ayer (se pierde cuando pasa un dia entero sin entrenar).
+const countStreak = (trainedDays: Set<string>, today: Date) => {
+    const day = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
+
+    if (!trainedDays.has(day.toISOString().slice(0, 10))) day.setTime(day.getTime() - DAY);
+
+    let streak = 0;
+    while (trainedDays.has(day.toISOString().slice(0, 10))) {
+        streak += 1;
+        day.setTime(day.getTime() - DAY);
+    }
+
+    return streak;
+};
+
+// Racha, records por ejercicio y volumen por semana del usuario.
+// Solo se piden los entrenamientos del usuario, asi nunca se cuentan los de otros.
+export const getSummary = async (userId: string, today: Date = new Date()): Promise<ProgressSummary> => {
+
+    const sessions = await WorkoutSession.find({ user: userId }).sort({ startedAt: 1, _id: 1 }).populate('exercises.exercise');
+
+    const days = new Set<string>();
+    const weeks = new Map<string, number>();
+    const records = new Map<string, ProgressSummary['records'][number]>();
+
+    for (const session of sessions) {
+
+        days.add(session.startedAt.toISOString().slice(0, 10));
+
+        const week = mondayOf(session.startedAt);
+
+        for (const item of session.exercises) {
+
+            // El volumen cuenta todas las series, tambien las de ejercicios que luego se borraron del catalogo
+            const volume = item.sets.reduce((sum, set) => sum + set.reps * set.weight, 0);
+            weeks.set(week, (weeks.get(week) ?? 0) + volume);
+
+            // Los ejercicios borrados del catalogo no salen en los records
+            const exercise = item.exercise as unknown as { _id: string; name: string; isDeleted: boolean } | null;
+            if (!exercise || exercise.isDeleted || item.sets.length === 0) continue;
+
+            const id = String(exercise._id);
+            const weight = Math.max(...item.sets.map((set) => set.weight));
+            const record = records.get(id);
+
+            // Los entrenamientos van del mas antiguo al mas reciente: con el mismo peso se queda el primero
+            if (!record || weight > record.weight) {
+                records.set(id, { exercise: { _id: id, name: exercise.name }, weight, date: session.startedAt });
+            }
+
+        }
+
+    }
+
+    return {
+        streak: countStreak(days, today),
+        // Del peso mas alto al mas bajo
+        records: [...records.values()].sort((a, b) => b.weight - a.weight),
+        weeks: [...weeks.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([weekStart, volume]) => ({ weekStart, volume: round(volume) }))
+    };
+
+};
+
+export default { getProgress, getExerciseStats, getPeriodMuscles, getSummary };
