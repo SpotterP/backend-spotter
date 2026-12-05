@@ -175,4 +175,53 @@ router.get('/exercises/:exerciseId', ValidateId('exerciseId'), controller.readEx
  */
 router.get('/muscles', ValidateQuery(Schemas.query.muscles), controller.readMuscles);
 
+/**
+ * @openapi
+ * /users/me/progress/summary:
+ *   get:
+ *     tags: [My progress]
+ *     summary: Muestra mi racha, mis récords y mi volumen por semana
+ *     description: >
+ *       Resumen del usuario de la sesión con sus entrenamientos (los de otros usuarios no cuentan). `streak` son los
+ *       días seguidos con al menos un entrenamiento hasta hoy (en UTC); si hoy todavía no ha entrenado pero entrenó
+ *       ayer, la racha sigue viva. `records` tiene el mejor peso de cada ejercicio con la fecha en que lo levantó
+ *       (con el mismo peso, la más antigua), del peso más alto al más bajo. `weeks` tiene lo levantado cada semana
+ *       (repeticiones x peso de todas las series, de lunes a domingo en UTC), de la más antigua a la más reciente;
+ *       `weekStart` es el lunes. Sin entrenamientos responde 200 con `streak` 0 y las listas vacías.
+ *     responses:
+ *       200:
+ *         description: El resumen del usuario
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 summary:
+ *                   type: object
+ *                   properties:
+ *                     streak: { type: integer, example: 3 }
+ *                     records:
+ *                       type: array
+ *                       items:
+ *                         type: object
+ *                         properties:
+ *                           exercise:
+ *                             type: object
+ *                             properties:
+ *                               _id: { type: string, example: 6ab2d1ad9ada2730451295a7 }
+ *                               name: { type: string, example: Sentadilla }
+ *                           weight: { type: number, example: 85 }
+ *                           date: { type: string, format: date-time }
+ *                     weeks:
+ *                       type: array
+ *                       items:
+ *                         type: object
+ *                         properties:
+ *                           weekStart: { type: string, format: date, example: '2026-11-30' }
+ *                           volume: { type: number, example: 2400 }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ */
+router.get('/summary', controller.readSummary);
+
 export = router;
