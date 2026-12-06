@@ -17,7 +17,18 @@ const required = (name: string) => {
 
 const MONGO_URL = process.env.MONGO_URL || 'mongodb://127.0.0.1:27017/seminari7';
 
-const CORS_ORIGIN = process.env.CORS_ORIGIN || '*';
+// Origenes que pueden llamar a la API desde el navegador, separados por comas (la web y el backoffice).
+// Por defecto, los de desarrollo (Vite y Angular). '*' sigue valiendo, pero sin cookies: el navegador
+// no deja enviar credenciales a un origen comodin, y la cookie del refresh token las necesita.
+const CORS_ORIGIN_DEFAULT = 'http://localhost:5173,http://localhost:4200';
+const corsRaw = (process.env.CORS_ORIGIN || CORS_ORIGIN_DEFAULT).trim();
+const CORS_ORIGIN: '*' | string[] =
+    corsRaw === '*'
+        ? '*'
+        : corsRaw
+              .split(',')
+              .map((origin) => origin.trim())
+              .filter(Boolean);
 
 const SERVER_PORT = process.env.SERVER_PORT ? Number(process.env.SERVER_PORT) : 1337;
 

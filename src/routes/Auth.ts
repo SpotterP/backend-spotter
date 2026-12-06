@@ -7,7 +7,7 @@ import { AuthLimiter, RefreshLimiter } from '../middleware/RateLimit';
 import { VerifyToken } from '../middleware/VerifyToken';
 
 // Rutas de autenticacion. Son publicas: no piden token (refresh se autentica con su propio
-// refresh token, que va en el body). Cada una valida el body con Joi y llama a su controlador.
+// refresh token: en la cookie HttpOnly refreshToken para un navegador, en el body para la app). Cada una valida el body con Joi y llama a su controlador.
 const router = express.Router();
 router.post('/register', AuthLimiter, ValidateJoi(Schemas.auth.register), controller.register);
 router.post('/login', AuthLimiter, ValidateJoi(Schemas.auth.login), controller.login);
@@ -58,7 +58,9 @@ export = router;
  *     tags: [Auth]
  *     summary: Inicia sesion
  *     description: >
- *       Devuelve el access token (para la cabecera Authorization), el refresh token y el usuario.
+ *       Devuelve el access token (para la cabecera Authorization) y el usuario. El refresh token llega
+ *       en la cookie HttpOnly refreshToken (Path=/auth); solo con la cabecera X-Client: mobile (la app)
+ *       va en el cuerpo, como refreshToken.
  *       Un usuario borrado no puede entrar: sus credenciales responden 401 igual que unas incorrectas.
  *     security: []
  *     requestBody:
@@ -119,11 +121,13 @@ export = router;
  *     tags: [Auth]
  *     summary: Pide un access token nuevo
  *     description: >
- *       Se usa cuando el access token ha caducado. Se envia el refresh token que devolvio el login.
+ *       Se usa cuando el access token ha caducado. Un navegador no manda cuerpo: el refresh token va en
+ *       la cookie refreshToken (hay que enviar credenciales). La app, con X-Client: mobile, lo manda en
+ *       el cuerpo. Sin refresh token responde 401.
  *       Si el usuario ya no existe, o esta borrado, el refresh token deja de servir y responde 401.
  *     security: []
  *     requestBody:
- *       required: true
+ *       required: false
  *       content:
  *         application/json:
  *           schema: { $ref: '#/components/schemas/RefreshInput' }

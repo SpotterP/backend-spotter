@@ -11,7 +11,7 @@ type Json = Record<string, any>;
 const post = async (baseUrl: string, route: string, body?: Json) => {
     const response = await fetch(`${baseUrl}${route}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Client': 'mobile' },
         body: body ? JSON.stringify(body) : undefined
     });
     const text = await response.text();

@@ -3,6 +3,7 @@ import helmet from 'helmet';
 import http from 'http';
 import mongoose from 'mongoose';
 import { config } from './config/config';
+import cookieParser from 'cookie-parser';
 import { Cors } from './middleware/Cors';
 import Logging from './library/Logging';
 import Logger from './middleware/Logger';
@@ -54,6 +55,7 @@ const StartServer = () => {
 
     router.use(express.urlencoded({ extended: true }));
     router.use(express.json());
+    router.use(cookieParser());
 
     /** CORS */
     router.use(Cors);

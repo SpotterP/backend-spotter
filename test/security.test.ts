@@ -55,7 +55,7 @@ describe('limite de intentos', () => {
         for (let i = 0; i < 4; i++) {
             const response = await fetch(`${server.baseUrl}/auth/refresh`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', 'X-Client': 'mobile' },
                 body: JSON.stringify({ refreshToken: 'falso' })
             });
 
@@ -120,6 +120,68 @@ describe('cabeceras y CORS', () => {
 
         assert.equal(allowed.headers.get('access-control-allow-origin'), 'http://localhost:5173');
         assert.notEqual(other.headers.get('access-control-allow-origin'), 'http://otra-web.example');
+    });
+});
+
+describe('CORS con credenciales', () => {
+    let server: TestServer;
+
+    before(async () => {
+        // Dos origenes, como la web y el backoffice
+        server = await startTestServer({ CORS_ORIGIN: 'http://localhost:5173, http://localhost:4200' });
+    });
+
+    after(async () => {
+        await server.close();
+    });
+
+    it('cada origen de la lista se acepta con Allow-Credentials', async () => {
+        for (const origin of ['http://localhost:5173', 'http://localhost:4200']) {
+            const response = await fetch(`${server.baseUrl}/ping`, { headers: { Origin: origin } });
+
+            assert.equal(response.headers.get('access-control-allow-origin'), origin);
+            assert.equal(response.headers.get('access-control-allow-credentials'), 'true');
+        }
+    });
+
+    it('un origen que no esta en la lista no se refleja ni recibe credenciales', async () => {
+        const response = await fetch(`${server.baseUrl}/ping`, { headers: { Origin: 'http://otra-web.example' } });
+
+        assert.equal(response.headers.get('access-control-allow-origin'), null);
+        assert.equal(response.headers.get('access-control-allow-credentials'), null);
+    });
+
+    it('sin cabecera Origin (app movil, curl) la API responde igual', async () => {
+        const response = await fetch(`${server.baseUrl}/ping`);
+
+        assert.equal(response.status, 200);
+    });
+
+    it('el preflight tambien deja pasar las credenciales', async () => {
+        const response = await fetch(`${server.baseUrl}/auth/refresh`, {
+            method: 'OPTIONS',
+            headers: { Origin: 'http://localhost:4200', 'Access-Control-Request-Method': 'POST' }
+        });
+
+        assert.equal(response.headers.get('access-control-allow-credentials'), 'true');
+    });
+});
+
+describe('CORS abierto con *', () => {
+    let server: TestServer;
+
+    before(async () => {
+        server = await startTestServer({ CORS_ORIGIN: '*' });
+    });
+
+    after(async () => {
+        await server.close();
+    });
+
+    it('no manda Allow-Credentials: con * una cookie no deberia viajar', async () => {
+        const response = await fetch(`${server.baseUrl}/ping`, { headers: { Origin: 'http://cualquiera.example' } });
+
+        assert.equal(response.headers.get('access-control-allow-credentials'), null);
     });
 });
 

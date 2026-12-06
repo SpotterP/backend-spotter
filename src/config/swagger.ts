@@ -304,7 +304,7 @@ const swaggerDocument = swaggerJsdoc({
             },
             responses: {
                 LoginOk: okResponse(
-                    'Sesión iniciada: el access token, el refresh token y el usuario',
+                    'Sesión iniciada: el access token y el usuario. El refresh token va en la cookie HttpOnly refreshToken (en el cuerpo solo con X-Client: mobile)',
                     {
                         type: 'object',
                         properties: {
