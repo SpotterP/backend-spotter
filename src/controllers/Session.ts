@@ -10,11 +10,14 @@ const createSession = async (req: Request, res: Response, next: NextFunction) =>
     try {
         const session = await SessionService.createSession(req.body, req.user!.id);
 
+        // Cada serie lleva isRecord: si bate la mejor marca que tenia el usuario en ese ejercicio
+        const [withRecords] = await SessionService.withRecords(req.user!.id, [session.toJSON()]);
+
         // Avisamos en tiempo real a las conexiones abiertas de este usuario (Socket.IO)
-        emitToUser(req.user!.id, 'session:created', session);
+        emitToUser(req.user!.id, 'session:created', withRecords);
 
         // 201: se ha creado un recurso nuevo
-        res.status(201).json({ session });
+        res.status(201).json({ session: withRecords });
     } catch (error) {
         next(error);
     }
@@ -29,7 +32,7 @@ const listSessions = async (req: Request, res: Response, next: NextFunction) => 
         const result = await SessionService.listSessions(req.user!.id, page, limit);
 
         // Cada entrenamiento lleva sus calorias estimadas
-        const sessions = await SessionService.withCalories(req.user!.id, result.sessions);
+        const sessions = await SessionService.withRecords(req.user!.id, await SessionService.withCalories(req.user!.id, result.sessions));
 
         res.status(200).json({ sessions, pagination: result.pagination });
     } catch (error) {
@@ -44,8 +47,9 @@ const readSession = async (req: Request<{ sessionId: string }>, res: Response, n
 
         if (session) {
             const [withCalories] = await SessionService.withCalories(req.user!.id, [session]);
+            const [withRecords] = await SessionService.withRecords(req.user!.id, [withCalories]);
 
-            res.status(200).json({ session: withCalories });
+            res.status(200).json({ session: withRecords });
         } else {
             res.status(404).json({ message: 'not found' });
         }
