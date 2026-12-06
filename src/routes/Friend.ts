@@ -82,6 +82,30 @@ router.post('/:requestId/accept', ValidateId('requestId'), controller.acceptRequ
 
 /**
  * @openapi
+ * /users/me/friends/requests/{requestId}:
+ *   delete:
+ *     tags: [My friends]
+ *     summary: Cancela o rechaza una solicitud de amistad
+ *     description: >
+ *       Sirve para las dos cosas: la persona que envió la solicitud la cancela y la que la recibió la rechaza.
+ *       Responde 204 y la solicitud desaparece de las dos listas (después se puede volver a enviar).
+ *       Si la solicitud no existe, es de otras personas o ya fue aceptada, responde 404 y la amistad sigue.
+ *     parameters:
+ *       - in: path
+ *         name: requestId
+ *         required: true
+ *         schema: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+ *     responses:
+ *       204: { description: La solicitud ya no existe }
+ *       400: { $ref: '#/components/responses/BadRequest' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ */
+router.delete('/requests/:requestId', ValidateId('requestId'), controller.deleteRequest);
+
+/**
+ * @openapi
  * /users/me/friends/{friendId}/compare:
  *   get:
  *     tags: [My friends]

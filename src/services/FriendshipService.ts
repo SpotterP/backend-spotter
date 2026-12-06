@@ -49,6 +49,15 @@ export const acceptRequest = (requestId: string, userId: string): Promise<Friend
         { new: true }
     );
 
+// Cancela o rechaza una solicitud pendiente: la puede borrar quien la envio (cancelar) o quien la recibio (rechazar).
+// Si no existe, es de otras personas o ya fue aceptada, devuelve null y el controlador responde 404.
+export const deleteRequest = (requestId: string, userId: string): Promise<FriendshipDocument | null> =>
+    Friendship.findOneAndDelete({
+        _id: requestId,
+        status: 'PENDING',
+        $or: [{ requester: userId }, { recipient: userId }]
+    });
+
 // Devuelve mis amigos y mis solicitudes pendientes (las que me han enviado y las que he enviado).
 // De cada persona solo se enseña el id y el nombre, nunca el email.
 export const listFriends = async (userId: string) => {
@@ -120,4 +129,4 @@ export const findFriend = async (userId: string, friendId: string): Promise<{ _i
 
 };
 
-export default { sendRequest, acceptRequest, listFriends, removeFriend, findFriend };
+export default { sendRequest, acceptRequest, deleteRequest, listFriends, removeFriend, findFriend };

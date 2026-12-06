@@ -32,6 +32,21 @@ const acceptRequest = async (req: Request<{ requestId: string }>, res: Response,
     }
 };
 
+// Cancela o rechaza una solicitud pendiente. Si no existe, no es mia o ya fue aceptada, 404.
+const deleteRequest = async (req: Request<{ requestId: string }>, res: Response, next: NextFunction) => {
+    try {
+        const friendship = await FriendshipService.deleteRequest(req.params.requestId, req.user!.id);
+
+        if (friendship) {
+            res.status(204).send();
+        } else {
+            res.status(404).json({ message: 'not found' });
+        }
+    } catch (error) {
+        next(error);
+    }
+};
+
 // Devuelve mis amigos y mis solicitudes pendientes. Si no hay ninguna, las listas van vacias.
 const listFriends = async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -77,4 +92,4 @@ const compareWithFriend = async (req: Request<{ friendId: string }>, res: Respon
     }
 };
 
-export default { sendRequest, acceptRequest, listFriends, removeFriend, compareWithFriend };
+export default { sendRequest, acceptRequest, deleteRequest, listFriends, removeFriend, compareWithFriend };
