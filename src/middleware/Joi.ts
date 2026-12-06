@@ -300,6 +300,9 @@ export const Schemas = {
             // El nombre es obligatorio y debe ser un texto
             name: Joi.string().trim().required().example('Press de banca'),
 
+            // El nombre en ingles es opcional
+            nameEn: Joi.string().trim().example('Bench press'),
+
             // La categoria es obligatoria y solo puede ser una de las permitidas
             category: Joi.string().valid(...EXERCISE_CATEGORIES).required().example('CHEST'),
 
@@ -311,6 +314,7 @@ export const Schemas = {
         update: Joi.object<IExercise>({
             // Estos campos son obligatorios tambien al actualizar
             name: Joi.string().trim().required(),
+            nameEn: Joi.string().trim(),
             category: Joi.string().valid(...EXERCISE_CATEGORIES).required(),
             met: Joi.number().min(1).max(15)
         })

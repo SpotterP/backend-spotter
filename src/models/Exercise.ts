@@ -9,10 +9,36 @@ export type ExerciseCategory = (typeof EXERCISE_CATEGORIES)[number];
 export const MEDIA_TYPES = ['IMAGE', 'GIF'] as const;
 export type MediaType = (typeof MEDIA_TYPES)[number];
 
+// De donde viene el ejercicio: creado a mano (backoffice, seed) o traido por el importador del catalogo.
+export const EXERCISE_SOURCES = ['manual', 'gymgifsdb'] as const;
+export type ExerciseSource = (typeof EXERCISE_SOURCES)[number];
+
 // Definimos los datos que puede tener un ejercicio.
 export interface IExercise {
 
+    // Nombre en español: es el nombre de siempre y el que no se puede repetir
     name: string;
+
+    // Nombre en ingles. null si no se ha traducido
+    nameEn: string | null;
+
+    // Origen del ejercicio: 'manual' o el catalogo del que lo trajo el importador
+    source: ExerciseSource;
+
+    // Identificador del ejercicio en el catalogo de origen (ej. 'biceps/barbell-curl'). null en los manuales.
+    // El importador lo usa para actualizar el ejercicio sin duplicarlo.
+    externalId: string | null;
+
+    // Musculo y equipo que trae el catalogo. null si no se conocen.
+    muscle: string | null;
+    equipment: string | null;
+
+    // Como se hace el ejercicio, paso a paso, en español y en ingles
+    instructions: string[];
+    instructionsEn: string[];
+
+    // true cuando un ADMIN subio, cambio o quito la imagen a mano: el importador no la vuelve a tocar
+    mediaCustom: boolean;
 
     category: ExerciseCategory;
 
@@ -42,6 +68,22 @@ const ExerciseSchema: Schema = new Schema(
     {
         // El nombre es obligatorio y quitamos los espacios del principio y del final
         name: { type: String, required: true, trim: true },
+
+        nameEn: { type: String, trim: true, default: null },
+
+        source: { type: String, enum: EXERCISE_SOURCES, default: 'manual' },
+
+        externalId: { type: String, default: null },
+
+        muscle: { type: String, default: null },
+
+        equipment: { type: String, default: null },
+
+        instructions: { type: [String], default: [] },
+
+        instructionsEn: { type: [String], default: [] },
+
+        mediaCustom: { type: Boolean, default: false },
 
         // La categoria es obligatoria y solo puede ser una de las definidas arriba
         category: { type: String, enum: EXERCISE_CATEGORIES, required: true },
@@ -75,6 +117,10 @@ const ExerciseSchema: Schema = new Schema(
 // Es importante definirlo con schema.index(): Mongoose ignora partialFilterExpression
 // cuando se pone como opcion del campo.
 ExerciseSchema.index({ name: 1 }, { unique: true, partialFilterExpression: { isDeleted: false } });
+
+// Indice unico parcial del externalId: solo entre los activos que lo tienen (los manuales llevan null).
+// Evita que el importador duplique un ejercicio del catalogo.
+ExerciseSchema.index({ externalId: 1 }, { unique: true, partialFilterExpression: { isDeleted: false, externalId: { $type: 'string' } } });
 
 // Creamos y exportamos el modelo Exercise a partir del esquema
 export default mongoose.model<IExerciseModel>('Exercise', ExerciseSchema);

@@ -50,7 +50,15 @@ const exerciseSchema = {
         ...exerciseInput.properties,
         // La imagen es opcional: un ejercicio sin ella lleva los dos campos en null
         mediaUrl: { type: 'string', nullable: true, example: 'http://localhost:9000/exercise-media/sentadilla-bulgara.gif' },
-        mediaType: { type: 'string', enum: ['IMAGE', 'GIF'], nullable: true, example: 'GIF' }
+        mediaType: { type: 'string', enum: ['IMAGE', 'GIF'], nullable: true, example: 'GIF' },
+        // Datos del catálogo importado: los escribe el importador, la API no los acepta
+        source: { type: 'string', enum: ['manual', 'gymgifsdb'], example: 'gymgifsdb' },
+        externalId: { type: 'string', nullable: true, example: 'biceps/barbell-curl' },
+        muscle: { type: 'string', nullable: true, example: 'biceps' },
+        equipment: { type: 'string', nullable: true, example: 'barbell' },
+        instructions: { type: 'array', items: { type: 'string' }, description: 'Pasos del ejercicio en español' },
+        instructionsEn: { type: 'array', items: { type: 'string' }, description: 'Pasos del ejercicio en inglés' },
+        mediaCustom: { type: 'boolean', description: 'true si un ADMIN puso, cambió o quitó la imagen a mano: el importador no la toca', example: false }
     }
 };
 
