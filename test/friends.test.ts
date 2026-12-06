@@ -207,4 +207,75 @@ describe('amigos', () => {
 
         assert.equal(intruder.status, 404);
     });
+
+    it('Marta cancela una solicitud que envio (204) y desaparece de las dos listas', async () => {
+        const marta = await createUser('Marta');
+        const ana = await createUser('Ana');
+
+        const sent = await call(server.baseUrl, 'POST', ROUTE, marta.token, { email: ana.email });
+        const deleted = await call(server.baseUrl, 'DELETE', `${ROUTE}/requests/${sent.body.friendship._id}`, marta.token);
+
+        assert.equal(deleted.status, 204);
+
+        const martaList = await call(server.baseUrl, 'GET', ROUTE, marta.token);
+        const anaList = await call(server.baseUrl, 'GET', ROUTE, ana.token);
+
+        assert.equal(martaList.body.sent.length, 0);
+        assert.equal(anaList.body.requests.length, 0);
+    });
+
+    it('Ana rechaza una solicitud que recibio (204) y Marta puede volver a enviarla', async () => {
+        const marta = await createUser('Marta');
+        const ana = await createUser('Ana');
+
+        const sent = await call(server.baseUrl, 'POST', ROUTE, marta.token, { email: ana.email });
+        const deleted = await call(server.baseUrl, 'DELETE', `${ROUTE}/requests/${sent.body.friendship._id}`, ana.token);
+
+        assert.equal(deleted.status, 204);
+
+        const again = await call(server.baseUrl, 'POST', ROUTE, marta.token, { email: ana.email });
+
+        assert.equal(again.status, 201);
+    });
+
+    it('una solicitud ya aceptada no se puede borrar (404) y la amistad sigue', async () => {
+        const marta = await createUser('Marta');
+        const ana = await createUser('Ana');
+
+        const sent = await call(server.baseUrl, 'POST', ROUTE, marta.token, { email: ana.email });
+        const requestId = sent.body.friendship._id;
+
+        await call(server.baseUrl, 'POST', `${ROUTE}/${requestId}/accept`, ana.token);
+
+        const byMarta = await call(server.baseUrl, 'DELETE', `${ROUTE}/requests/${requestId}`, marta.token);
+        const byAna = await call(server.baseUrl, 'DELETE', `${ROUTE}/requests/${requestId}`, ana.token);
+        const list = await call(server.baseUrl, 'GET', ROUTE, marta.token);
+
+        assert.equal(byMarta.status, 404);
+        assert.equal(byAna.status, 404);
+        assert.equal(list.body.friends.length, 1);
+    });
+
+    it('una solicitud entre otras personas no se puede borrar (404)', async () => {
+        const marta = await createUser('Marta');
+        const ana = await createUser('Ana');
+        const carla = await createUser('Carla');
+
+        const sent = await call(server.baseUrl, 'POST', ROUTE, ana.token, { email: carla.email });
+        const intruder = await call(server.baseUrl, 'DELETE', `${ROUTE}/requests/${sent.body.friendship._id}`, marta.token);
+        const carlaList = await call(server.baseUrl, 'GET', ROUTE, carla.token);
+
+        assert.equal(intruder.status, 404);
+        assert.equal(carlaList.body.requests.length, 1);
+    });
+
+    it('sin sesion responde 401 y con un id mal formado responde 400', async () => {
+        const marta = await createUser('Marta');
+
+        const noToken = await call(server.baseUrl, 'DELETE', `${ROUTE}/requests/6ab3f2fe9c500204a7d5f8a2`);
+        const badId = await call(server.baseUrl, 'DELETE', `${ROUTE}/requests/abc`, marta.token);
+
+        assert.equal(noToken.status, 401);
+        assert.equal(badId.status, 400);
+    });
 });
