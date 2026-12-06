@@ -96,8 +96,9 @@ describe('DELETE /users/me', () => {
 
         assert.equal(login.status, 401, 'la cuenta borrada puede volver a entrar');
 
-        // La cuenta queda marcada como borrada, no desaparece de la base: los datos sí se van (MD-04)
-        const enLaBase = await readRawUser(server.mongoUrl, ana.user.email);
+        // La cuenta queda marcada como borrada, no desaparece de la base: los datos sí se van (MD-04).
+        // Su email pasa a uno inventado, así que se busca por ese
+        const enLaBase = await readRawUser(server.mongoUrl, `borrado-${ana.user._id}@borrado.invalid`);
 
         assert.ok(enLaBase, 'la cuenta desapareció de la base: tenía que quedar marcada como borrada');
         assert.equal(enLaBase.isDeleted, true, 'la cuenta no quedó marcada como borrada');
@@ -158,7 +159,7 @@ describe('DELETE /users/me siendo ADMIN', () => {
 
         assert.equal(reply.status, 204, `con dos ADMIN debería poder borrarse: ${JSON.stringify(reply.body)}`);
 
-        const enLaBase = await readRawUser(server.mongoUrl, segundo.user.email);
+        const enLaBase = await readRawUser(server.mongoUrl, `borrado-${segundo.user._id}@borrado.invalid`);
 
         assert.equal(enLaBase?.isDeleted, true, 'el ADMIN que se borró sigue activo');
 

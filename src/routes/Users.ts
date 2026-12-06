@@ -292,7 +292,9 @@ router.get('/me', controller.readMe);
  *     summary: Borra mi cuenta
  *     description: >
  *       Borra la cuenta del usuario de la sesión después de comprobar su contraseña. La cuenta queda
- *       marcada como borrada, sus datos se eliminan y la sesión deja de valer en todos los dispositivos.
+ *       marcada como borrada y se eliminan sus rutinas, entrenamientos, pesos, comidas, amistades y foto.
+ *       También se vacían sus datos personales (nombre, email, contraseña, peso y objetivo de calorías),
+ *       su email queda libre para registrarse otra vez y la sesión deja de valer en todos los dispositivos.
  *       Con la contraseña equivocada responde 400 con `code: WRONG_PASSWORD` y no borra nada.
  *     requestBody:
  *       required: true
