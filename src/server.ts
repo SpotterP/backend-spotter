@@ -16,6 +16,7 @@ import workoutRoutes from './routes/Workout';
 import workoutTemplateRoutes from './routes/WorkoutTemplate';
 import myWorkoutRoutes from './routes/MyWorkouts';
 import sessionRoutes from './routes/Session';
+import achievementRoutes from './routes/Achievement';
 import progressRoutes from './routes/Progress';
 import foodRoutes from './routes/Food';
 import mealRoutes from './routes/Meal';
@@ -84,6 +85,7 @@ const StartServer = () => {
     router.use('/users/me/workouts', VerifyToken, myWorkoutRoutes);
     router.use('/users/me/sessions', VerifyToken, sessionRoutes);
     router.use('/users/me/progress', VerifyToken, progressRoutes);
+    router.use('/users/me/achievements', VerifyToken, achievementRoutes);
     // Alimentos y comidas: el catalogo lo busca cualquier sesion; las comidas son del propio usuario
     router.use('/foods', VerifyToken, foodRoutes);
     router.use('/users/me/meals', VerifyToken, mealRoutes);

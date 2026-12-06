@@ -22,6 +22,8 @@ router.use(RequireRole('USER'));
  *       opcional: se omite si el entrenamiento se empezó de cero; si se envía, tiene que ser una rutina mía. Si la rutina o algún ejercicio no existe, responde 404. Cada ejercicio lleva las series
  *       que se han hecho, con sus repeticiones y su peso en kg. Opcionalmente lleva una nota (hasta 500 caracteres)
  *       y una valoración de 1 a 5; si no se envían, el entrenamiento se guarda igual, sin nota y sin valoración.
+ *       La respuesta trae también `newAchievements`: los logros de peso (25, 50, 75, 100, 125, 150 y 200 kg en un ejercicio)
+ *       que este entrenamiento consigue por primera vez; si salta varios hitos de golpe, salen todos, y si no hay ninguno, la lista viene vacía.
  *     requestBody:
  *       required: true
  *       content:
@@ -36,6 +38,17 @@ router.use(RequireRole('USER'));
  *               type: object
  *               properties:
  *                 session: { $ref: '#/components/schemas/Session' }
+ *                 newAchievements:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       exercise:
+ *                         type: object
+ *                         properties:
+ *                           _id: { type: string }
+ *                           name: { type: string, example: Press banca }
+ *                       weight: { type: number, example: 50 }
  *       401: { $ref: '#/components/responses/Unauthorized' }
  *       403: { $ref: '#/components/responses/Forbidden' }
  *       404: { $ref: '#/components/responses/NotFound' }

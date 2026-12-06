@@ -1,4 +1,5 @@
 import { NextFunction, Request, Response } from 'express';
+import AchievementService from '../services/AchievementService';
 import SessionService from '../services/SessionService';
 import { emitToUser } from '../socket';
 
@@ -13,11 +14,14 @@ const createSession = async (req: Request, res: Response, next: NextFunction) =>
         // Cada serie lleva isRecord: si bate la mejor marca que tenia el usuario en ese ejercicio
         const [withRecords] = await SessionService.withRecords(req.user!.id, [session.toJSON()]);
 
+        // Los logros (pesos clave) que este entrenamiento acaba de conseguir
+        const newAchievements = await AchievementService.newAchievements(req.user!.id, session);
+
         // Avisamos en tiempo real a las conexiones abiertas de este usuario (Socket.IO)
         emitToUser(req.user!.id, 'session:created', withRecords);
 
         // 201: se ha creado un recurso nuevo
-        res.status(201).json({ session: withRecords });
+        res.status(201).json({ session: withRecords, newAchievements });
     } catch (error) {
         next(error);
     }
