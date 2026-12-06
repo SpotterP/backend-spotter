@@ -185,6 +185,21 @@ socket.on('session:created', (session) => console.log('Entrenamiento nuevo', ses
 socket.on('connect_error', (error) => console.log('No se pudo conectar:', error.message));
 ```
 
+## Estimar comidas con IA en local
+
+`POST /users/me/meals/estimate` usa dos servicios externos: **Helmcode** (el modelo Gemma, que entiende la descripción) y
+**USDA FoodData Central** (de donde salen las calorías). Para probarlo en tu ordenador después de un `git pull`:
+
+1. Si tu `.env` es antiguo, vuelve a copiar `.env.example` (o añade las variables que te falten).
+2. **USDA no necesita nada**: si `USDA_FDC_API_KEY` está vacía, en local se usa `DEMO_KEY`, la clave pública de prueba
+   (unas 30 peticiones por hora; cada estimación hace hasta 8). Si te quedas corto, pide una clave gratis en <https://api.data.gov/signup/>.
+3. **Helmcode sí necesita la clave del equipo**: pídela por privado y pega en tu `.env` la línea `HELMCODE_API_KEY=...`.
+   **Nunca** la pongas en `.env.example`, en un commit, en la web ni en la app: el repo es público y la robarían.
+4. `npm run dev`. Si falta la clave, la consola lo avisa al arrancar y la estimación responde 503 (el catálogo manual sigue funcionando).
+
+La web y la app ya apuntan a `http://localhost:1337` en local, así que no hay que tocar nada más: en **Comidas**, escribe
+`200 g de pasta cocida con salsa de tomate`, pulsa **Estimar calorías**, revisa los gramos y confirma.
+
 ## Servidor de ficheros (fotos y GIFs)
 
 Las fotos y los GIFs de los ejercicios no van en MongoDB: van a un servidor de ficheros propio, compatible con S3 (como MinIO), que

@@ -93,7 +93,10 @@ const HELMCODE_API_KEY = process.env.HELMCODE_API_KEY;
 const HELMCODE_BASE_URL = (process.env.HELMCODE_BASE_URL || 'https://api.helmcode.com/v1').replace(/\/+$/, '');
 const HELMCODE_MODEL = process.env.HELMCODE_MODEL || 'gemma4';
 const HELMCODE_TIMEOUT_MS = process.env.HELMCODE_TIMEOUT_MS ? Number(process.env.HELMCODE_TIMEOUT_MS) : 15000;
-const USDA_FDC_API_KEY = process.env.USDA_FDC_API_KEY;
+// USDA: en local, si no hay clave, se usa DEMO_KEY, la clave pública de prueba de api.data.gov
+// (no es secreta, pero tiene pocas peticiones por hora). Así la estimación funciona al hacer pull.
+// En producción no: allí hace falta una clave propia.
+const USDA_FDC_API_KEY = process.env.USDA_FDC_API_KEY || (process.env.NODE_ENV === 'production' ? undefined : 'DEMO_KEY');
 const USDA_FDC_BASE_URL = (process.env.USDA_FDC_BASE_URL || 'https://api.nal.usda.gov/fdc/v1').replace(/\/+$/, '');
 const MEAL_AI_MAX_DESCRIPTION = process.env.MEAL_AI_MAX_DESCRIPTION ? Number(process.env.MEAL_AI_MAX_DESCRIPTION) : 500;
 const MEAL_AI_MAX_CONCURRENCY = process.env.MEAL_AI_MAX_CONCURRENCY ? Number(process.env.MEAL_AI_MAX_CONCURRENCY) : 4;
