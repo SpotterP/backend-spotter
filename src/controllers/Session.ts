@@ -40,6 +40,17 @@ const listSessions = async (req: Request, res: Response, next: NextFunction) => 
     }
 };
 
+// Los dias de un mes en los que el usuario ha entrenado (para marcarlos en el calendario)
+const listDays = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const days = await SessionService.listTrainedDays(req.user!.id, res.locals.query.month);
+
+        res.status(200).json({ days });
+    } catch (error) {
+        next(error);
+    }
+};
+
 // Devuelve un entrenamiento con sus ejercicios. Si es de otro usuario o no existe, 404
 const readSession = async (req: Request<{ sessionId: string }>, res: Response, next: NextFunction) => {
     try {
@@ -58,4 +69,4 @@ const readSession = async (req: Request<{ sessionId: string }>, res: Response, n
     }
 };
 
-export default { createSession, listSessions, readSession };
+export default { createSession, listSessions, listDays, readSession };

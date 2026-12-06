@@ -85,6 +85,37 @@ router.get('/', ValidateQuery(Schemas.query.session), controller.listSessions);
 
 /**
  * @openapi
+ * /users/me/sessions/days:
+ *   get:
+ *     tags: [My sessions]
+ *     summary: Los días de un mes en los que he entrenado
+ *     description: >
+ *       Devuelve las fechas (AAAA-MM-DD, en UTC) del mes pedido con al menos un entrenamiento mío, sin repetir
+ *       y de menor a mayor. Es para marcar los días entrenados en el calendario. Si el mes no tiene ninguno, la lista viene vacía.
+ *     parameters:
+ *       - in: query
+ *         name: month
+ *         required: true
+ *         schema: { type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$', example: '2026-12' }
+ *     responses:
+ *       200:
+ *         description: Los días entrenados del mes
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 days:
+ *                   type: array
+ *                   items: { type: string, example: '2026-12-01' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       422: { $ref: '#/components/responses/Unprocessable' }
+ */
+router.get('/days', ValidateQuery(Schemas.query.sessionDays), controller.listDays);
+
+/**
+ * @openapi
  * /users/me/sessions/{sessionId}:
  *   get:
  *     tags: [My sessions]

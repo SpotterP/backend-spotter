@@ -58,6 +58,21 @@ export const listSessions = async (userId: string, page: number, limit: number) 
 
 };
 
+// Los dias (AAAA-MM-DD, en UTC) de un mes en los que el usuario entreno, sin repetir y de menor a mayor.
+// month es AAAA-MM. Un dia con varios entrenamientos sale una sola vez.
+export const listTrainedDays = async (userId: string, month: string): Promise<string[]> => {
+
+    const [year, monthNumber] = month.split('-').map(Number);
+    const from = new Date(Date.UTC(year, monthNumber - 1, 1));
+    const to = new Date(Date.UTC(year, monthNumber, 1));
+
+    const sessions = await WorkoutSession.find({ user: userId, startedAt: { $gte: from, $lt: to } }).select('startedAt').lean();
+    const days = new Set(sessions.map((session) => session.startedAt.toISOString().slice(0, 10)));
+
+    return [...days].sort();
+
+};
+
 // Busca un entrenamiento por su ID, pero solo si es del usuario.
 // Si es de otro usuario devuelve null y el controlador responde 404.
 export const getSessionById = (userId: string, sessionId: string): Promise<SessionDocument | null> => {
@@ -184,4 +199,4 @@ export const withRecords = async <T extends { _id: unknown; exercises: { exercis
 
 };
 
-export default { createSession, listSessions, getSessionById, listWorkoutHistory, withCalories, withRecords };
+export default { createSession, listSessions, listTrainedDays, getSessionById, listWorkoutHistory, withCalories, withRecords };
