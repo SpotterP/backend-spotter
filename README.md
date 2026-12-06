@@ -191,6 +191,8 @@ Las fotos y los GIFs de los ejercicios no van en MongoDB: van a un servidor de f
 está en la carpeta [`storage/`](storage/README.md). Es un proyecto aparte, con su propio `package.json` y su propia imagen de Docker.
 En su README está cómo arrancarlo, cómo lo usa la API, cómo meterlo en el compose del VPS y cómo hacer la copia de seguridad.
 
+Para levantar backend, web y servidor de ficheros y probar la estimación de comidas con IA en local, sigue [la guía de prueba local](docs/probar-ia-comidas-local.md). Incluye cómo se provisionan las claves privadas: `git pull` no descarga los GitHub Actions secrets.
+
 ## Estructura del proyecto
 
 ```
