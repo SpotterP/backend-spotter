@@ -206,6 +206,18 @@ Las fotos y los GIFs de los ejercicios no van en MongoDB: van a un servidor de f
 está en la carpeta [`storage/`](storage/README.md). Es un proyecto aparte, con su propio `package.json` y su propia imagen de Docker.
 En su README está cómo arrancarlo, cómo lo usa la API, cómo meterlo en el compose del VPS y cómo hacer la copia de seguridad.
 
+## Importar el catálogo de ejercicios
+
+`npm run import-exercises` trae los ~1300 ejercicios del repo público [ExerciseGymGifsDB](https://github.com/JahelCuadrado/ExerciseGymGifsDB):
+nombre e instrucciones en español e inglés, músculo, equipo y el GIF, que se **copia a nuestro servidor de ficheros** (nunca se usa su CDN).
+
+- `npm run import-exercises -- --dry-run` solo cuenta lo que haría, sin escribir ni descargar nada.
+- Se puede repetir: cada ejercicio se identifica por su `externalId`, así que no duplica ni vuelve a subir lo que ya está.
+- No pisa lo que se corrige a mano: el nombre, el nombre en inglés y la categoría se fijan al crear; una imagen cambiada desde el backoffice (`mediaCustom`) no se toca; un ejercicio borrado no resucita. Los ejercicios creados a mano no se tocan.
+- Si el nombre en español choca con otro (el catálogo repite 44), se le añade el nombre en inglés entre paréntesis.
+- Si un GIF falla, el ejercicio se crea sin imagen, el comando sigue y termina con código 1; la siguiente pasada reintenta solo esa imagen.
+- Variables opcionales: `CATALOG_REF` (tag del catálogo, por defecto `v1.2.0`), `CATALOG_BASE_URL` y `CATALOG_CONCURRENCY` (por defecto 6).
+
 ## Estructura del proyecto
 
 ```

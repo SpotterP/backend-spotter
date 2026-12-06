@@ -55,6 +55,12 @@ const S3_SECRET = required('S3_SECRET');
 const S3_BUCKET = process.env.S3_BUCKET || 'exercise-media';
 const S3_REGION = process.env.S3_REGION || 'us-east-1';
 
+// Catalogo de ejercicios que importa `npm run import-exercises`: repo ExerciseGymGifsDB en una version fija
+// (un tag), para que un cambio ajeno no nos cambie el catalogo sin darnos cuenta. Subir de version es decision nuestra.
+const CATALOG_REF = process.env.CATALOG_REF || 'v1.2.0';
+const CATALOG_BASE_URL = (process.env.CATALOG_BASE_URL || `https://raw.githubusercontent.com/JahelCuadrado/ExerciseGymGifsDB/${CATALOG_REF}`).replace(/\/$/, '');
+const CATALOG_CONCURRENCY = Number(process.env.CATALOG_CONCURRENCY) || 6;
+
 // En produccion los secretos tienen que ser largos. Los de ejemplo del .env.example sirven
 // para clase, pero con ellos cualquiera podria firmar tokens falsos. Si son cortos, el
 // servidor no arranca y dice cual hay que cambiar.
@@ -177,5 +183,9 @@ export const config = {
         region: S3_REGION,
         key: S3_KEY,
         secret: S3_SECRET
+    },
+    catalog: {
+        baseUrl: CATALOG_BASE_URL,
+        concurrency: CATALOG_CONCURRENCY
     }
 };
