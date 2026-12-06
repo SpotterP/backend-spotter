@@ -51,6 +51,11 @@ const StartServer = () => {
         Logging.warning('CORS_ORIGIN es * en produccion: pon el origen de la web en el .env');
     }
 
+    // Sin la clave de Helmcode la estimación de comidas con IA responde 503: se avisa de cómo ponerla
+    if (!config.helmcode.apiKey) {
+        Logging.warning('Falta HELMCODE_API_KEY: la estimacion de comidas con IA no funcionara. Pide la clave al equipo y ponla en tu .env');
+    }
+
     router.use(Logger);
 
     router.use(express.urlencoded({ extended: true }));
