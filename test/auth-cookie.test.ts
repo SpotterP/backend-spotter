@@ -50,6 +50,7 @@ let server: TestServer;
 before(async () => {
     server = await startTestServer({
         GOOGLE_CLIENT_ID: 'cliente-de-prueba',
+        CORS_ORIGIN: ORIGIN,
         NODE_OPTIONS: '--require ./test/helper/fake-google.cjs'
     });
 });
