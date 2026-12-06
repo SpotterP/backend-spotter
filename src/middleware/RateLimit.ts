@@ -18,3 +18,29 @@ export const AuthLimiter = limiter(config.security.authRateLimitMax);
 // El refresh se hace solo, cada vez que caduca el token, y varias personas pueden compartir
 // IP (una clase, una oficina). Por eso tiene un limite mas alto, con su propio contador.
 export const RefreshLimiter = limiter(config.security.authRateLimitMax * 6);
+
+const tooManyAiRequests = {
+    message: 'Has alcanzado el límite de estimaciones. Espera un poco y vuelve a probar',
+    code: 'TOO_MANY_REQUESTS'
+};
+
+// Limita por usuario autenticado: cambiar de IP no permite multiplicar las solicitudes.
+export const MealAiUserLimiter = rateLimit({
+    windowMs: config.security.mealAiRateLimitWindowMinutes * 60 * 1000,
+    limit: config.security.mealAiRateLimitMax,
+    keyGenerator: (req) => `meal-ai:user:${req.user?.id ?? 'unauthenticated'}`,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    message: tooManyAiRequests
+});
+
+// Tope global por proceso: cada estimación puede generar hasta ocho búsquedas USDA.
+// En un despliegue con varias réplicas, debe compartirse el store del limitador.
+export const MealAiGlobalLimiter = rateLimit({
+    windowMs: config.security.mealAiGlobalRateLimitWindowMinutes * 60 * 1000,
+    limit: config.security.mealAiGlobalRateLimitMax,
+    keyGenerator: () => 'meal-ai:global',
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    message: tooManyAiRequests
+});

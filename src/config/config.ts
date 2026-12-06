@@ -67,6 +67,26 @@ const AUTH_RATE_LIMIT_WINDOW_MINUTES = process.env.AUTH_RATE_LIMIT_WINDOW_MINUTE
     ? Number(process.env.AUTH_RATE_LIMIT_WINDOW_MINUTES)
     : 15;
 
+const MEAL_AI_RATE_LIMIT_MAX = process.env.MEAL_AI_RATE_LIMIT_MAX ? Number(process.env.MEAL_AI_RATE_LIMIT_MAX) : 5;
+const MEAL_AI_RATE_LIMIT_WINDOW_MINUTES = process.env.MEAL_AI_RATE_LIMIT_WINDOW_MINUTES
+    ? Number(process.env.MEAL_AI_RATE_LIMIT_WINDOW_MINUTES)
+    : 15;
+const MEAL_AI_GLOBAL_RATE_LIMIT_MAX = process.env.MEAL_AI_GLOBAL_RATE_LIMIT_MAX
+    ? Number(process.env.MEAL_AI_GLOBAL_RATE_LIMIT_MAX)
+    : 60;
+const MEAL_AI_GLOBAL_RATE_LIMIT_WINDOW_MINUTES = process.env.MEAL_AI_GLOBAL_RATE_LIMIT_WINDOW_MINUTES
+    ? Number(process.env.MEAL_AI_GLOBAL_RATE_LIMIT_WINDOW_MINUTES)
+    : 60;
+
+const HELMCODE_API_KEY = process.env.HELMCODE_API_KEY;
+const HELMCODE_BASE_URL = (process.env.HELMCODE_BASE_URL || 'https://api.helmcode.com/v1').replace(/\/+$/, '');
+const HELMCODE_MODEL = process.env.HELMCODE_MODEL || 'gemma4';
+const HELMCODE_TIMEOUT_MS = process.env.HELMCODE_TIMEOUT_MS ? Number(process.env.HELMCODE_TIMEOUT_MS) : 15000;
+const USDA_FDC_API_KEY = process.env.USDA_FDC_API_KEY;
+const USDA_FDC_BASE_URL = (process.env.USDA_FDC_BASE_URL || 'https://api.nal.usda.gov/fdc/v1').replace(/\/+$/, '');
+const MEAL_AI_MAX_DESCRIPTION = process.env.MEAL_AI_MAX_DESCRIPTION ? Number(process.env.MEAL_AI_MAX_DESCRIPTION) : 500;
+const MEAL_AI_MAX_CONCURRENCY = process.env.MEAL_AI_MAX_CONCURRENCY ? Number(process.env.MEAL_AI_MAX_CONCURRENCY) : 4;
+
 // Cuánto dura cada token, con el formato de la librería ms: '15m', '7d', '2s'...
 // El tipo de expiresIn de jsonwebtoken solo acepta ese formato, por eso el "as".
 const JWT_EXPIRES_IN = (process.env.JWT_EXPIRES_IN || '15m') as SignOptions['expiresIn'];
@@ -112,7 +132,23 @@ export const config = {
     security: {
         trustProxy: TRUST_PROXY,
         authRateLimitMax: AUTH_RATE_LIMIT_MAX,
-        authRateLimitWindowMinutes: AUTH_RATE_LIMIT_WINDOW_MINUTES
+        authRateLimitWindowMinutes: AUTH_RATE_LIMIT_WINDOW_MINUTES,
+        mealAiRateLimitMax: MEAL_AI_RATE_LIMIT_MAX,
+        mealAiRateLimitWindowMinutes: MEAL_AI_RATE_LIMIT_WINDOW_MINUTES,
+        mealAiGlobalRateLimitMax: MEAL_AI_GLOBAL_RATE_LIMIT_MAX,
+        mealAiGlobalRateLimitWindowMinutes: MEAL_AI_GLOBAL_RATE_LIMIT_WINDOW_MINUTES
+    },
+    helmcode: {
+        apiKey: HELMCODE_API_KEY,
+        baseUrl: HELMCODE_BASE_URL,
+        model: HELMCODE_MODEL,
+        timeoutMs: HELMCODE_TIMEOUT_MS,
+        maxDescription: MEAL_AI_MAX_DESCRIPTION,
+        maxConcurrency: MEAL_AI_MAX_CONCURRENCY
+    },
+    nutritionData: {
+        apiKey: USDA_FDC_API_KEY,
+        baseUrl: USDA_FDC_BASE_URL
     },
     jwt: {
         secret: JWT_SECRET,

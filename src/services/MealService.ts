@@ -1,9 +1,29 @@
 import mongoose from 'mongoose';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import Food from '../models/Food';
 import Meal, { MealTime } from '../models/Meal';
+import { config } from '../config/config';
 
 // Lo que llega en el body para apuntar una comida. La fecha es opcional: si no viene, es hoy.
 export type NewMeal = { food: string; grams: number; date?: string; mealTime?: MealTime };
+export type NewMeals = { items: Array<{ food?: string; estimateToken?: string; grams: number }>; date?: string; mealTime?: MealTime };
+
+const verifiedEstimate = (token: string) => {
+    const [payload, signature] = token.split('.');
+    if (!payload || !signature) throw Object.assign(new Error('La estimación ha caducado. Vuelve a calcularla.'), { status: 422 });
+    const expected = createHmac('sha256', config.jwt.secret).update(payload).digest();
+    let received: Buffer;
+    try { received = Buffer.from(signature, 'base64url'); } catch { throw Object.assign(new Error('Estimación no válida'), { status: 422 }); }
+    if (expected.length !== received.length || !timingSafeEqual(expected, received)) {
+        throw Object.assign(new Error('Estimación no válida'), { status: 422 });
+    }
+    let value: { fdcId: number; name: string; dataType: string; caloriesPer100g: number; expiresAt: number };
+    try { value = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')); } catch { throw Object.assign(new Error('Estimación no válida'), { status: 422 }); }
+    if (!Number.isFinite(value.fdcId) || !value.name || !Number.isFinite(value.caloriesPer100g) || value.caloriesPer100g < 0 || value.caloriesPer100g > 1000 || !value.dataType || !Number.isFinite(value.expiresAt) || value.expiresAt < Date.now()) {
+        throw Object.assign(new Error('La estimación ha caducado. Vuelve a calcularla.'), { status: 422 });
+    }
+    return value;
+};
 
 // Hoy en formato AAAA-MM-DD (en UTC). La app normalmente manda su fecha local.
 const today = () => new Date().toISOString().slice(0, 10);
@@ -31,6 +51,52 @@ export const createMeal = async (userId: string, data: NewMeal) => {
 
 };
 
+// Guarda en una sola petición los alimentos de una estimación que la persona ya revisó.
+export const createMeals = async (userId: string, data: NewMeals) => {
+    const catalogItems = data.items.filter((item): item is typeof item & { food: string } => Boolean(item.food));
+    const aiItems = data.items.filter((item): item is typeof item & { estimateToken: string } => Boolean(item.estimateToken));
+    if (catalogItems.length + aiItems.length !== data.items.length) {
+        throw Object.assign(new Error('Cada elemento debe proceder del catálogo o de una estimación válida'), { status: 422 });
+    }
+    const foodIds = [...new Set(catalogItems.map((item) => item.food))];
+    const foods = await Food.find({ _id: { $in: foodIds } });
+    const foodById = new Map(foods.map((food) => [String(food._id), food]));
+
+    if (foodById.size !== foodIds.length) {
+        throw Object.assign(new Error('Uno de los alimentos ya no existe'), { status: 404 });
+    }
+
+    const documents = data.items.map((item) => {
+        if (item.estimateToken) {
+            const estimate = verifiedEstimate(item.estimateToken);
+            return {
+                user: new mongoose.Types.ObjectId(userId),
+                food: null,
+                foodName: estimate.name,
+                caloriesPer100g: estimate.caloriesPer100g,
+                source: `USDA FoodData Central (${estimate.dataType}; ${estimate.fdcId})`,
+                grams: item.grams,
+                date: data.date ?? today(),
+                mealTime: data.mealTime ?? 'snack',
+                calories: Math.round((estimate.caloriesPer100g * item.grams) / 100)
+            };
+        }
+        const food = foodById.get(item.food!)!;
+        return {
+            user: new mongoose.Types.ObjectId(userId),
+            food: food._id,
+            grams: item.grams,
+            date: data.date ?? today(),
+            mealTime: data.mealTime ?? 'snack',
+            calories: Math.round((food.caloriesPer100g * item.grams) / 100)
+        };
+    });
+
+    const meals = await Meal.insertMany(documents);
+    const populated = await Meal.populate(meals, 'food');
+    return { meals: populated, totalCalories: populated.reduce((sum, meal) => sum + meal.calories, 0) };
+};
+
 // Las comidas de un dia del usuario (por defecto hoy), de la primera a la ultima, con el total de calorias
 export const listMeals = async (userId: string, date?: string) => {
 
@@ -48,4 +114,4 @@ export const deleteMeal = (userId: string, mealId: string) => {
 
 };
 
-export default { createMeal, listMeals, deleteMeal };
+export default { createMeal, createMeals, listMeals, deleteMeal };

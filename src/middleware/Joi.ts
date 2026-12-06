@@ -1,4 +1,5 @@
 import Joi, { ObjectSchema } from 'joi';
+import { config } from '../config/config';
 
 import { NextFunction, Request, Response } from 'express';
 
@@ -333,6 +334,10 @@ export const Schemas = {
 
     // Validaciones de las comidas que apunta el usuario
     meal: {
+        estimate: Joi.object({
+            // Texto corto que describe lo que ha comido; limita el tamaño del prompt enviado al proveedor.
+            description: Joi.string().trim().min(3).max(config.helmcode.maxDescription).required().example('Un plato de pasta boloñesa')
+        }),
         create: Joi.object({
             // El alimento, por su id (sale de GET /foods)
             food: Joi.string().pattern(OBJECT_ID).required().example('6ab2d1ad9ada2730451295a7'),
@@ -341,6 +346,16 @@ export const Schemas = {
             // El dia (AAAA-MM-DD). Opcional: si no se envia, es hoy
             date: Joi.string().custom(validDay).example('2026-12-02'),
             // Desayuno, comida, cena o snack. Opcional: si no se envia, es snack
+            mealTime: Joi.string().valid(...MEAL_TIMES).example('comida')
+        }),
+        batchCreate: Joi.object({
+            // Guarda de una vez los alimentos que la persona ha revisado y confirmado.
+            items: Joi.array().items(Joi.object({
+                food: Joi.string().pattern(OBJECT_ID).example('6ab2d1ad9ada2730451295a7'),
+                estimateToken: Joi.string().max(4096),
+                grams: Joi.number().greater(0).max(5000).required().example(150)
+            }).xor('food', 'estimateToken')).min(1).max(8).required(),
+            date: Joi.string().custom(validDay).example('2026-12-02'),
             mealTime: Joi.string().valid(...MEAL_TIMES).example('comida')
         })
     },

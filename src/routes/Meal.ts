@@ -3,6 +3,7 @@ import controller from '../controllers/Meal';
 
 import { Schemas, ValidateId, ValidateJoi, ValidateQuery } from '../middleware/Joi';
 import { RequireRole } from '../middleware/RequireRole';
+import { MealAiGlobalLimiter, MealAiUserLimiter } from '../middleware/RateLimit';
 
 // Rutas de las comidas que apunta el propio usuario. Se montan en /users/me/meals (ver server.ts),
 // antes que /users para que "me" no se confunda con un :userId.
@@ -10,6 +11,67 @@ import { RequireRole } from '../middleware/RequireRole';
 const router = express.Router();
 
 router.use(RequireRole('USER'));
+
+/**
+ * @openapi
+ * /users/me/meals/estimate:
+ *   post:
+ *     tags: [My meals]
+ *     summary: Estima una comida descrita por texto
+ *     description: Helmcode/Gemma elige referencias de USDA FoodData Central. Las claves permanecen en el backend. La propuesta se confirma con POST /users/me/meals/batch.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [description]
+ *             properties:
+ *               description: { type: string, minLength: 3, maxLength: 500, example: 'Un plato de pasta boloñesa' }
+ *     responses:
+ *       200: { description: Alimentos aproximados, gramos y calorías basadas en referencias USDA; cada referencia incluye su fuente y un token temporal de confirmación }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       422: { $ref: '#/components/responses/Unprocessable' }
+ *       429: { description: Límite de estimaciones alcanzado }
+ *       503: { description: El proveedor no está disponible }
+ */
+router.post('/estimate', MealAiGlobalLimiter, MealAiUserLimiter, ValidateJoi(Schemas.meal.estimate), controller.estimateMeal);
+
+/**
+ * @openapi
+ * /users/me/meals/batch:
+ *   post:
+ *     tags: [My meals]
+ *     summary: Guarda los alimentos confirmados de una comida
+ *     description: Recibe alimentos del catálogo o tokens temporales de estimaciones USDA y los gramos revisados. Las calorías se calculan en el backend.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [items]
+ *             properties:
+ *               items:
+ *                 type: array
+ *                 minItems: 1
+ *                 maxItems: 8
+ *                 items:
+ *                   type: object
+ *                   required: [grams]
+ *                   properties:
+ *                     food: { type: string, example: '6ab2d1ad9ada2730451295a7' }
+ *                     estimateToken: { type: string, description: Token devuelto por /estimate; caduca a los 15 minutos }
+ *                     grams: { type: number, example: 150 }
+ *               date: { type: string, example: '2026-12-02' }
+ *               mealTime: { type: string, enum: [desayuno, comida, cena, snack] }
+ *     responses:
+ *       201: { description: Comidas guardadas y total de calorías }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ *       422: { $ref: '#/components/responses/Unprocessable' }
+ */
+router.post('/batch', ValidateJoi(Schemas.meal.batchCreate), controller.createMeals);
 
 /**
  * @openapi
