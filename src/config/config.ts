@@ -60,6 +60,13 @@ const S3_REGION = process.env.S3_REGION || 'us-east-1';
 const CATALOG_REF = process.env.CATALOG_REF || 'v1.2.0';
 const CATALOG_BASE_URL = (process.env.CATALOG_BASE_URL || `https://raw.githubusercontent.com/JahelCuadrado/ExerciseGymGifsDB/${CATALOG_REF}`).replace(/\/$/, '');
 const CATALOG_CONCURRENCY = Number(process.env.CATALOG_CONCURRENCY) || 6;
+// Sincronizacion automatica dentro del servidor: cada cuantas horas (decimales permitidos). Sin valor o <= 0, desactivada.
+// La primera pasada llega tras CATALOG_SYNC_START_DELAY_SECONDS desde que el servidor escucha.
+// Entre 1 minuto y un año: un valor diminuto machacaria al catalogo de origen y uno enorme desborda los temporizadores
+const rawHours = Number(process.env.CATALOG_SYNC_HOURS);
+const CATALOG_SYNC_HOURS = rawHours > 0 ? Math.min(Math.max(rawHours, 1 / 60), 24 * 365) : 0;
+const rawDelay = process.env.CATALOG_SYNC_START_DELAY_SECONDS?.trim();
+const CATALOG_SYNC_START_DELAY_SECONDS = rawDelay && Number(rawDelay) >= 0 ? Math.min(Number(rawDelay), 86_400) : 60;
 
 // En produccion los secretos tienen que ser largos. Los de ejemplo del .env.example sirven
 // para clase, pero con ellos cualquiera podria firmar tokens falsos. Si son cortos, el
@@ -186,6 +193,8 @@ export const config = {
     },
     catalog: {
         baseUrl: CATALOG_BASE_URL,
-        concurrency: CATALOG_CONCURRENCY
+        concurrency: CATALOG_CONCURRENCY,
+        syncHours: CATALOG_SYNC_HOURS,
+        syncStartDelaySeconds: CATALOG_SYNC_START_DELAY_SECONDS
     }
 };

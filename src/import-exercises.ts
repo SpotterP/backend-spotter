@@ -4,7 +4,7 @@
 import mongoose from 'mongoose';
 import { config } from './config/config';
 import Logging from './library/Logging';
-import { downloadFrom, importCatalog, loadCatalog } from './services/ExerciseCatalogService';
+import { runCatalogImport } from './services/CatalogSyncService';
 
 const run = async () => {
 
@@ -12,22 +12,7 @@ const run = async () => {
 
     await mongoose.connect(config.mongo.url);
 
-    Logging.info(`${dryRun ? '[dry-run] ' : ''}Importando el catalogo desde ${config.catalog.baseUrl}`);
-
-    const entries = await loadCatalog(config.catalog.baseUrl);
-
-    Logging.info(`El catalogo trae ${entries.length} ejercicios`);
-
-    const summary = await importCatalog(entries, {
-        dryRun,
-        concurrency: config.catalog.concurrency,
-        downloadGif: downloadFrom(config.catalog.baseUrl)
-    });
-
-    for (const failure of summary.failed) {
-
-        Logging.warning(`Fallo ${failure.id}: ${failure.reason}`);
-    }
+    const summary = await runCatalogImport({ dryRun });
 
     // Linea fija y facil de leer por otros programas (el cron, los tests)
     process.stdout.write(`Resumen: ${JSON.stringify(summary)}\n`);

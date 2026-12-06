@@ -216,7 +216,18 @@ nombre e instrucciones en español e inglés, músculo, equipo y el GIF, que se 
 - No pisa lo que se corrige a mano: el nombre, el nombre en inglés y la categoría se fijan al crear; una imagen cambiada desde el backoffice (`mediaCustom`) no se toca; un ejercicio borrado no resucita. Los ejercicios creados a mano no se tocan.
 - Si el nombre en español choca con otro (el catálogo repite 44), se le añade el nombre en inglés entre paréntesis.
 - Si un GIF falla, el ejercicio se crea sin imagen, el comando sigue y termina con código 1; la siguiente pasada reintenta solo esa imagen.
+- Si un ejercicio `gymgifsdb` ya no está en el catálogo, se marca como borrado (borrado lógico, nunca físico). Los ejercicios manuales no se tocan. **Freno:** si el catálogo viene vacío o se fueran a borrar más de la mitad de los ejercicios `gymgifsdb` activos, no se borra nada y el resumen trae un fallo con `id: "*"` (el comando termina con código 1). El resumen incluye `removed`.
 - Variables opcionales: `CATALOG_REF` (tag del catálogo, por defecto `v1.2.0`), `CATALOG_BASE_URL` y `CATALOG_CONCURRENCY` (por defecto 6).
+
+### Sincronización automática
+
+Para que Spotter se ponga al día solo cuando el catálogo añade o quita ejercicios, el servidor de la API puede ejecutar la misma importación periódicamente (Mongo está en una red privada, por eso no es un cron externo). Está **desactivada por defecto**:
+
+- `CATALOG_SYNC_HOURS=168` la activa cada 168 horas (semanal); admite decimales y se limita entre 1 minuto y 1 año. Sin la variable (o con 0) no hace nada.
+- `CATALOG_SYNC_START_DELAY_SECONDS` (por defecto 60): espera antes de la primera pasada, contada desde que el servidor escucha.
+- Nunca hay dos pasadas a la vez: si una sigue en marcha, la siguiente se salta con un aviso. Un error en una pasada se registra y no afecta al servidor ni a las siguientes.
+- Solo toca ejercicios `gymgifsdb` y aplica el mismo freno de seguridad que el comando.
+- En producción hay que poner la variable (`CATALOG_SYNC_HOURS`) en el compose del backend.
 
 ## Estructura del proyecto
 

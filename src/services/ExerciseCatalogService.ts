@@ -1,3 +1,4 @@
+import { Types } from 'mongoose';
 import Exercise, { EXERCISE_CATEGORIES, ExerciseCategory } from '../models/Exercise';
 import * as StorageService from './StorageService';
 
@@ -28,6 +29,7 @@ export interface ImportSummary {
     unchanged: number;
     mediaUploaded: number;
     skippedDeleted: number;
+    removed: number;
     failed: { id: string; reason: string }[];
 }
 
@@ -278,16 +280,59 @@ const updateOne = async (entry: CatalogEntry, summary: ImportSummary, options: I
     return true;
 };
 
+// Ejercicios del catalogo que ya no estan en el: se marcan como borrados (borrado LOGICO, como hace un ADMIN).
+// Solo los de origen gymgifsdb; los manuales no se tocan nunca. Freno de seguridad: si el catalogo viene vacio
+// o se fuera a borrar mas de la mitad, no se borra nada y se avisa, porque lo mas probable es un catalogo mal descargado
+// `active` son los ejercicios del catalogo que estaban activos ANTES de importar: el freno se mide contra ellos,
+// no contra los que esta misma pasada acaba de crear (si no, un catalogo con otros ids no frenaria nada)
+const removeMissing = async (entries: CatalogEntry[], active: { _id: Types.ObjectId; externalId?: string | null }[], summary: ImportSummary, options: ImportOptions) => {
+
+    if (entries.length === 0) {
+
+        summary.failed.push({ id: '*', reason: 'el catalogo viene vacio: no se borra ningun ejercicio' });
+
+        return;
+    }
+
+    const inCatalog = new Set(entries.map((entry) => entry.id));
+    const stale = active.filter((exercise) => !inCatalog.has(String(exercise.externalId)));
+
+    if (stale.length === 0) {
+
+        return;
+    }
+
+    if (stale.length > active.length / 2) {
+
+        summary.failed.push({
+            id: '*',
+            reason: `se iban a borrar ${stale.length} de ${active.length} ejercicios del catalogo (mas de la mitad): no se borra ninguno, revisa que el catalogo se haya descargado bien`
+        });
+
+        return;
+    }
+
+    if (!options.dryRun) {
+
+        await Exercise.updateMany({ _id: { $in: stale.map((exercise) => exercise._id) }, isDeleted: false }, { isDeleted: true, deletedAt: new Date() });
+    }
+
+    summary.removed = stale.length;
+};
+
 // Importa todo el catalogo. Un ejercicio que falla no para a los demas: queda en summary.failed
 export const importCatalog = async (entries: CatalogEntry[], options: ImportOptions): Promise<ImportSummary> => {
 
-    const summary: ImportSummary = { created: 0, updated: 0, unchanged: 0, mediaUploaded: 0, skippedDeleted: 0, failed: [] };
+    const summary: ImportSummary = { created: 0, updated: 0, unchanged: 0, mediaUploaded: 0, skippedDeleted: 0, removed: 0, failed: [] };
 
     const counts = new Map<string, number>();
 
     entries.forEach((entry) => counts.set(entry.nameEs, (counts.get(entry.nameEs) ?? 0) + 1));
 
     const repeated = new Set([...counts].filter(([, total]) => total > 1).map(([name]) => name));
+
+    // Lo que habia activo antes de tocar nada, para saber despues que ya no esta en el catalogo
+    const activeBefore = await Exercise.find({ source: 'gymgifsdb', isDeleted: false, externalId: { $type: 'string' } }).select('externalId');
 
     // Una cola sencilla: cada "trabajador" va cogiendo el siguiente ejercicio hasta que no quedan
     let next = 0;
@@ -310,6 +355,12 @@ export const importCatalog = async (entries: CatalogEntry[], options: ImportOpti
     };
 
     await Promise.all(Array.from({ length: Math.max(1, options.concurrency) }, worker));
+
+    try {
+        await removeMissing(entries, activeBefore, summary, options);
+    } catch (error) {
+        summary.failed.push({ id: '*', reason: error instanceof Error ? error.message : String(error) });
+    }
 
     return summary;
 };

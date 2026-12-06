@@ -9,6 +9,7 @@ import Logging from './library/Logging';
 import Logger from './middleware/Logger';
 import ErrorHandler from './middleware/ErrorHandler';
 import { initSocket } from './socket';
+import { startCatalogSync } from './services/CatalogSyncService';
 import { VerifyToken } from './middleware/VerifyToken';
 import authRoutes from './routes/Auth';
 import exerciseRoutes from './routes/Exercise';
@@ -125,8 +126,11 @@ const StartServer = () => {
     // La direccion de escucha es opcional: si HOST no esta en el .env se llama a listen sin
     // direccion, que es como estaba antes y escucha en todas las interfaces. Se pide en el
     // .env cuando hace falta dejar escrito por donde entra el proxy o la red interna.
-    const onListening = () =>
+    const onListening = () => {
         Logging.info(`Server is running on ${config.server.host ?? 'all interfaces'}, port ${config.server.port}`);
+        // Sincronizacion del catalogo de ejercicios (solo si CATALOG_SYNC_HOURS esta puesta)
+        startCatalogSync();
+    };
 
     if (config.server.host) {
         server.listen(config.server.port, config.server.host, onListening);
