@@ -98,7 +98,7 @@ export const updateExercise = (exerciseId: string, data: UpdateExerciseInput): P
 // (sort es la columna por la que ordenar y order el sentido: asc o desc)
 export type ListExercisesInput = { page: number; limit: number; search?: string; category?: ExerciseCategory; sort?: string; order?: 'asc' | 'desc' };
 
-// Devuelve una pagina de ejercicios, filtrada por categoria y/o por texto en el nombre.
+// Devuelve una pagina de ejercicios, filtrada por categoria y/o por texto en el nombre (en espanol, ingles o catalan).
 // El ADMIN ve todos los ejercicios; cualquier otra sesion solo los activos (isDeleted: false).
 export const listExercises = async ({ page, limit, search, category, sort, order }: ListExercisesInput, isAdmin: boolean) => {
 
@@ -110,9 +110,12 @@ export const listExercises = async ({ page, limit, search, category, sort, order
         filter.category = category;
     }
 
-    // Buscador: el nombre contiene el texto, sin distinguir mayusculas ('i')
+    // Buscador: el texto esta en el nombre en espanol, en ingles o en catalan, sin distinguir mayusculas ('i').
+    // Asi el cliente encuentra el ejercicio por el nombre que esta viendo, sea cual sea su idioma
     if (search) {
-        filter.name = new RegExp(escapeRegex(search), 'i');
+        const text = new RegExp(escapeRegex(search), 'i');
+
+        filter.$or = [{ name: text }, { nameEn: text }, { nameCa: text }];
     }
 
     // Pedimos la pagina y el total a la vez, usando el MISMO filtro en las dos consultas
