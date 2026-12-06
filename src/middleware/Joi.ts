@@ -233,6 +233,10 @@ export const Schemas = {
             page: listQuery.page,
             limit: listQuery.limit
         }),
+        // Dias entrenados de un mes: month con formato AAAA-MM (mes de 01 a 12)
+        sessionDays: Joi.object({
+            month: Joi.string().pattern(/^\d{4}-(0[1-9]|1[0-2])$/).required()
+        }),
         // Comparacion con una amiga: los ultimos dias a comparar (entre 1 y 365; si no se manda, 30)
         compare: Joi.object({
             days: Joi.number().integer().min(1).max(365).default(30)
