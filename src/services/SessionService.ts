@@ -97,48 +97,70 @@ export const withCalories = async (userId: string, sessions: SessionDocument[]) 
 
 };
 
-// Marca en cada serie si es un record personal (isRecord). Una serie es record si es la de mas peso
-// de ese ejercicio en el entrenamiento y supera la mejor marca de los entrenamientos anteriores
-// (la primera vez que se hace un ejercicio cuenta como record). Se compara siempre con lo anterior
+// Marca en cada serie si es un record personal (isRecord). Una serie es record si ninguna serie
+// anterior de la misma persona, en ese ejercicio, tiene a la vez igual o mas peso e iguales o mas
+// repeticiones: vale batir el peso o batir las repeticiones. La primera vez que se hace un ejercicio
+// cuenta como record. En un mismo entrenamiento, una serie que otra del mismo ejercicio supera en peso
+// y en repeticiones no es record (si son iguales, solo la primera). Se compara siempre con lo anterior
 // a ese entrenamiento, asi un entrenamiento antiguo conserva su record al leerlo mas tarde.
 // Recibe los entrenamientos ya en JSON (con o sin el ejercicio cargado).
-export const withRecords = async <T extends { _id: unknown; exercises: { exercise: unknown; sets: { weight: number }[] }[] }>(userId: string, sessions: T[]): Promise<T[]> => {
+export const withRecords = async <T extends { _id: unknown; exercises: { exercise: unknown; sets: { reps: number; weight: number }[] }[] }>(userId: string, sessions: T[]): Promise<T[]> => {
 
     // Todos los entrenamientos del usuario, del mas antiguo al mas reciente
-    const all = await WorkoutSession.find({ user: userId }).sort({ startedAt: 1, _id: 1 }).select('startedAt exercises.exercise exercises.sets.weight').lean();
+    const all = await WorkoutSession.find({ user: userId }).sort({ startedAt: 1, _id: 1 }).select('startedAt exercises.exercise exercises.sets.weight exercises.sets.reps').lean();
+
+    type Point = { weight: number; reps: number };
 
     // Para cada entrenamiento, las series que son record: "posicion del ejercicio:posicion de la serie"
     const records = new Map<string, Set<string>>();
-    const best = new Map<string, number>();
+    // Las series que ya ha hecho antes, por ejercicio
+    const before = new Map<string, Point[]>();
+
+    // a supera o iguala a b en peso y en repeticiones
+    const covers = (a: Point, b: Point) => a.weight >= b.weight && a.reps >= b.reps;
 
     for (const session of all) {
 
         const marks = new Set<string>();
-        // La serie mas pesada de cada ejercicio en este entrenamiento (la primera si hay empate)
-        const top = new Map<string, { weight: number; mark: string }>();
+        // Las series de cada ejercicio en este entrenamiento, con su posicion
+        const today = new Map<string, (Point & { mark: string })[]>();
 
         session.exercises.forEach((item, i) => {
 
             const id = String(item.exercise);
+            const list = today.get(id) ?? [];
 
             item.sets.forEach((set, j) => {
 
-                const current = top.get(id);
-
-                if (set.weight > 0 && (!current || set.weight > current.weight)) {
-                    top.set(id, { weight: set.weight, mark: `${i}:${j}` });
+                if (set.reps > 0) {
+                    list.push({ weight: set.weight, reps: set.reps, mark: `${i}:${j}` });
                 }
 
             });
 
+            today.set(id, list);
+
         });
 
-        for (const [id, { weight, mark }] of top) {
+        for (const [id, list] of today) {
 
-            if (weight > (best.get(id) ?? 0)) {
-                marks.add(mark);
-                best.set(id, weight);
+            const previous = before.get(id) ?? [];
+
+            // Candidatas: las que ninguna serie de los entrenamientos anteriores iguala o supera
+            const candidates = list.filter((set) => !previous.some((old) => covers(old, set)));
+
+            // De ellas, las que no supera otra serie de hoy (si son iguales, gana la primera)
+            for (const set of candidates) {
+
+                const beaten = candidates.some((other) => other !== set && covers(other, set) && (!covers(set, other) || candidates.indexOf(other) < candidates.indexOf(set)));
+
+                if (!beaten) {
+                    marks.add(set.mark);
+                }
+
             }
+
+            before.set(id, [...previous, ...list]);
 
         }
 

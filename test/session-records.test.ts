@@ -180,3 +180,78 @@ describe('isRecord en las series', () => {
         assert.equal(reply.status, 401);
     });
 });
+
+// Guarda un entrenamiento de un solo ejercicio con series dadas como [repeticiones, peso]
+const saveSets = (user: Json, day: string, exercise: string, sets: [number, number][]) =>
+    call(server.baseUrl, 'POST', '/users/me/sessions', user.token, {
+        startedAt: `2026-11-${day}T18:00:00.000Z`,
+        finishedAt: `2026-11-${day}T19:00:00.000Z`,
+        exercises: [{ exercise, sets: sets.map(([reps, weight]) => ({ reps, weight })) }]
+    });
+
+describe('isRecord tambien por repeticiones', () => {
+    // Su mejor marca de partida: 5 repeticiones a 80 kg
+    const withBase = async (name: string) => {
+        const user = await createUser(name);
+
+        assert.equal((await saveSets(user, '01', press, [[5, 80]])).status, 201);
+
+        return user;
+    };
+
+    it('mas repeticiones con el mismo peso es record', async () => {
+        const user = await withBase('Mar');
+
+        assert.deepEqual(records(await saveSets(user, '08', press, [[6, 80]])), [true]);
+    });
+
+    it('mas repeticiones con menos peso del que ya habia hecho es record', async () => {
+        const user = await withBase('Pau');
+
+        assert.deepEqual(records(await saveSets(user, '08', press, [[10, 70]])), [true]);
+    });
+
+    it('menos repeticiones y menos peso no es record', async () => {
+        const user = await withBase('Pol');
+
+        assert.deepEqual(records(await saveSets(user, '08', press, [[4, 70]])), [false]);
+    });
+
+    it('mas peso con menos repeticiones es record', async () => {
+        const user = await withBase('Jan');
+
+        assert.deepEqual(records(await saveSets(user, '08', press, [[3, 90]])), [true]);
+    });
+
+    it('igualar peso y repeticiones no es record', async () => {
+        const user = await withBase('Noa');
+
+        assert.deepEqual(records(await saveSets(user, '08', press, [[5, 80]])), [false]);
+    });
+
+    it('en un entrenamiento, una serie que otra supera en peso y repeticiones no es record', async () => {
+        const user = await withBase('Mia');
+
+        assert.deepEqual(records(await saveSets(user, '08', press, [[5, 80], [6, 80]])), [false, true]);
+    });
+
+    it('si una serie tiene mas peso y otra mas repeticiones, las dos son record', async () => {
+        const user = await withBase('Leo');
+
+        assert.deepEqual(records(await saveSets(user, '08', press, [[3, 90], [8, 70]])), [true, true]);
+    });
+
+    it('dos series iguales: solo la primera es record', async () => {
+        const user = await withBase('Lola');
+
+        assert.deepEqual(records(await saveSets(user, '08', press, [[6, 80], [6, 80]])), [true, false]);
+    });
+
+    it('un ejercicio sin peso (con el propio cuerpo) cuenta por repeticiones', async () => {
+        const user = await createUser('Ona');
+
+        assert.deepEqual(records(await saveSets(user, '01', remo, [[8, 0]])), [true]);
+        assert.deepEqual(records(await saveSets(user, '08', remo, [[10, 0]])), [true]);
+        assert.deepEqual(records(await saveSets(user, '15', remo, [[9, 0]])), [false]);
+    });
+});
