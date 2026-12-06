@@ -109,6 +109,30 @@ describe('nombre en inglés', () => {
     });
 });
 
+describe('buscador por nombre en cualquier idioma', () => {
+    it('encuentra el ejercicio por su nombre en inglés, en catalán y en español, sin distinguir mayúsculas', async () => {
+        const created = await createExercise('Dominadas lastradas', { nameEn: 'Weighted pull-up', nameCa: 'Dominades llastrades' });
+
+        for (const text of ['Weighted pull', 'weighted PULL-UP', 'Dominades llast', 'Dominadas lastr']) {
+            const listed = await call('GET', `/exercises?search=${encodeURIComponent(text)}`, admin.token);
+
+            assert.equal(listed.status, 200, JSON.stringify(listed.body));
+            assert.deepEqual(listed.body.exercises.map((exercise: Json) => exercise._id), [created._id], `buscando "${text}"`);
+            assert.equal(listed.body.pagination.total, 1);
+        }
+    });
+
+    it('un texto que no está en ningún nombre no devuelve nada y los caracteres de regex se tratan como texto', async () => {
+        await createExercise('Remo sentado', { nameEn: 'Seated row', nameCa: 'Rem assegut' });
+
+        const none = await call('GET', '/exercises?search=Nada%20as%C3%AD', admin.token);
+        const regex = await call('GET', `/exercises?search=${encodeURIComponent('.*')}`, admin.token);
+
+        assert.equal(none.body.exercises.length, 0);
+        assert.equal(regex.body.exercises.length, 0);
+    });
+});
+
 describe('nombre en catalán', () => {
     it('se guarda al crear y se devuelve en el catálogo', async () => {
         const created = await createExercise('Curl amb barra base', { nameCa: 'Curl amb barra' });
