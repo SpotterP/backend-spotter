@@ -5,10 +5,10 @@ import * as StorageService from './StorageService';
 import { buildPageInfo, buildSort, escapeRegex, getSkip } from '../utils/pagination';
 
 // Datos necesarios para crear un ejercicio.
-export type NewExercise = Pick<IExercise, 'name' | 'category' | 'met'>;
+export type NewExercise = Pick<IExercise, 'name' | 'category' | 'met'> & Partial<Pick<IExercise, 'nameEn'>>;
 
 // Datos que se pueden actualizar de un ejercicio
-export type UpdateExerciseInput = Partial<Pick<IExercise, 'name' | 'category' | 'met'>>;
+export type UpdateExerciseInput = Partial<Pick<IExercise, 'name' | 'nameEn' | 'category' | 'met'>>;
 
 // Tipo de un documento de ejercicio ya cargado por Mongoose
 type ExerciseDocument = HydratedDocument<IExercise>;
@@ -164,6 +164,7 @@ export const setExerciseMedia = async (
 
     exercise.mediaUrl = await StorageService.uploadObject(key, file.buffer, file.mimetype);
     exercise.mediaType = file.mimetype === 'image/gif' ? 'GIF' : 'IMAGE';
+    exercise.mediaCustom = true;
 
     return exercise.save();
 
@@ -189,6 +190,7 @@ export const replaceExerciseMedia = async (
 
     exercise.mediaUrl = await StorageService.uploadObject(key, file.buffer, file.mimetype);
     exercise.mediaType = file.mimetype === 'image/gif' ? 'GIF' : 'IMAGE';
+    exercise.mediaCustom = true;
 
     const guardado = await exercise.save();
 
@@ -218,6 +220,7 @@ export const removeExerciseMedia = async (exerciseId: string): Promise<HydratedD
 
     exercise.mediaUrl = null;
     exercise.mediaType = null;
+    exercise.mediaCustom = true;
 
     const guardado = await exercise.save();
 

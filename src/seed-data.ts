@@ -28,7 +28,8 @@ export const usersSeed: IUser[] = [
 // El campo 'isDeleted' no se indica aquí: el esquema lo pone en false por defecto.
 // Los ejercicios del seed no llevan imagen: se pone después desde el backoffice,
 // así que los campos de la imagen son opcionales aquí
-export type ExerciseSeed = Omit<IExercise, 'isDeleted' | 'deletedAt' | 'mediaUrl' | 'mediaType'> & {
+// Los campos del catalogo importado (nombre en ingles, origen, instrucciones...) tampoco: el esquema les da su valor por defecto
+export type ExerciseSeed = Pick<IExercise, 'name' | 'category' | 'met'> & {
     mediaUrl?: string | null;
     mediaType?: MediaType | null;
 };

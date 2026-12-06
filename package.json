@@ -12,6 +12,7 @@
         "build": "tsc",
         "start": "node build/server.js",
         "seed": "tsx src/seed.ts",
+        "import-exercises": "tsx src/import-exercises.ts",
         "migrate-roles": "tsx src/migrate-roles.ts",
         "lint": "oxlint src",
         "test": "node --import tsx --test test/*.test.ts",

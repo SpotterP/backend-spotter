@@ -206,6 +206,31 @@ Las fotos y los GIFs de los ejercicios no van en MongoDB: van a un servidor de f
 está en la carpeta [`storage/`](storage/README.md). Es un proyecto aparte, con su propio `package.json` y su propia imagen de Docker.
 En su README está cómo arrancarlo, cómo lo usa la API, cómo meterlo en el compose del VPS y cómo hacer la copia de seguridad.
 
+## Importar el catálogo de ejercicios
+
+`npm run import-exercises` trae los ~1300 ejercicios del repo público [ExerciseGymGifsDB](https://github.com/JahelCuadrado/ExerciseGymGifsDB):
+nombre e instrucciones en español e inglés, músculo, equipo y el GIF, que se **copia a nuestro servidor de ficheros** (nunca se usa su CDN).
+
+- `npm run import-exercises -- --dry-run` solo cuenta lo que haría, sin escribir ni descargar nada.
+- Se puede repetir: cada ejercicio se identifica por su `externalId`, así que no duplica ni vuelve a subir lo que ya está.
+- No pisa lo que se corrige a mano: el nombre, el nombre en inglés y la categoría se fijan al crear; una imagen cambiada desde el backoffice (`mediaCustom`) no se toca; un ejercicio borrado no resucita. Los ejercicios creados a mano no se tocan.
+- Si el nombre en español choca con otro (el catálogo repite 44), se le añade el nombre en inglés entre paréntesis.
+- Si un GIF falla, el ejercicio se crea sin imagen, el comando sigue y termina con código 1; la siguiente pasada reintenta solo esa imagen.
+- Si un ejercicio `gymgifsdb` ya no está en el catálogo, se marca como borrado (borrado lógico, nunca físico). Los ejercicios manuales no se tocan. **Freno:** si el catálogo viene vacío o se fueran a borrar más de la mitad de los ejercicios `gymgifsdb` activos, no se borra nada y el resumen trae un fallo con `id: "*"` (el comando termina con código 1). El resumen incluye `removed`.
+- **Catalán** (`nameCa` e `instructionsCa`): el repo de origen solo trae español e inglés, así que el importador traduce del español al catalán con la IA que el backend ya usa (`HELMCODE_API_KEY`, `HELMCODE_BASE_URL`, `HELMCODE_MODEL`). Traduce las cadenas únicas de todo el catálogo en lotes de ~40 (las instrucciones se repiten mucho), con un reintento por lote; una pasada sin cambios no llama a la IA. Sin `HELMCODE_API_KEY` no se llama a nadie, se avisa una vez y los ejercicios se quedan sin catalán (los clientes muestran el español; no es un error). Si un lote falla, ese ejercicio queda sin catalán, sale en `failed` (código 1) y la siguiente pasada lo reintenta. Un `nameCa` corregido por un ADMIN desde el backoffice no se pisa, y `--dry-run` no llama a la IA: cuenta en `toTranslate` las cadenas por traducir. El resumen incluye `translated` y `toTranslate`.
+- **Correcciones a mano del catalán**: se escriben en [`src/data/catalan-overrides.ts`](src/data/catalan-overrides.ts), por `externalId` (`{ name?, instructions? }`). Lo que esté ahí **gana siempre** sobre la IA y sobre lo guardado, en cada pasada. Es TypeScript (no JSON) porque el build de producción solo copia lo compilado. `CATALOG_OVERRIDES_FILE` apunta a otro módulo `.ts`/`.js` con el mismo export `catalanOverrides` (pensado para tests).
+- Variables opcionales: `CATALOG_TRANSLATE_TIMEOUT_MS` (tiempo máximo por petición de traducción, por defecto 60000), `CATALOG_REF` (tag del catálogo, por defecto `v1.2.0`), `CATALOG_BASE_URL` y `CATALOG_CONCURRENCY` (por defecto 6).
+
+### Sincronización automática
+
+Para que Spotter se ponga al día solo cuando el catálogo añade o quita ejercicios, el servidor de la API puede ejecutar la misma importación periódicamente (Mongo está en una red privada, por eso no es un cron externo). Está **desactivada por defecto**:
+
+- `CATALOG_SYNC_HOURS=168` la activa cada 168 horas (semanal); admite decimales y se limita entre 1 minuto y 1 año. Sin la variable (o con 0) no hace nada.
+- `CATALOG_SYNC_START_DELAY_SECONDS` (por defecto 60): espera antes de la primera pasada, contada desde que el servidor escucha.
+- Nunca hay dos pasadas a la vez: si una sigue en marcha, la siguiente se salta con un aviso. Un error en una pasada se registra y no afecta al servidor ni a las siguientes.
+- Solo toca ejercicios `gymgifsdb` y aplica el mismo freno de seguridad que el comando.
+- En producción hay que poner la variable (`CATALOG_SYNC_HOURS`) en el compose del backend.
+
 ## Estructura del proyecto
 
 ```
