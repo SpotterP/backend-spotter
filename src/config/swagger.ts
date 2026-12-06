@@ -260,6 +260,7 @@ const swaggerDocument = swaggerJsdoc({
             { name: 'Workouts', description: 'Rutinas, con los ejercicios que las forman' },
             { name: 'Users', description: 'Usuarios del backoffice' },
             { name: 'My progress', description: 'Progreso del propio usuario: entrenamientos, días y ejercicios' },
+            { name: 'My achievements', description: 'Logros del propio usuario por pesos clave en cada ejercicio' },
             { name: 'My sessions', description: 'Entrenamientos realizados por el propio usuario' },
             { name: 'Foods', description: 'Catálogo de alimentos con sus calorías por 100 g' },
             { name: 'My meals', description: 'Comidas que apunta el propio usuario, con sus calorías' },
