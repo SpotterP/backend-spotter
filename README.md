@@ -59,11 +59,11 @@ Todo salvo `/auth/*`, `/ping` y `/api-docs` pide el token en la cabecera `Author
 | Método | Ruta | Quién puede | Qué hace |
 |---|---|---|---|
 | POST | `/auth/register` | cualquiera | Crea un usuario `USER`: 201 `{ user }`, sin token |
-| POST | `/auth/login` | cualquiera | Devuelve `{ token, refreshToken, user }` o 401 |
+| POST | `/auth/login` | cualquiera | Devuelve `{ token, user }` y el refresh token en la cookie HttpOnly `refreshToken`, o 401. La app (`X-Client: mobile`) lo recibe como `refreshToken` en el cuerpo |
 | POST | `/auth/admin/login` | solo `ADMIN` | Login del backoffice: 200 igual que `/auth/login`, 401 si las credenciales no son correctas, 403 si el usuario no es `ADMIN` |
 | POST | `/auth/forgot-password` | cualquiera | Pide el correo para recuperar la contraseña con `{ email }`: **204 exista el email o no** (no revela qué emails están registrados). Con límite de intentos |
 | POST | `/auth/reset-password` | cualquiera | Elige la contraseña nueva con `{ token, newPassword }` (8 caracteres o más): 204. Token no válido, ya usado o caducado: **400** con `code: INVALID_RESET_TOKEN`. Cierra todas las sesiones. Con límite de intentos |
-| POST | `/auth/refresh` | su refresh token | Devuelve un `{ token }` nuevo o 401 |
+| POST | `/auth/refresh` | su refresh token | Devuelve un `{ token }` nuevo o 401. Un navegador manda la cookie (sin cuerpo); la app, `{ refreshToken }` con `X-Client: mobile` |
 | GET | `/users` | cualquier sesión | Lista de usuarios: solo `_id` y `name`. Un `ADMIN` ve todos; el resto, solo los activos |
 | POST | `/users` | `ADMIN` | Crea un usuario: 201 `{ user }` |
 | GET | `/users/me` | cualquier sesión | Mi perfil: `{ user }` con `_id`, `name`, `email` y `role` |
@@ -150,6 +150,7 @@ Rutinas ya hechas que un usuario copia a las suyas para no montarlas ejercicio a
 - **Proxy:** detrás de Caddy hay que poner `TRUST_PROXY=1`; si no, todas las peticiones parecen venir de la IP del proxy y el límite las cuenta juntas.
 - **Cabeceras:** [helmet](https://helmetjs.github.io/) añade las cabeceras de seguridad y quita `X-Powered-By`.
 - **CORS:** `CORS_ORIGIN` es una lista de orígenes separados por comas (por defecto `http://localhost:5173,http://localhost:4200`). Solo esos orígenes pueden llamar a la API y enviar cookies (`Access-Control-Allow-Credentials: true`). Con `*` se acepta cualquier origen pero sin credenciales, y en producción la API arranca avisando en el log.
+- **Refresh token en cookie:** a un navegador el refresh token le llega en una cookie `HttpOnly`, `SameSite=Strict`, `Path=/auth` (y `Secure` en producción), así que un script de la página no puede leerlo. El cliente web tiene que enviar credenciales (`withCredentials` / `credentials: 'include'`) y su origen estar en `CORS_ORIGIN`. La app móvil no usa cookies: envía `X-Client: mobile` y sigue recibiendo y enviando el refresh token en el cuerpo.
 - **Secretos:** con `NODE_ENV=production`, `JWT_SECRET` y `JWT_REFRESH_SECRET` tienen que tener al menos 32 caracteres; si no, la API no arranca y dice cuál cambiar.
 
 ## Recuperar la contraseña

@@ -19,6 +19,7 @@ const send = async (baseUrl: string, method: string, route: string, body?: Json,
         method,
         headers: {
             'Content-Type': 'application/json',
+            'X-Client': 'mobile',
             ...(token ? { Authorization: `Bearer ${token}` } : {})
         },
         body: body ? JSON.stringify(body) : undefined

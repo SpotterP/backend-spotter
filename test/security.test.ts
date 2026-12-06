@@ -55,7 +55,7 @@ describe('limite de intentos', () => {
         for (let i = 0; i < 4; i++) {
             const response = await fetch(`${server.baseUrl}/auth/refresh`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', 'X-Client': 'mobile' },
                 body: JSON.stringify({ refreshToken: 'falso' })
             });
 
