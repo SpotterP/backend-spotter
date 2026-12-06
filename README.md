@@ -149,7 +149,7 @@ Rutinas ya hechas que un usuario copia a las suyas para no montarlas ejercicio a
   `Retry-After` (segundos que faltan). Los contadores están en memoria: se reinician al reiniciar la API.
 - **Proxy:** detrás de Caddy hay que poner `TRUST_PROXY=1`; si no, todas las peticiones parecen venir de la IP del proxy y el límite las cuenta juntas.
 - **Cabeceras:** [helmet](https://helmetjs.github.io/) añade las cabeceras de seguridad y quita `X-Powered-By`.
-- **CORS:** con `CORS_ORIGIN` puesto, solo se acepta ese origen. En producción, con `*` la API arranca pero avisa en el log.
+- **CORS:** `CORS_ORIGIN` es una lista de orígenes separados por comas (por defecto `http://localhost:5173,http://localhost:4200`). Solo esos orígenes pueden llamar a la API y enviar cookies (`Access-Control-Allow-Credentials: true`). Con `*` se acepta cualquier origen pero sin credenciales, y en producción la API arranca avisando en el log.
 - **Secretos:** con `NODE_ENV=production`, `JWT_SECRET` y `JWT_REFRESH_SECRET` tienen que tener al menos 32 caracteres; si no, la API no arranca y dice cuál cambiar.
 
 ## Recuperar la contraseña

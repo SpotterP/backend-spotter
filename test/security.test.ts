@@ -123,6 +123,68 @@ describe('cabeceras y CORS', () => {
     });
 });
 
+describe('CORS con credenciales', () => {
+    let server: TestServer;
+
+    before(async () => {
+        // Dos origenes, como la web y el backoffice
+        server = await startTestServer({ CORS_ORIGIN: 'http://localhost:5173, http://localhost:4200' });
+    });
+
+    after(async () => {
+        await server.close();
+    });
+
+    it('cada origen de la lista se acepta con Allow-Credentials', async () => {
+        for (const origin of ['http://localhost:5173', 'http://localhost:4200']) {
+            const response = await fetch(`${server.baseUrl}/ping`, { headers: { Origin: origin } });
+
+            assert.equal(response.headers.get('access-control-allow-origin'), origin);
+            assert.equal(response.headers.get('access-control-allow-credentials'), 'true');
+        }
+    });
+
+    it('un origen que no esta en la lista no se refleja ni recibe credenciales', async () => {
+        const response = await fetch(`${server.baseUrl}/ping`, { headers: { Origin: 'http://otra-web.example' } });
+
+        assert.equal(response.headers.get('access-control-allow-origin'), null);
+        assert.equal(response.headers.get('access-control-allow-credentials'), null);
+    });
+
+    it('sin cabecera Origin (app movil, curl) la API responde igual', async () => {
+        const response = await fetch(`${server.baseUrl}/ping`);
+
+        assert.equal(response.status, 200);
+    });
+
+    it('el preflight tambien deja pasar las credenciales', async () => {
+        const response = await fetch(`${server.baseUrl}/auth/refresh`, {
+            method: 'OPTIONS',
+            headers: { Origin: 'http://localhost:4200', 'Access-Control-Request-Method': 'POST' }
+        });
+
+        assert.equal(response.headers.get('access-control-allow-credentials'), 'true');
+    });
+});
+
+describe('CORS abierto con *', () => {
+    let server: TestServer;
+
+    before(async () => {
+        server = await startTestServer({ CORS_ORIGIN: '*' });
+    });
+
+    after(async () => {
+        await server.close();
+    });
+
+    it('no manda Allow-Credentials: con * una cookie no deberia viajar', async () => {
+        const response = await fetch(`${server.baseUrl}/ping`, { headers: { Origin: 'http://cualquiera.example' } });
+
+        assert.equal(response.headers.get('access-control-allow-credentials'), null);
+    });
+});
+
 describe('secretos en produccion', () => {
     // Arranca la API sin Mongo: la configuracion se lee antes de conectar, asi que o se niega a
     // arrancar enseguida o llega a intentar conectar (y entonces el test la corta)
