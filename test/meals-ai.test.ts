@@ -100,7 +100,9 @@ describe('confirmaciÃ³n y limites de las estimaciones', () => {
         const estimate = await call(server.baseUrl, 'POST', '/users/me/meals/estimate', userToken, { description: 'Pasta cocida' });
         assert.equal(estimate.status, 200, `Provider requests: ${providerRequests.join(', ')}`);
         const validToken = estimate.body.items[0].estimateToken as string;
-        const tampered = `${validToken.slice(0, -1)}${validToken.endsWith('a') ? 'b' : 'a'}`;
+        const signatureStart = validToken.lastIndexOf('.') + 1;
+        const signature = validToken.slice(signatureStart);
+        const tampered = `${validToken.slice(0, signatureStart)}${signature[0] === 'a' ? 'b' : 'a'}${signature.slice(1)}`;
 
         for (const estimateToken of [tampered, expiredToken()]) {
             assert.equal((await call(server.baseUrl, 'POST', '/users/me/meals/batch', userToken, {
