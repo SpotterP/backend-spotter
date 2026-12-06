@@ -97,4 +97,69 @@ export const withCalories = async (userId: string, sessions: SessionDocument[]) 
 
 };
 
-export default { createSession, listSessions, getSessionById, listWorkoutHistory, withCalories };
+// Marca en cada serie si es un record personal (isRecord). Una serie es record si es la de mas peso
+// de ese ejercicio en el entrenamiento y supera la mejor marca de los entrenamientos anteriores
+// (la primera vez que se hace un ejercicio cuenta como record). Se compara siempre con lo anterior
+// a ese entrenamiento, asi un entrenamiento antiguo conserva su record al leerlo mas tarde.
+// Recibe los entrenamientos ya en JSON (con o sin el ejercicio cargado).
+export const withRecords = async <T extends { _id: unknown; exercises: { exercise: unknown; sets: { weight: number }[] }[] }>(userId: string, sessions: T[]): Promise<T[]> => {
+
+    // Todos los entrenamientos del usuario, del mas antiguo al mas reciente
+    const all = await WorkoutSession.find({ user: userId }).sort({ startedAt: 1, _id: 1 }).select('startedAt exercises.exercise exercises.sets.weight').lean();
+
+    // Para cada entrenamiento, las series que son record: "posicion del ejercicio:posicion de la serie"
+    const records = new Map<string, Set<string>>();
+    const best = new Map<string, number>();
+
+    for (const session of all) {
+
+        const marks = new Set<string>();
+        // La serie mas pesada de cada ejercicio en este entrenamiento (la primera si hay empate)
+        const top = new Map<string, { weight: number; mark: string }>();
+
+        session.exercises.forEach((item, i) => {
+
+            const id = String(item.exercise);
+
+            item.sets.forEach((set, j) => {
+
+                const current = top.get(id);
+
+                if (set.weight > 0 && (!current || set.weight > current.weight)) {
+                    top.set(id, { weight: set.weight, mark: `${i}:${j}` });
+                }
+
+            });
+
+        });
+
+        for (const [id, { weight, mark }] of top) {
+
+            if (weight > (best.get(id) ?? 0)) {
+                marks.add(mark);
+                best.set(id, weight);
+            }
+
+        }
+
+        records.set(String(session._id), marks);
+
+    }
+
+    return sessions.map((session) => {
+
+        const marks = records.get(String(session._id)) ?? new Set<string>();
+
+        return {
+            ...session,
+            exercises: session.exercises.map((item, i) => ({
+                ...item,
+                sets: item.sets.map((set, j) => ({ ...set, isRecord: marks.has(`${i}:${j}`) }))
+            }))
+        };
+
+    });
+
+};
+
+export default { createSession, listSessions, getSessionById, listWorkoutHistory, withCalories, withRecords };

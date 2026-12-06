@@ -98,7 +98,7 @@ const sessionSchema = {
                 type: 'object',
                 properties: {
                     exercise: exerciseSchema,
-                    sets: { type: 'array', items: { type: 'object', properties: { reps: { type: 'integer', example: 10 }, weight: { type: 'number', example: 60 } } } },
+                    sets: { type: 'array', items: { type: 'object', properties: { reps: { type: 'integer', example: 10 }, weight: { type: 'number', example: 60 }, isRecord: { type: 'boolean', description: 'true si es un record personal: la serie mas pesada del ejercicio en este entrenamiento y supera la mejor marca anterior', example: false } } } },
                     // Calorias estimadas de este ejercicio. La suma de todos es el caloriesBurned del entrenamiento
                     caloriesBurned: { type: 'integer', nullable: true, example: 186 }
                 }
