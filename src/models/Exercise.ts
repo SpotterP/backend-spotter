@@ -22,6 +22,9 @@ export interface IExercise {
     // Nombre en ingles. null si no se ha traducido
     nameEn: string | null;
 
+    // Nombre en catalan. null si no se ha traducido: los clientes muestran entonces el español
+    nameCa: string | null;
+
     // Origen del ejercicio: 'manual' o el catalogo del que lo trajo el importador
     source: ExerciseSource;
 
@@ -36,6 +39,10 @@ export interface IExercise {
     // Como se hace el ejercicio, paso a paso, en español y en ingles
     instructions: string[];
     instructionsEn: string[];
+
+    // Los pasos en catalan: los traduce el importador (IA del backend) o los corrige a mano src/data/catalan-overrides.ts.
+    // La API no los acepta. Vacio si no se han traducido
+    instructionsCa: string[];
 
     // true cuando un ADMIN subio, cambio o quito la imagen a mano: el importador no la vuelve a tocar
     mediaCustom: boolean;
@@ -71,6 +78,8 @@ const ExerciseSchema: Schema = new Schema(
 
         nameEn: { type: String, trim: true, default: null },
 
+        nameCa: { type: String, trim: true, default: null },
+
         source: { type: String, enum: EXERCISE_SOURCES, default: 'manual' },
 
         externalId: { type: String, default: null },
@@ -82,6 +91,8 @@ const ExerciseSchema: Schema = new Schema(
         instructions: { type: [String], default: [] },
 
         instructionsEn: { type: [String], default: [] },
+
+        instructionsCa: { type: [String], default: [] },
 
         mediaCustom: { type: Boolean, default: false },
 

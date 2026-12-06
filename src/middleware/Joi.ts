@@ -303,6 +303,9 @@ export const Schemas = {
             // El nombre en ingles es opcional
             nameEn: Joi.string().trim().example('Bench press'),
 
+            // El nombre en catalan es opcional (el importador lo traduce; aqui un ADMIN lo corrige)
+            nameCa: Joi.string().trim().example('Press de banca'),
+
             // La categoria es obligatoria y solo puede ser una de las permitidas
             category: Joi.string().valid(...EXERCISE_CATEGORIES).required().example('CHEST'),
 
@@ -315,6 +318,7 @@ export const Schemas = {
             // Estos campos son obligatorios tambien al actualizar
             name: Joi.string().trim().required(),
             nameEn: Joi.string().trim(),
+            nameCa: Joi.string().trim(),
             category: Joi.string().valid(...EXERCISE_CATEGORIES).required(),
             met: Joi.number().min(1).max(15)
         })

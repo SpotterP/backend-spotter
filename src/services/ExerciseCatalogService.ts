@@ -1,9 +1,11 @@
 import { Types } from 'mongoose';
 import Exercise, { EXERCISE_CATEGORIES, ExerciseCategory } from '../models/Exercise';
+import Logging from '../library/Logging';
 import * as StorageService from './StorageService';
+import { translateToCatalan, translationAvailable } from './TranslationService';
 
 // Importa a Spotter el catalogo publico de ejercicios (repo ExerciseGymGifsDB): nombre e instrucciones en
-// español e ingles, y el GIF de cada ejercicio, que se COPIA a nuestro servidor de ficheros: los clientes
+// español e ingles (el catalan lo traduce la IA del backend y se corrige a mano en src/data/catalan-overrides.ts), y el GIF de cada ejercicio, que se COPIA a nuestro servidor de ficheros: los clientes
 // nunca ven la direccion del CDN de origen.
 //
 // Se puede repetir las veces que haga falta: cada ejercicio se identifica por su externalId (el id del
@@ -30,6 +32,10 @@ export interface ImportSummary {
     mediaUploaded: number;
     skippedDeleted: number;
     removed: number;
+    // Cadenas unicas (español) traducidas al catalan con exito en esta pasada
+    translated: number;
+    // Solo en --dry-run: cadenas unicas que faltan por traducir (en una pasada real es 0)
+    toTranslate: number;
     failed: { id: string; reason: string }[];
 }
 
@@ -38,6 +44,19 @@ export interface ImportOptions {
     concurrency: number;
     // Baja el GIF de un ejercicio. En los tests y en el comando es un fetch al catalogo
     downloadGif: (file: string) => Promise<Buffer>;
+    // Correcciones a mano del catalan, por externalId. Ganan siempre sobre la IA y sobre lo guardado
+    catalanOverrides?: CatalanOverrides;
+}
+
+export type CatalanOverrides = Record<string, { name?: string; instructions?: string[] }>;
+
+// Lo que tiene que quedar en catalan para un ejercicio, calculado antes del bucle
+interface CatalanPlan {
+    nameCa: string | null;
+    instructionsCa: string[];
+    // Texto en español que falta traducir (null / false si no hace falta). En dry-run se quedan asi: es lo pendiente
+    nameFrom: string | null;
+    stepsFrom: boolean;
 }
 
 // Parte del cuerpo del catalogo -> categoria de Spotter. Los nombres de las categorias coinciden con los suyos
@@ -163,7 +182,7 @@ const copyGif = async (entry: CatalogEntry, options: ImportOptions): Promise<str
     return StorageService.uploadObject(mediaKeyFor(entry), bytes, 'image/gif');
 };
 
-const createOne = async (entry: CatalogEntry, repeated: Set<string>, summary: ImportSummary, options: ImportOptions) => {
+const createOne = async (entry: CatalogEntry, repeated: Set<string>, plan: CatalanPlan, summary: ImportSummary, options: ImportOptions) => {
 
     let mediaUrl: string | null = null;
 
@@ -192,6 +211,7 @@ const createOne = async (entry: CatalogEntry, repeated: Set<string>, summary: Im
             await Exercise.create({
                 name,
                 nameEn: entry.nameEn,
+                nameCa: plan.nameCa,
                 category: categoryFor(entry.bodyPart),
                 source: 'gymgifsdb',
                 externalId: entry.id,
@@ -199,6 +219,7 @@ const createOne = async (entry: CatalogEntry, repeated: Set<string>, summary: Im
                 equipment: entry.equipment,
                 instructions: entry.instructionsEs,
                 instructionsEn: entry.instructionsEn,
+                instructionsCa: plan.instructionsCa,
                 mediaUrl,
                 mediaType: mediaUrl ? 'GIF' : null
             });
@@ -218,7 +239,7 @@ const createOne = async (entry: CatalogEntry, repeated: Set<string>, summary: Im
     throw new Error('ningun nombre libre para el ejercicio');
 };
 
-const updateOne = async (entry: CatalogEntry, summary: ImportSummary, options: ImportOptions) => {
+const updateOne = async (entry: CatalogEntry, plan: CatalanPlan, summary: ImportSummary, options: ImportOptions) => {
 
     const existing = await Exercise.findOne({ externalId: entry.id }).sort({ isDeleted: 1 });
 
@@ -236,9 +257,12 @@ const updateOne = async (entry: CatalogEntry, summary: ImportSummary, options: I
     }
 
     // Del catalogo solo se refrescan los datos que nadie edita a mano. El nombre, el nombre en ingles y la
-    // categoria se fijan al crear: si un ADMIN los corrige, la importacion no los pisa
+    // categoria se fijan al crear: si un ADMIN los corrige, la importacion no los pisa. El catalan se rellena
+    // si falta o cambia (el plan ya respeta lo corregido a mano y lo que no cambio)
+    const catalanChanged = plan.nameFrom !== null || plan.stepsFrom
+        || (plan.nameCa !== null && existing.nameCa !== plan.nameCa) || !sameList(existing.instructionsCa, plan.instructionsCa);
     const changed = existing.muscle !== entry.muscle || existing.equipment !== entry.equipment
-        || !sameList(existing.instructions, entry.instructionsEs) || !sameList(existing.instructionsEn, entry.instructionsEn);
+        || !sameList(existing.instructions, entry.instructionsEs) || !sameList(existing.instructionsEn, entry.instructionsEn) || catalanChanged;
 
     if (changed) {
 
@@ -250,6 +274,13 @@ const updateOne = async (entry: CatalogEntry, summary: ImportSummary, options: I
             existing.equipment = entry.equipment;
             existing.instructions = entry.instructionsEs;
             existing.instructionsEn = entry.instructionsEn;
+
+            if (plan.nameCa !== null) {
+
+                existing.nameCa = plan.nameCa;
+            }
+
+            existing.instructionsCa = plan.instructionsCa;
         }
     } else {
         summary.unchanged++;
@@ -320,10 +351,117 @@ const removeMissing = async (entries: CatalogEntry[], active: { _id: Types.Objec
     summary.removed = stale.length;
 };
 
+const isText = (text: string) => text.trim() !== '';
+
+// Paso previo: decide, sin llamadas por ejercicio, que tiene que quedar en catalan y que cadenas hay que traducir.
+// Los ejercicios que el ADMIN borro no se tocan, asi que no se traducen. Devuelve los planes y las cadenas unicas
+const planCatalan = async (entries: CatalogEntry[], overrides: CatalanOverrides) => {
+
+    const stored = await Exercise.find({ externalId: { $in: entries.map((entry) => entry.id) } })
+        .select('externalId isDeleted nameCa instructions instructionsCa').sort({ isDeleted: -1 });
+    // Si hay un activo y uno borrado con el mismo id, manda el activo (el orden deja el activo el ultimo)
+    const existing = new Map(stored.map((exercise) => [String(exercise.externalId), exercise]));
+
+    const plans = new Map<string, CatalanPlan>();
+    const strings = new Set<string>();
+
+    for (const entry of entries) {
+
+        const current = existing.get(entry.id);
+
+        if (current?.isDeleted) {
+
+            continue;
+        }
+
+        const override = overrides[entry.id];
+        const plan: CatalanPlan = { nameCa: null, instructionsCa: [], nameFrom: null, stepsFrom: false };
+
+        if (override?.name?.trim()) {
+
+            plan.nameCa = override.name.trim();
+        } else if (current?.nameCa) {
+
+            plan.nameCa = current.nameCa;
+        } else if (isText(entry.nameEs)) {
+
+            plan.nameFrom = entry.nameEs;
+            strings.add(entry.nameEs);
+        }
+
+        if (override?.instructions) {
+
+            plan.instructionsCa = [...override.instructions];
+        } else if (current && sameList(current.instructions, entry.instructionsEs) && current.instructionsCa.length === entry.instructionsEs.length) {
+
+            plan.instructionsCa = [...current.instructionsCa];
+        } else if (entry.instructionsEs.length > 0) {
+
+            plan.stepsFrom = true;
+            entry.instructionsEs.filter(isText).forEach((line) => strings.add(line));
+        }
+
+        plans.set(entry.id, plan);
+    }
+
+    return { plans, strings };
+};
+
+// Reparte lo traducido en los planes. Lo que no se pudo traducir se queda vacio (nunca español) y se anota en failed
+const applyTranslations = (entries: CatalogEntry[], plans: Map<string, CatalanPlan>, translations: Map<string, string>, summary: ImportSummary) => {
+
+    const available = translationAvailable();
+
+    for (const entry of entries) {
+
+        const plan = plans.get(entry.id);
+
+        if (!plan) {
+
+            continue;
+        }
+
+        const missing: string[] = [];
+
+        if (plan.nameFrom !== null) {
+
+            const translated = translations.get(plan.nameFrom);
+
+            if (translated) {
+
+                plan.nameCa = translated;
+            } else {
+                missing.push('nombre');
+            }
+        }
+
+        if (plan.stepsFrom) {
+
+            const lines = entry.instructionsEs.map((line) => (isText(line) ? translations.get(line) : line));
+
+            if (lines.every((line) => line !== undefined)) {
+
+                plan.instructionsCa = lines as string[];
+            } else {
+                missing.push('instrucciones');
+            }
+        }
+
+        plan.nameFrom = null;
+        plan.stepsFrom = false;
+
+        // Sin clave de IA no es un error: el aviso ya salio una vez y los ejercicios se muestran en español
+        if (missing.length > 0 && available) {
+
+            summary.failed.push({ id: entry.id, reason: `sin traduccion al catalan (${missing.join(' e ')}): se reintenta en la siguiente pasada` });
+        }
+    }
+};
+
 // Importa todo el catalogo. Un ejercicio que falla no para a los demas: queda en summary.failed
 export const importCatalog = async (entries: CatalogEntry[], options: ImportOptions): Promise<ImportSummary> => {
 
-    const summary: ImportSummary = { created: 0, updated: 0, unchanged: 0, mediaUploaded: 0, skippedDeleted: 0, removed: 0, failed: [] };
+    const summary: ImportSummary = { created: 0, updated: 0, unchanged: 0, mediaUploaded: 0, skippedDeleted: 0, removed: 0, translated: 0, toTranslate: 0, failed: [] };
 
     const counts = new Map<string, number>();
 
@@ -333,6 +471,25 @@ export const importCatalog = async (entries: CatalogEntry[], options: ImportOpti
 
     // Lo que habia activo antes de tocar nada, para saber despues que ya no esta en el catalogo
     const activeBefore = await Exercise.find({ source: 'gymgifsdb', isDeleted: false, externalId: { $type: 'string' } }).select('externalId');
+
+    // El catalan, antes del bucle: una sola llamada a la IA con las cadenas unicas de TODO el catalogo
+    const { plans, strings } = await planCatalan(entries, options.catalanOverrides ?? {});
+
+    if (options.dryRun) {
+
+        summary.toTranslate = strings.size;
+    } else if (strings.size > 0) {
+
+        if (!translationAvailable()) {
+
+            Logging.warning('sin HELMCODE_API_KEY: los ejercicios se quedan sin catalán, se mostrarán en español');
+        }
+
+        const translations = await translateToCatalan([...strings]);
+
+        summary.translated = translations.size;
+        applyTranslations(entries, plans, translations, summary);
+    }
 
     // Una cola sencilla: cada "trabajador" va cogiendo el siguiente ejercicio hasta que no quedan
     let next = 0;
@@ -344,9 +501,11 @@ export const importCatalog = async (entries: CatalogEntry[], options: ImportOpti
             const entry = entries[next++];
 
             try {
-                if (!(await updateOne(entry, summary, options))) {
+                const plan = plans.get(entry.id) ?? { nameCa: null, instructionsCa: [], nameFrom: null, stepsFrom: false };
 
-                    await createOne(entry, repeated, summary, options);
+                if (!(await updateOne(entry, plan, summary, options))) {
+
+                    await createOne(entry, repeated, plan, summary, options);
                 }
             } catch (error) {
                 summary.failed.push({ id: entry.id, reason: error instanceof Error ? error.message : String(error) });

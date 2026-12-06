@@ -58,6 +58,7 @@ const exerciseSchema = {
         equipment: { type: 'string', nullable: true, example: 'barbell' },
         instructions: { type: 'array', items: { type: 'string' }, description: 'Pasos del ejercicio en español' },
         instructionsEn: { type: 'array', items: { type: 'string' }, description: 'Pasos del ejercicio en inglés' },
+        instructionsCa: { type: 'array', items: { type: 'string' }, description: 'Pasos del ejercicio en catalán (los traduce el importador; la API no los acepta). Vacío si no se han traducido' },
         mediaCustom: { type: 'boolean', description: 'true si un ADMIN puso, cambió o quitó la imagen a mano: el importador no la toca', example: false }
     }
 };

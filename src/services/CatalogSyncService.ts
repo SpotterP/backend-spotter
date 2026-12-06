@@ -1,6 +1,25 @@
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { config } from '../config/config';
+import { catalanOverrides } from '../data/catalan-overrides';
 import Logging from '../library/Logging';
-import { downloadFrom, importCatalog, ImportSummary, loadCatalog } from './ExerciseCatalogService';
+import { CatalanOverrides, downloadFrom, importCatalog, ImportSummary, loadCatalog } from './ExerciseCatalogService';
+
+// Correcciones a mano del catalan: las de src/data/catalan-overrides.ts, o las del modulo que diga
+// CATALOG_OVERRIDES_FILE (pensado para tests y operacion; acepta .ts o .js con un export `catalanOverrides`)
+const loadOverrides = async (): Promise<CatalanOverrides> => {
+
+    const file = config.catalog.overridesFile;
+
+    if (!file) {
+
+        return catalanOverrides;
+    }
+
+    const loaded = await import(pathToFileURL(path.resolve(file)).href);
+
+    return loaded.catalanOverrides ?? loaded.default?.catalanOverrides ?? loaded.default ?? {};
+};
 
 // Importa el catalogo una vez (la usan el comando `npm run import-exercises` y el job del servidor).
 // Asume que ya hay conexion con Mongo.
@@ -15,7 +34,8 @@ export const runCatalogImport = async ({ dryRun }: { dryRun: boolean }): Promise
     const summary = await importCatalog(entries, {
         dryRun,
         concurrency: config.catalog.concurrency,
-        downloadGif: downloadFrom(config.catalog.baseUrl)
+        downloadGif: downloadFrom(config.catalog.baseUrl),
+        catalanOverrides: await loadOverrides()
     });
 
     for (const failure of summary.failed) {

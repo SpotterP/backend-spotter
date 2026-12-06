@@ -70,6 +70,8 @@ const runImport = (args: string[] = [], extraEnv: Record<string, string> = {}) =
                 S3_KEY: 'test-key',
                 S3_SECRET: 'test-secret',
                 CATALOG_BASE_URL: catalogUrl,
+                // Estos tests no usan la IA: una clave vacia (que dotenv no pisa) los aisla de la del .env de quien los ejecute
+                HELMCODE_API_KEY: '',
                 ...extraEnv
             },
             stdio: ['ignore', 'pipe', 'pipe']

@@ -85,7 +85,8 @@ describe('sincronización del catálogo dentro del servidor', () => {
             CATALOG_SYNC_HOURS: '1',
             CATALOG_SYNC_START_DELAY_SECONDS: '1',
             S3_ENDPOINT: double.url,
-            S3_PUBLIC_URL: double.url
+            S3_PUBLIC_URL: double.url,
+            HELMCODE_API_KEY: ''
         });
 
         try {
@@ -116,7 +117,8 @@ describe('sincronización del catálogo dentro del servidor', () => {
             CATALOG_SYNC_HOURS: '720',
             CATALOG_SYNC_START_DELAY_SECONDS: '0',
             S3_ENDPOINT: double.url,
-            S3_PUBLIC_URL: double.url
+            S3_PUBLIC_URL: double.url,
+            HELMCODE_API_KEY: ''
         });
 
         try {
@@ -136,7 +138,8 @@ describe('sincronización del catálogo dentro del servidor', () => {
             CATALOG_BASE_URL: catalogUrl,
             CATALOG_SYNC_START_DELAY_SECONDS: '1',
             S3_ENDPOINT: double.url,
-            S3_PUBLIC_URL: double.url
+            S3_PUBLIC_URL: double.url,
+            HELMCODE_API_KEY: ''
         });
 
         try {

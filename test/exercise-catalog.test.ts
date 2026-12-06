@@ -109,6 +109,40 @@ describe('nombre en inglés', () => {
     });
 });
 
+describe('nombre en catalán', () => {
+    it('se guarda al crear y se devuelve en el catálogo', async () => {
+        const created = await createExercise('Curl amb barra base', { nameCa: 'Curl amb barra' });
+
+        assert.equal(created.nameCa, 'Curl amb barra');
+
+        const listed = await call('GET', '/exercises?search=Curl amb barra base', admin.token);
+
+        assert.equal(listed.body.exercises[0].nameCa, 'Curl amb barra');
+        assert.deepEqual(listed.body.exercises[0].instructionsCa, []);
+    });
+
+    it('un ejercicio sin nombre en catalán lo trae en null', async () => {
+        const created = await createExercise('Curl sense català');
+
+        assert.equal(created.nameCa, null);
+    });
+
+    it('se puede cambiar al actualizar el ejercicio', async () => {
+        const created = await createExercise('Curl concentrat base');
+
+        const updated = await call('PUT', `/exercises/${created._id}`, admin.token, { name: 'Curl concentrat base', category: 'ARMS', nameCa: 'Curl concentrat' });
+
+        assert.equal(updated.status, 200, JSON.stringify(updated.body));
+        assert.equal(updated.body.exercise.nameCa, 'Curl concentrat');
+    });
+
+    it('instructionsCa no se acepta por la API: lo escribe el importador', async () => {
+        const reply = await call('POST', '/exercises', admin.token, { name: 'Intruso català', category: 'ARMS', instructionsCa: ['Puja'] });
+
+        assert.equal(reply.status, 422, JSON.stringify(reply.body));
+    });
+});
+
 describe('origen del catálogo', () => {
     it('un ejercicio creado a mano es de origen manual y sin externalId', async () => {
         const created = await createExercise('Fondos en banco');

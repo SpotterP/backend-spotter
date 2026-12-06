@@ -60,6 +60,11 @@ const S3_REGION = process.env.S3_REGION || 'us-east-1';
 const CATALOG_REF = process.env.CATALOG_REF || 'v1.2.0';
 const CATALOG_BASE_URL = (process.env.CATALOG_BASE_URL || `https://raw.githubusercontent.com/JahelCuadrado/ExerciseGymGifsDB/${CATALOG_REF}`).replace(/\/$/, '');
 const CATALOG_CONCURRENCY = Number(process.env.CATALOG_CONCURRENCY) || 6;
+// Traduccion al catalan con la IA del backend (helmcode): tiempo maximo por peticion, que lleva un lote de ~40 cadenas
+// y por eso es mayor que el de helmcode (15 s)
+const CATALOG_TRANSLATE_TIMEOUT_MS = Number(process.env.CATALOG_TRANSLATE_TIMEOUT_MS) > 0 ? Number(process.env.CATALOG_TRANSLATE_TIMEOUT_MS) : 60000;
+// Modulo (.ts/.js) con las correcciones a mano del catalan. Solo para tests u operacion: por defecto, src/data/catalan-overrides.ts
+const CATALOG_OVERRIDES_FILE = process.env.CATALOG_OVERRIDES_FILE?.trim() || undefined;
 // Sincronizacion automatica dentro del servidor: cada cuantas horas (decimales permitidos). Sin valor o <= 0, desactivada.
 // La primera pasada llega tras CATALOG_SYNC_START_DELAY_SECONDS desde que el servidor escucha.
 // Entre 1 minuto y un año: un valor diminuto machacaria al catalogo de origen y uno enorme desborda los temporizadores
@@ -194,6 +199,8 @@ export const config = {
     catalog: {
         baseUrl: CATALOG_BASE_URL,
         concurrency: CATALOG_CONCURRENCY,
+        translateTimeoutMs: CATALOG_TRANSLATE_TIMEOUT_MS,
+        overridesFile: CATALOG_OVERRIDES_FILE,
         syncHours: CATALOG_SYNC_HOURS,
         syncStartDelaySeconds: CATALOG_SYNC_START_DELAY_SECONDS
     }
