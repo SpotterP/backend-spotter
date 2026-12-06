@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import MealService from '../services/MealService';
+import MealAiService from '../services/MealAiService';
 
 // Controladores de las comidas del propio usuario (/users/me/meals).
 // El usuario siempre es el del token (req.user.id).
@@ -11,6 +12,26 @@ const createMeal = async (req: Request, res: Response, next: NextFunction) => {
 
         // 201: se ha creado un recurso nuevo. Si el alimento no existe, el ErrorHandler responde 404
         res.status(201).json({ meal });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// Calcula una propuesta con IA, pero no la guarda: Marta la revisa y la confirma aparte.
+const estimateMeal = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const estimate = await MealAiService.estimateMeal(req.body.description);
+        res.status(200).json(estimate);
+    } catch (error) {
+        next(error);
+    }
+};
+
+// Guarda juntos los alimentos confirmados; las referencias de IA se validan con el token firmado.
+const createMeals = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const result = await MealService.createMeals(req.user!.id, req.body);
+        res.status(201).json(result);
     } catch (error) {
         next(error);
     }
@@ -42,4 +63,4 @@ const deleteMeal = async (req: Request<{ mealId: string }>, res: Response, next:
     }
 };
 
-export default { createMeal, listMeals, deleteMeal };
+export default { createMeal, estimateMeal, createMeals, listMeals, deleteMeal };

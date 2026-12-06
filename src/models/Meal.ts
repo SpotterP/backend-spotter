@@ -8,7 +8,10 @@ export type MealTime = (typeof MEAL_TIMES)[number];
 export interface IMeal {
     user: mongoose.Types.ObjectId;
 
-    food: mongoose.Types.ObjectId;
+    food?: mongoose.Types.ObjectId | null;
+    foodName?: string;
+    caloriesPer100g?: number;
+    source?: string;
 
     grams: number;
 
@@ -30,7 +33,10 @@ const MealSchema: Schema = new Schema(
     {
         user: { type: Schema.Types.ObjectId, ref: 'User', required: true },
 
-        food: { type: Schema.Types.ObjectId, ref: 'Food', required: true },
+        food: { type: Schema.Types.ObjectId, ref: 'Food', default: null },
+        foodName: { type: String, trim: true, required: function (this: IMeal) { return !this.food; } },
+        caloriesPer100g: { type: Number, min: 0, max: 1000 },
+        source: { type: String, trim: true },
 
         grams: { type: Number, required: true, min: 1 },
 

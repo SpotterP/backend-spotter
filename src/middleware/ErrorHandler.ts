@@ -86,7 +86,7 @@ export const ErrorHandler: ErrorRequestHandler = (error: DatabaseError, req, res
 
     // Si tenemos un codigo de error entre 400 y 499 usamos ese codigo
     // Si no hay ninguno valido devolvemos un 500 porque es un error interno
-    const status = error.status && error.status >= 400 && error.status < 500 ? error.status : 500;
+    const status = error.status && error.status >= 400 && error.status < 600 ? error.status : 500;
 
     // Devolvemos el mensaje del error al cliente
     // Si es un error 500 mostramos un mensaje generico por seguridad.
