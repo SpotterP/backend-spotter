@@ -1,6 +1,6 @@
 import { Types } from 'mongoose';
 import Exercise from '../models/Exercise';
-import WorkoutSession from '../models/WorkoutSession';
+import WorkoutSession, { isWorkingSet } from '../models/WorkoutSession';
 
 // Los pesos (en kg) que dan un logro en cada ejercicio. Son los mismos para todos los ejercicios
 export const MILESTONES = [25, 50, 75, 100, 125, 150, 200];
@@ -26,14 +26,15 @@ const loadExercises = async (ids: string[]): Promise<Map<string, ExerciseRef>> =
 };
 
 // El mayor peso de cada ejercicio dentro de una lista de ejercicios de un entrenamiento
-const bestByExercise = (items: { exercise: unknown; sets: { weight: number }[] }[]): Map<string, number> => {
+const bestByExercise = (items: { exercise: unknown; sets: { weight: number; type?: string }[] }[]): Map<string, number> => {
 
     const best = new Map<string, number>();
 
     for (const item of items) {
         if (!item.exercise) continue;
         const id = String(item.exercise);
-        const top = item.sets.reduce((max, set) => Math.max(max, set.weight), 0);
+        // Los calentamientos no dan logros
+        const top = item.sets.filter(isWorkingSet).reduce((max, set) => Math.max(max, set.weight), 0);
         best.set(id, Math.max(best.get(id) ?? 0, top));
     }
 
@@ -47,7 +48,7 @@ export const listAchievements = async (userId: string): Promise<ExerciseAchievem
 
     const sessions = await WorkoutSession.find({ user: userId })
         .sort({ startedAt: 1, _id: 1 })
-        .select('startedAt exercises.exercise exercises.sets.weight')
+        .select('startedAt exercises.exercise exercises.sets.weight exercises.sets.type')
         .lean();
 
     const best = new Map<string, number>();
@@ -81,13 +82,13 @@ export const listAchievements = async (userId: string): Promise<ExerciseAchievem
 
 // Los logros nuevos de un entrenamiento recien guardado: los hitos que alcanzan sus series y que el usuario
 // no habia alcanzado en ninguno de sus otros entrenamientos. Si salta varios hitos de golpe, salen todos.
-export const newAchievements = async (userId: string, session: { _id: Types.ObjectId; exercises: { exercise: unknown; sets: { weight: number }[] }[] }): Promise<NewAchievement[]> => {
+export const newAchievements = async (userId: string, session: { _id: Types.ObjectId; exercises: { exercise: unknown; sets: { weight: number; type?: string }[] }[] }): Promise<NewAchievement[]> => {
 
     const now = bestByExercise(session.exercises);
     if (now.size === 0) return [];
 
     const others = await WorkoutSession.find({ user: userId, _id: { $ne: session._id }, 'exercises.exercise': { $in: [...now.keys()] } })
-        .select('exercises.exercise exercises.sets.weight')
+        .select('exercises.exercise exercises.sets.weight exercises.sets.type')
         .lean();
 
     const before = new Map<string, number>();

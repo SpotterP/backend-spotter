@@ -107,7 +107,7 @@ const sessionSchema = {
                 type: 'object',
                 properties: {
                     exercise: exerciseSchema,
-                    sets: { type: 'array', items: { type: 'object', properties: { reps: { type: 'integer', example: 10 }, weight: { type: 'number', example: 60 }, isRecord: { type: 'boolean', description: 'true si es un record personal: ninguna serie anterior de ese ejercicio tiene a la vez igual o mas peso e iguales o mas repeticiones', example: false } } } },
+                    sets: { type: 'array', items: { type: 'object', properties: { reps: { type: 'integer', example: 10 }, weight: { type: 'number', example: 60 }, type: { type: 'string', enum: ['NORMAL', 'WARMUP', 'FAILURE', 'DROPSET'], description: 'Tipo de serie. El calentamiento no cuenta para records, logros ni volumen', example: 'NORMAL' }, isRecord: { type: 'boolean', description: 'true si es un record personal: ninguna serie anterior de ese ejercicio tiene a la vez igual o mas peso e iguales o mas repeticiones', example: false } } } },
                     // Calorias estimadas de este ejercicio. La suma de todos es el caloriesBurned del entrenamiento
                     caloriesBurned: { type: 'integer', nullable: true, example: 186 }
                 }
