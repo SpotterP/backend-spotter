@@ -5,16 +5,21 @@ import User from '../models/User';
 // Tipo de un documento de amistad ya cargado por Mongoose
 type FriendshipDocument = HydratedDocument<IFriendship>;
 
+// Lo que se lee de cada persona
+type Person = { _id: mongoose.Types.ObjectId; name: string; username?: string };
+
 // Errores con status: el ErrorHandler los convierte en la respuesta
 const notFound = () => Object.assign(new Error('not found'), { status: 404 });
 const conflict = (message: string) => Object.assign(new Error(message), { status: 409 });
 const unprocessable = (message: string) => Object.assign(new Error(message), { status: 422 });
 
-// Envia una solicitud de amistad a la persona que tiene ese email.
-// Si el email no existe, 404 sin decir mas. Si es el suyo, 422. Si ya hay solicitud o ya son amigos, 409.
-export const sendRequest = async (email: string, requesterId: string): Promise<FriendshipDocument> => {
+// Envia una solicitud de amistad a la persona que tiene ese nombre de usuario (o ese email).
+// Si no existe, 404 sin decir mas. Si es el suyo, 422. Si ya hay solicitud o ya son amigos, 409.
+export const sendRequest = async ({ username, email }: { username?: string; email?: string }, requesterId: string): Promise<FriendshipDocument> => {
 
-    const recipient = await User.findOne({ email: email.toLowerCase().trim(), isDeleted: false });
+    // La @ del principio no forma parte del nombre
+    const search = username ? { username: username.trim().replace(/^@/, '').toLowerCase() } : { email: email!.toLowerCase().trim() };
+    const recipient = await User.findOne({ ...search, isDeleted: false });
 
     if (!recipient) {
         throw notFound();
@@ -59,14 +64,14 @@ export const deleteRequest = (requestId: string, userId: string): Promise<Friend
     });
 
 // Devuelve mis amigos y mis solicitudes pendientes (las que me han enviado y las que he enviado).
-// De cada persona solo se enseña el id y el nombre, nunca el email.
+// De cada persona solo se enseña el id, el nombre y el nombre de usuario, nunca el email.
 export const listFriends = async (userId: string) => {
 
     const me = new mongoose.Types.ObjectId(userId);
 
     const friendships = await Friendship.find({ $or: [{ requester: me }, { recipient: me }] })
         .sort({ createdAt: -1 })
-        .populate({ path: 'requester recipient', select: 'name' });
+        .populate({ path: 'requester recipient', select: 'name username' });
 
     const friends: unknown[] = [];
     const requests: unknown[] = [];
@@ -74,8 +79,8 @@ export const listFriends = async (userId: string) => {
 
     for (const friendship of friendships) {
 
-        const requester = friendship.requester as unknown as { _id: mongoose.Types.ObjectId; name: string } | null;
-        const recipient = friendship.recipient as unknown as { _id: mongoose.Types.ObjectId; name: string } | null;
+        const requester = friendship.requester as unknown as Person | null;
+        const recipient = friendship.recipient as unknown as Person | null;
 
         // Si alguno de los dos se ha borrado de la base, lo saltamos
         if (!requester || !recipient) {
@@ -86,11 +91,11 @@ export const listFriends = async (userId: string) => {
         const other = iAmRequester ? recipient : requester;
 
         if (friendship.status === 'ACCEPTED') {
-            friends.push({ _id: other._id, name: other.name });
+            friends.push({ _id: other._id, name: other.name, username: other.username });
         } else if (iAmRequester) {
-            sent.push({ _id: friendship._id, user: { _id: other._id, name: other.name } });
+            sent.push({ _id: friendship._id, user: { _id: other._id, name: other.name, username: other.username } });
         } else {
-            requests.push({ _id: friendship._id, user: { _id: other._id, name: other.name } });
+            requests.push({ _id: friendship._id, user: { _id: other._id, name: other.name, username: other.username } });
         }
     }
 

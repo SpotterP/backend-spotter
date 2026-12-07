@@ -7,7 +7,7 @@ import { EXERCISE_CATEGORIES,  IExercise } from '../models/Exercise';
 import { SET_TYPES } from '../models/WorkoutSession';
 import { DAYS_OF_WEEK } from '../models/Workout';
 import { MEAL_TIMES } from '../models/Meal';
-import { IUser, USER_ROLES } from '../models/User';
+import { IUser, USER_ROLES, USERNAME_PATTERN } from '../models/User';
 import { checkPassword } from '../utils/passwordRules';
 
 // Regla de contraseña segura para Joi: usa checkPassword y, si el body trae nombre o email,
@@ -344,10 +344,11 @@ export const Schemas = {
 
     // Validaciones de los amigos del usuario
     friend: {
+        // Se busca por nombre de usuario (con o sin @). El email se sigue aceptando para clientes sin actualizar
         create: Joi.object({
-            // El email de la persona a la que se envia la solicitud
-            email: Joi.string().email().required().example('ana@example.com')
-        })
+            username: Joi.string().trim().max(21).example('ana'),
+            email: Joi.string().email().example('ana@example.com')
+        }).xor('username', 'email')
     },
 
     // Validaciones de las comidas que apunta el usuario
@@ -462,6 +463,7 @@ export const Schemas = {
         // El rol no esta aqui, asi que si alguien lo envia Joi lo rechaza (nadie se asciende a si mismo)
         updateMe: Joi.object({
             name: Joi.string().trim().example('Marta'),
+            username: Joi.string().trim().lowercase().pattern(USERNAME_PATTERN).example('martafit'),
             email: Joi.string().email().example('marta@example.com'),
             // Peso en kg, para calcular las calorias de los entrenamientos
             weightKg: Joi.number().min(20).max(400).example(62),

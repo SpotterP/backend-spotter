@@ -5,10 +5,10 @@ import ProgressService from '../services/ProgressService';
 // Controladores de los amigos del propio usuario (/users/me/friends).
 // El usuario siempre es el del token (req.user.id), nunca un dato que llegue en la peticion.
 
-// Envia una solicitud de amistad por email
+// Envia una solicitud de amistad por nombre de usuario (o email)
 const sendRequest = async (req: Request, res: Response, next: NextFunction) => {
     try {
-        const friendship = await FriendshipService.sendRequest(req.body.email, req.user!.id);
+        const friendship = await FriendshipService.sendRequest(req.body, req.user!.id);
 
         // 201: se ha creado una solicitud nueva, que queda pendiente
         res.status(201).json({ friendship });

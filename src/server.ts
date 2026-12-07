@@ -24,6 +24,8 @@ import mealRoutes from './routes/Meal';
 import bodyWeightRoutes from './routes/BodyWeight';
 import friendRoutes from './routes/Friend';
 
+import { fillMissingUsernames } from './services/UserService';
+
 import swaggerUi from 'swagger-ui-express'; // permite mostrar Swagger en el navegador.
 import swaggerDocument from './config/swagger'; // importa el documento que hemos creado en swagger.ts
 const router = express();
@@ -32,8 +34,15 @@ import userRoutes from './routes/Users';
 /** Connect to Mongo */
 mongoose
     .connect(config.mongo.url, { retryWrites: true, w: 'majority' })
-    .then(() => {
+    .then(async () => {
         Logging.info('Mongo connected successfully.');
+
+        const filled = await fillMissingUsernames();
+
+        if (filled > 0) {
+            Logging.info(`Nombres de usuario puestos a ${filled} cuentas`);
+        }
+
         StartServer();
     })
     .catch((error) => Logging.error(error));

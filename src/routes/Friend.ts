@@ -18,8 +18,8 @@ router.use(RequireRole('USER'));
  *     tags: [My friends]
  *     summary: Envía una solicitud de amistad
  *     description: >
- *       Se envía el email de la otra persona. La solicitud queda pendiente hasta que ella la acepte.
- *       Si el email no existe responde 404 sin decir nada más. Si es el email del propio usuario responde 422.
+ *       Se envía el `username` de la otra persona (o su `email`, solo uno de los dos). La solicitud queda
+ *       pendiente hasta que ella la acepte. Si no existe responde 404 sin decir nada más. Si es el propio usuario responde 422.
  *       Si ya hay una solicitud (en cualquier sentido) o ya son amigos responde 409.
  *     requestBody:
  *       required: true
@@ -38,7 +38,7 @@ router.use(RequireRole('USER'));
  *     summary: Mis amigos y mis solicitudes
  *     description: >
  *       Devuelve `friends` (mis amigos), `requests` (solicitudes que me han enviado y están pendientes)
- *       y `sent` (las que he enviado y aún no han aceptado). De cada persona solo se ve el id y el nombre.
+ *       y `sent` (las que he enviado y aún no han aceptado). De cada persona solo se ve el id, el nombre y el username.
  *       Si no hay ninguna, las listas van vacías (no es un 404).
  *     responses:
  *       200:
@@ -48,9 +48,9 @@ router.use(RequireRole('USER'));
  *             schema:
  *               type: object
  *               properties:
- *                 friends: { type: array, items: { type: object, properties: { _id: { type: string }, name: { type: string } } } }
- *                 requests: { type: array, items: { type: object, properties: { _id: { type: string }, user: { type: object, properties: { _id: { type: string }, name: { type: string } } } } } }
- *                 sent: { type: array, items: { type: object, properties: { _id: { type: string }, user: { type: object, properties: { _id: { type: string }, name: { type: string } } } } } }
+ *                 friends: { type: array, items: { type: object, properties: { _id: { type: string }, name: { type: string }, username: { type: string } } } }
+ *                 requests: { type: array, items: { type: object, properties: { _id: { type: string }, user: { type: object, properties: { _id: { type: string }, name: { type: string }, username: { type: string } } } } } }
+ *                 sent: { type: array, items: { type: object, properties: { _id: { type: string }, user: { type: object, properties: { _id: { type: string }, name: { type: string }, username: { type: string } } } } } }
  *       401: { $ref: '#/components/responses/Unauthorized' }
  *       403: { $ref: '#/components/responses/Forbidden' }
  */
