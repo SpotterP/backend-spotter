@@ -1,7 +1,7 @@
 import { Types } from 'mongoose';
 
 import { EXERCISE_CATEGORIES } from '../models/Exercise';
-import WorkoutSession from '../models/WorkoutSession';
+import WorkoutSession, { isWorkingSet } from '../models/WorkoutSession';
 
 // Resultado del progreso: lo que devuelve GET /users/me/progress
 export type Progress = {
@@ -93,7 +93,9 @@ export const getExerciseStats = async (userId: string, exercise: { _id: Types.Ob
         // Un mismo ejercicio puede salir mas de una vez en un entrenamiento: se juntan sus series
         const sets = session.exercises
             .filter((item) => String(item.exercise) === String(exercise._id))
-            .flatMap((item) => item.sets);
+            .flatMap((item) => item.sets)
+            // El calentamiento no cuenta: ni peso maximo, ni volumen, ni mejor serie
+            .filter(isWorkingSet);
 
         if (sets.length === 0) continue;
 
@@ -170,7 +172,7 @@ export const getPeriodMuscles = async (userId: string, from: Date, to: Date): Pr
             const group = groups.get(exercise.category) ?? { category: exercise.category, sets: 0, volume: 0, lastDate: session.startedAt, exercises: [] };
 
             group.sets += item.sets.length;
-            group.volume += item.sets.reduce((sum, set) => sum + set.reps * set.weight, 0);
+            group.volume += item.sets.filter(isWorkingSet).reduce((sum, set) => sum + set.reps * set.weight, 0);
             // Los entrenamientos van del mas antiguo al mas reciente: el ultimo manda
             group.lastDate = session.startedAt;
 
@@ -253,15 +255,16 @@ export const getSummary = async (userId: string, today: Date = new Date()): Prom
         for (const item of session.exercises) {
 
             // El volumen cuenta todas las series, tambien las de ejercicios que luego se borraron del catalogo
-            const volume = item.sets.reduce((sum, set) => sum + set.reps * set.weight, 0);
+            const working = item.sets.filter(isWorkingSet);
+            const volume = working.reduce((sum, set) => sum + set.reps * set.weight, 0);
             weeks.set(week, (weeks.get(week) ?? 0) + volume);
 
             // Los ejercicios borrados del catalogo no salen en los records
             const exercise = item.exercise as unknown as { _id: string; name: string; isDeleted: boolean } | null;
-            if (!exercise || exercise.isDeleted || item.sets.length === 0) continue;
+            if (!exercise || exercise.isDeleted || working.length === 0) continue;
 
             const id = String(exercise._id);
-            const weight = Math.max(...item.sets.map((set) => set.weight));
+            const weight = Math.max(...working.map((set) => set.weight));
             const record = records.get(id);
 
             // Los entrenamientos van del mas antiguo al mas reciente: con el mismo peso se queda el primero

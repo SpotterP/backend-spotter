@@ -1,6 +1,11 @@
 import mongoose, { Document, Schema } from 'mongoose';
 import { EXERCISE_CATEGORIES, ExerciseCategory } from './Exercise';
 
+// Tipos de serie: normal (por defecto), calentamiento, al fallo y dropset
+export const SET_TYPES = ['NORMAL', 'WARMUP', 'FAILURE', 'DROPSET'] as const;
+
+export type SetType = (typeof SET_TYPES)[number];
+
 // Una serie que ha hecho el usuario: cuantas repeticiones y con cuanto peso (en kg)
 export interface ISessionSet {
 
@@ -8,7 +13,13 @@ export interface ISessionSet {
 
     weight: number;
 
+    // Los entrenamientos antiguos no lo tienen y se leen como normales
+    type?: SetType;
+
 }
+
+// El calentamiento no cuenta para records, logros, volumen ni mejores pesos
+export const isWorkingSet = (set: { type?: string }) => set.type !== 'WARMUP';
 
 // Un ejercicio del entrenamiento con las series que se han hecho
 export interface ISessionExercise {
@@ -92,7 +103,8 @@ const WorkoutSessionSchema: Schema = new Schema(
                     {
                         _id: false,
                         reps: { type: Number, required: true, min: 1 },
-                        weight: { type: Number, required: true, min: 0 }
+                        weight: { type: Number, required: true, min: 0 },
+                        type: { type: String, enum: SET_TYPES, default: 'NORMAL' }
                     }
                 ]
             }

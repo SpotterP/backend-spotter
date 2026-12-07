@@ -4,6 +4,7 @@ import { config } from '../config/config';
 import { NextFunction, Request, Response } from 'express';
 
 import { EXERCISE_CATEGORIES,  IExercise } from '../models/Exercise';
+import { SET_TYPES } from '../models/WorkoutSession';
 import { DAYS_OF_WEEK } from '../models/Workout';
 import { MEAL_TIMES } from '../models/Meal';
 import { IUser, USER_ROLES } from '../models/User';
@@ -178,7 +179,7 @@ const importFile = Joi.object({
                         Joi.string().pattern(OBJECT_ID),
                         Joi.object({ _id: Joi.string().pattern(OBJECT_ID).required() }).unknown(true)
                     ).required(),
-                    sets: Joi.array().items(Joi.object({ reps: Joi.number().integer().min(1).required(), weight: Joi.number().min(0).required() }).unknown(true))
+                    sets: Joi.array().items(Joi.object({ reps: Joi.number().integer().min(1).required(), weight: Joi.number().min(0).required(), type: Joi.string().valid(...SET_TYPES) }).unknown(true))
                 }).unknown(true)
             )
         }).unknown(true)
@@ -418,7 +419,12 @@ export const Schemas = {
                 Joi.object({
                     exercise: Joi.string().pattern(OBJECT_ID).required().example('6ab2d1ad9ada2730451295a7'),
                     sets: Joi.array()
-                        .items(Joi.object({ reps: Joi.number().integer().min(1).required().example(10), weight: Joi.number().min(0).required().example(60) }))
+                        .items(Joi.object({
+                            reps: Joi.number().integer().min(1).required().example(10),
+                            weight: Joi.number().min(0).required().example(60),
+                            // Opcional: sin tipo es NORMAL
+                            type: Joi.string().valid(...SET_TYPES).example('WARMUP')
+                        }))
                         .required()
                 })
             )

@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import BodyWeight from '../models/BodyWeight';
 import Exercise, { ExerciseCategory } from '../models/Exercise';
 import Workout, { DayOfWeek } from '../models/Workout';
-import WorkoutSession from '../models/WorkoutSession';
+import WorkoutSession, { SetType } from '../models/WorkoutSession';
 import { assertUserExists } from '../utils/references';
 
 // Una rutina tal y como llega en el archivo que dio GET /users/me/export. Solo se leen estos campos:
@@ -23,7 +23,7 @@ export interface ImportedSession {
     note?: string;
     rating?: number;
     soreness?: { category: ExerciseCategory; level: number }[];
-    exercises?: { exercise: string | { _id: string }; sets?: { reps: number; weight: number }[] }[];
+    exercises?: { exercise: string | { _id: string }; sets?: { reps: number; weight: number; type?: SetType }[] }[];
 }
 
 export interface ImportedBodyWeight {
@@ -147,7 +147,7 @@ export const importMyData = async (file: ImportFile, userId: string): Promise<Im
             soreness: session.soreness ?? [],
             exercises: (session.exercises ?? []).map((item) => ({
                 exercise: exerciseIdOf(item.exercise),
-                sets: (item.sets ?? []).map((set) => ({ reps: set.reps, weight: set.weight }))
+                sets: (item.sets ?? []).map((set) => ({ reps: set.reps, weight: set.weight, type: set.type }))
             }))
         });
 
