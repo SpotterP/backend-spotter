@@ -25,6 +25,7 @@ const { swagger: workoutAdminInput } = j2s(Schemas.workout.adminCreate);
 const { swagger: sessionInput } = j2s(Schemas.session.create);
 const { swagger: mealInput } = j2s(Schemas.meal.create);
 const { swagger: bodyWeightInput } = j2s(Schemas.bodyWeight.create);
+const { swagger: bodyMeasurementInput } = j2s(Schemas.bodyMeasurement.create);
 const { swagger: friendInput } = j2s(Schemas.friend.create);
 
 // Lo que devuelve la API no es igual a lo que se envía: lleva el _id, las fechas que
@@ -163,6 +164,25 @@ const bodyWeightSchema = {
     }
 };
 
+// Unas medidas apuntadas: solo salen las que se rellenaron
+const bodyMeasurementSchema = {
+    type: 'object',
+    properties: {
+        _id: storedFields._id,
+        createdAt: storedFields.createdAt,
+        updatedAt: storedFields.updatedAt,
+        owner: { type: 'string', example: '6ab3f2fe9c500204a7d5f8a2' },
+        chestCm: { type: 'number', example: 98 },
+        waistCm: { type: 'number', example: 74.5 },
+        hipsCm: { type: 'number', example: 96 },
+        armCm: { type: 'number', example: 31 },
+        thighCm: { type: 'number', example: 55 },
+        date: { type: 'string', example: '2026-12-02' },
+        isDeleted: storedFields.isDeleted,
+        deletedAt: storedFields.deletedAt
+    }
+};
+
 // Ejemplos que se ven en la página de Swagger, con datos del dominio del gimnasio
 const exerciseExample = {
     _id: '6ab3f2fe9c500204a7d5f8b1',
@@ -276,6 +296,7 @@ const swaggerDocument = swaggerJsdoc({
             { name: 'Foods', description: 'Catálogo de alimentos con sus calorías por 100 g' },
             { name: 'My meals', description: 'Comidas que apunta el propio usuario, con sus calorías' },
             { name: 'My body weight', description: 'Peso corporal que apunta el propio usuario' },
+            { name: 'My body measurements', description: 'Medidas corporales que apunta el propio usuario' },
             { name: 'My workouts', description: 'Rutinas del propio usuario: crea, ve y toca solo las suyas' }
         ],
         // Por defecto todas las rutas piden el token (el candado de Swagger).
@@ -312,6 +333,8 @@ const swaggerDocument = swaggerJsdoc({
                 BodyWeightInput: bodyWeightInput,
                 FriendInput: friendInput,
                 BodyWeight: bodyWeightSchema,
+                BodyMeasurementInput: bodyMeasurementInput,
+                BodyMeasurement: bodyMeasurementSchema,
                 Session: sessionSchema
             },
             responses: {

@@ -9,6 +9,7 @@ import { DAYS_OF_WEEK } from '../models/Workout';
 import { MEAL_TIMES } from '../models/Meal';
 import { IUser, USER_ROLES, USERNAME_PATTERN } from '../models/User';
 import { checkPassword } from '../utils/passwordRules';
+import { MEASURES } from '../models/BodyMeasurement';
 
 // Regla de contraseña segura para Joi: usa checkPassword y, si el body trae nombre o email,
 // tambien comprueba que la contraseña no los contenga
@@ -55,6 +56,9 @@ const validDay = (value: string, helpers: Joi.CustomHelpers) => {
 
     return value;
 };
+
+// Las cinco medidas del cuerpo, cada una entre 10 y 300 cm. Ninguna es obligatoria por si sola
+const bodyMeasures = Object.fromEntries(MEASURES.map((name) => [name, Joi.number().min(10).max(300)]));
 
 // Parametros que comparten todos los listados: pagina, elementos por pagina y texto a buscar.
 // Joi convierte los textos de la URL ("2") a numero (2) y rellena los valores por defecto.
@@ -210,6 +214,11 @@ const importFile = Joi.object({
             weightKg: Joi.number().greater(0).max(500).required(),
             date: Joi.string().custom(validDay).required()
         }).unknown(true)
+    ),
+
+    // Las medidas corporales, tambien opcionales: al menos una en cada registro
+    bodyMeasurements: Joi.array().items(
+        Joi.object({ ...bodyMeasures, date: Joi.string().custom(validDay).required() }).or(...MEASURES).unknown(true)
     )
 }).unknown(true);
 
@@ -406,6 +415,15 @@ export const Schemas = {
             // El dia del pesaje (AAAA-MM-DD). Opcional: si no se envia, es hoy
             date: Joi.string().custom(validDay).example('2026-12-02')
         })
+    },
+
+    // Validaciones de las medidas corporales que apunta el usuario
+    bodyMeasurement: {
+        create: Joi.object({
+            ...bodyMeasures,
+            // El dia de las medidas (AAAA-MM-DD). Opcional: si no se envia, es hoy
+            date: Joi.string().custom(validDay).example('2026-12-02')
+        }).or(...MEASURES)
     },
 
     // Validaciones relacionadas con los entrenamientos realizados

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import BodyMeasurement, { MEASURES, Measure } from '../models/BodyMeasurement';
 import BodyWeight from '../models/BodyWeight';
 import Exercise, { ExerciseCategory } from '../models/Exercise';
 import User from '../models/User';
@@ -36,11 +37,14 @@ export interface ImportedBodyWeight {
     date: string;
 }
 
+export type ImportedBodyMeasurement = Partial<Record<Measure, number>> & { date: string };
+
 export interface ImportFile {
     profile?: ImportedProfile;
     routines: ImportedRoutine[];
     sessions?: ImportedSession[];
     bodyWeights?: ImportedBodyWeight[];
+    bodyMeasurements?: ImportedBodyMeasurement[];
 }
 
 // Lo que se devuelve al terminar: cuantas cosas nuevas se han guardado de cada tipo
@@ -48,6 +52,7 @@ export interface ImportResult {
     routines: number;
     sessions: number;
     bodyWeights: number;
+    bodyMeasurements: number;
 }
 
 // El id de un ejercicio del entrenamiento, venga como texto o como objeto con _id
@@ -180,7 +185,26 @@ export const importMyData = async (file: ImportFile, userId: string): Promise<Im
         importedWeights++;
     }
 
-    return { routines, sessions: importedSessions, bodyWeights: importedWeights };
+    // Unas medidas ya guardadas son las del mismo dia con los mismos centimetros: no se repiten
+    let importedMeasurements = 0;
+
+    for (const measurement of file.bodyMeasurements ?? []) {
+
+        // Solo las medidas y el dia: el id y el dueño del archivo se ignoran. null busca "no la tiene"
+        const values = Object.fromEntries(MEASURES.map((name) => [name, measurement[name] ?? null]));
+
+        if (await BodyMeasurement.exists({ owner, date: measurement.date, isDeleted: false, ...values })) {
+            continue;
+        }
+
+        const filled = Object.fromEntries(Object.entries(values).filter(([, value]) => value !== null));
+
+        await BodyMeasurement.create({ owner, date: measurement.date, ...filled });
+
+        importedMeasurements++;
+    }
+
+    return { routines, sessions: importedSessions, bodyWeights: importedWeights, bodyMeasurements: importedMeasurements };
 
 };
 

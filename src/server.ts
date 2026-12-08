@@ -22,6 +22,7 @@ import progressRoutes from './routes/Progress';
 import foodRoutes from './routes/Food';
 import mealRoutes from './routes/Meal';
 import bodyWeightRoutes from './routes/BodyWeight';
+import bodyMeasurementRoutes from './routes/BodyMeasurement';
 import friendRoutes from './routes/Friend';
 
 import { fillMissingUsernames } from './services/UserService';
@@ -100,6 +101,7 @@ const StartServer = () => {
     router.use('/foods', VerifyToken, foodRoutes);
     router.use('/users/me/meals', VerifyToken, mealRoutes);
     router.use('/users/me/body-weights', VerifyToken, bodyWeightRoutes);
+    router.use('/users/me/body-measurements', VerifyToken, bodyMeasurementRoutes);
     router.use('/users/me/friends', VerifyToken, friendRoutes);
     router.use('/users', VerifyToken, userRoutes);
 
