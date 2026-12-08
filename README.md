@@ -206,7 +206,7 @@ Las fotos y los GIFs de los ejercicios no van en MongoDB: van a un servidor de f
 está en la carpeta [`storage/`](storage/README.md). Es un proyecto aparte, con su propio `package.json` y su propia imagen de Docker.
 En su README está cómo arrancarlo, cómo lo usa la API, cómo meterlo en el compose del VPS y cómo hacer la copia de seguridad.
 
-Las **fotos de los entrenamientos** (`/users/me/sessions/:sessionId/photos`) van a otro bucket, `S3_PRIVATE_BUCKET` (por defecto `user-photos`), que **no** debe estar en `STORAGE_PUBLIC_BUCKETS`: no tienen dirección pública y solo se leen a través de la API con la sesión de su dueño. Si el bucket no existe, la API lo crea al subir la primera foto.
+Las **fotos de los entrenamientos** (`/users/me/sessions/:sessionId/photos`) van a otro bucket, `S3_PRIVATE_BUCKET` (por defecto `user-photos`), que **no** debe estar en `STORAGE_PUBLIC_BUCKETS`: no tienen dirección pública y solo se leen a través de la API con la sesión de su dueño. Si el bucket no existe, la API lo crea al subir la primera foto. Al subirlas se les quitan la ubicación y el resto de metadatos, sin recomprimir la imagen.
 
 ## Importar el catálogo de ejercicios
 
