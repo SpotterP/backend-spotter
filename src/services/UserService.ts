@@ -1,5 +1,6 @@
 import { HydratedDocument } from 'mongoose';
 
+import BodyMeasurement from '../models/BodyMeasurement';
 import BodyWeight from '../models/BodyWeight';
 import Friendship from '../models/Friendship';
 import Meal from '../models/Meal';
@@ -346,13 +347,14 @@ export const deleteMyAccount = async (userId: string, password: string): Promise
     );
 
     // Cascada: lo que era suyo se elimina de verdad. No hay borrado logico para sus datos porque
-    // nadie los va a recuperar, y asi no quedan rutinas, comidas ni pesos de una cuenta que ya no existe.
+    // nadie los va a recuperar, y asi no quedan rutinas, comidas, pesos ni medidas de una cuenta que ya no existe.
     // Las amistades se borran en las dos direcciones, asi desaparece tambien de la lista de sus amigos.
     // Lo de los demas usuarios no se toca: todas las consultas van filtradas por el dueño.
     await Promise.all([
         Workout.deleteMany({ owner: userId }),
         WorkoutSession.deleteMany({ user: userId }),
         BodyWeight.deleteMany({ owner: userId }),
+        BodyMeasurement.deleteMany({ owner: userId }),
         Meal.deleteMany({ user: userId }),
         Friendship.deleteMany({ $or: [{ requester: userId }, { recipient: userId }] })
     ]);

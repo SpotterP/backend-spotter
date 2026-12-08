@@ -199,6 +199,7 @@ router.delete('/hard', RequireRole('ADMIN'), ValidateJoi(Schemas.bulkDelete), co
  *                 routines: { type: array, items: { $ref: '#/components/schemas/Workout' } }
  *                 sessions: { type: array, items: { $ref: '#/components/schemas/Session' } }
  *                 bodyWeights: { type: array, items: { $ref: '#/components/schemas/BodyWeight' } }
+ *                 bodyMeasurements: { type: array, items: { $ref: '#/components/schemas/BodyMeasurement' } }
  *           text/csv:
  *             schema: { type: string }
  *             example: |
@@ -221,8 +222,8 @@ router.get('/me/export', ValidateQuery(Schemas.query.export), controller.exportM
  *       sesión. Todo se guarda a su nombre: el perfil, el id y el dueño que traiga el archivo se ignoran, y
  *       su nombre, su email y su rol no cambian. Una rutina cuyo nombre ya tiene se importa como
  *       "Pierna (2)" y la suya no se toca. Los entrenamientos y los pesos que ya tiene no se repiten: un
- *       entrenamiento es el mismo si empezó y acabó en las mismas fechas, y un peso si es del mismo día con los
- *       mismos kilos. Si el archivo no es de Spotter o nombra un ejercicio que no existe
+ *       entrenamiento es el mismo si empezó y acabó en las mismas fechas, un peso si es del mismo día con los
+ *       mismos kilos y unas medidas si son del mismo día con los mismos centímetros. Si el archivo no es de Spotter o nombra un ejercicio que no existe
  *       responde 422 con el motivo y no se importa nada.
  *     requestBody:
  *       required: true
@@ -235,6 +236,7 @@ router.get('/me/export', ValidateQuery(Schemas.query.export), controller.exportM
  *               routines: { type: array, items: { $ref: '#/components/schemas/Workout' } }
  *               sessions: { type: array, items: { $ref: '#/components/schemas/Session' } }
  *               bodyWeights: { type: array, items: { $ref: '#/components/schemas/BodyWeight' } }
+ *               bodyMeasurements: { type: array, items: { $ref: '#/components/schemas/BodyMeasurement' } }
  *     responses:
  *       200:
  *         description: Cuántas cosas nuevas se han guardado
@@ -246,6 +248,7 @@ router.get('/me/export', ValidateQuery(Schemas.query.export), controller.exportM
  *                 routines: { type: integer, example: 1 }
  *                 sessions: { type: integer, example: 1 }
  *                 bodyWeights: { type: integer, example: 1 }
+ *                 bodyMeasurements: { type: integer, example: 1 }
  *       401: { $ref: '#/components/responses/Unauthorized' }
  *       422: { $ref: '#/components/responses/Unprocessable' }
  */

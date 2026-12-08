@@ -121,7 +121,7 @@ describe('POST /users/me/import (entrenamientos y pesos)', () => {
         const reply = await call(server.baseUrl, 'POST', ROUTE, marta.token, exportFile(sessionAndWeight()));
 
         assert.equal(reply.status, 200, `la importación falló: ${reply.text}`);
-        assert.deepEqual(reply.body, { routines: 1, sessions: 1, bodyWeights: 1 });
+        assert.deepEqual(reply.body, { routines: 1, sessions: 1, bodyWeights: 1, bodyMeasurements: 0 });
 
         const weights = await call(server.baseUrl, 'GET', '/users/me/body-weights', marta.token);
 
@@ -298,7 +298,7 @@ describe('POST /users/me/import (rutinas)', () => {
         const reply = await call(server.baseUrl, 'POST', ROUTE, marta.token, exported.body);
 
         assert.equal(reply.status, 200, `la importación falló: ${reply.text}`);
-        assert.deepEqual(reply.body, { routines: 1, sessions: 0, bodyWeights: 0 });
+        assert.deepEqual(reply.body, { routines: 1, sessions: 0, bodyWeights: 0, bodyMeasurements: 0 });
 
         const me = await call(server.baseUrl, 'GET', '/users/me', marta.token);
 
