@@ -5,7 +5,7 @@ import WorkoutSession, { MAX_SESSION_PHOTOS, PhotoVisibility } from '../models/W
 import StorageService from './StorageService';
 
 // Las fotos de un entrenamiento. El archivo va a un bucket PRIVADO del servidor de ficheros:
-// no tiene direccion publica y solo se lee a traves de la API, con la sesion de su dueño.
+// no tiene direccion publica y solo se lee a traves de la API: su dueño y, si es FRIENDS, sus amigas (FriendSessionService).
 
 const notFound = () => Object.assign(new Error('not found'), { status: 404 });
 
