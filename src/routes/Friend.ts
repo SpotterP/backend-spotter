@@ -160,6 +160,96 @@ router.get('/:friendId/compare', ValidateId('friendId'), ValidateQuery(Schemas.q
 
 /**
  * @openapi
+ * /users/me/friends/{friendId}/sessions:
+ *   get:
+ *     tags: [My friends]
+ *     summary: Los entrenamientos de una amiga
+ *     description: >
+ *       Del más reciente al más antiguo, con paginación. De cada uno salen la fecha, el nombre de la rutina
+ *       (`workoutName`, `null` si no la hubo), los ejercicios con sus series y solo las fotos `FRIENDS`.
+ *       Nunca salen la nota, la valoración, las agujetas ni el email. Es de solo lectura.
+ *       Si no son amigas (o la solicitud está pendiente) responde 404.
+ *     parameters:
+ *       - in: path
+ *         name: friendId
+ *         required: true
+ *         schema: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+ *       - in: query
+ *         name: page
+ *         schema: { type: integer, minimum: 1, default: 1 }
+ *       - in: query
+ *         name: limit
+ *         schema: { type: integer, minimum: 1, maximum: 100, default: 10 }
+ *     responses:
+ *       200: { description: '`friend`, `sessions` y `pagination`' }
+ *       400: { $ref: '#/components/responses/BadRequest' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ *       422: { $ref: '#/components/responses/Unprocessable' }
+ */
+router.get('/:friendId/sessions', ValidateId('friendId'), ValidateQuery(Schemas.query.session), controller.listFriendSessions);
+
+/**
+ * @openapi
+ * /users/me/friends/{friendId}/sessions/{sessionId}:
+ *   get:
+ *     tags: [My friends]
+ *     summary: Un entrenamiento de una amiga
+ *     description: Lo mismo que en la lista. Si no son amigas o el entrenamiento no es suyo, 404.
+ *     parameters:
+ *       - in: path
+ *         name: friendId
+ *         required: true
+ *         schema: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+ *       - in: path
+ *         name: sessionId
+ *         required: true
+ *         schema: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+ *     responses:
+ *       200: { description: '`friend` y `session`' }
+ *       400: { $ref: '#/components/responses/BadRequest' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ */
+router.get('/:friendId/sessions/:sessionId', ValidateId('friendId'), ValidateId('sessionId'), controller.getFriendSession);
+
+/**
+ * @openapi
+ * /users/me/friends/{friendId}/sessions/{sessionId}/photos/{photoId}:
+ *   get:
+ *     tags: [My friends]
+ *     summary: La imagen de una foto que mi amiga ha compartido
+ *     description: Solo las fotos `FRIENDS`. Una foto `ONLY_ME` responde 404, como si no existiera.
+ *     parameters:
+ *       - in: path
+ *         name: friendId
+ *         required: true
+ *         schema: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+ *       - in: path
+ *         name: sessionId
+ *         required: true
+ *         schema: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+ *       - in: path
+ *         name: photoId
+ *         required: true
+ *         schema: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+ *     responses:
+ *       200:
+ *         description: La imagen
+ *         content:
+ *           image/jpeg: { schema: { type: string, format: binary } }
+ *           image/png: { schema: { type: string, format: binary } }
+ *       400: { $ref: '#/components/responses/BadRequest' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ */
+router.get('/:friendId/sessions/:sessionId/photos/:photoId', ValidateId('friendId'), ValidateId('sessionId'), ValidateId('photoId'), controller.readFriendPhoto);
+
+/**
+ * @openapi
  * /users/me/friends/{friendId}:
  *   delete:
  *     tags: [My friends]
