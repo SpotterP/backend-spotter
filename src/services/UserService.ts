@@ -12,6 +12,7 @@ import { verifyPassword } from '../utils/password';
 import { MEDIA_EXTENSIONS } from './ExerciseService';
 import * as StorageService from './StorageService';
 import { buildPageInfo, buildSort, escapeRegex, getSkip } from '../utils/pagination';
+import SessionPhotoService from './SessionPhotoService';
 
 // Datos que hacen falta para crear un usuario.
 // El nombre, el email y la contraseña son obligatorios; el rol es opcional
@@ -350,6 +351,9 @@ export const deleteMyAccount = async (userId: string, password: string): Promise
     // nadie los va a recuperar, y asi no quedan rutinas, comidas, pesos ni medidas de una cuenta que ya no existe.
     // Las amistades se borran en las dos direcciones, asi desaparece tambien de la lista de sus amigos.
     // Lo de los demas usuarios no se toca: todas las consultas van filtradas por el dueño.
+    // Las fotos de sus entrenamientos, antes de borrar los entrenamientos que dicen como se llaman
+    await SessionPhotoService.deleteAllPhotos(userId);
+
     await Promise.all([
         Workout.deleteMany({ owner: userId }),
         WorkoutSession.deleteMany({ user: userId }),

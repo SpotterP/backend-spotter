@@ -42,6 +42,44 @@ export interface ISoreness {
 
 }
 
+// Quien puede ver una foto: solo su dueño (por defecto) o tambien sus amigas
+export const PHOTO_VISIBILITIES = ['ONLY_ME', 'FRIENDS'] as const;
+
+export type PhotoVisibility = (typeof PHOTO_VISIBILITIES)[number];
+
+export const MAX_SESSION_PHOTOS = 5;
+
+// Una foto del entrenamiento. El archivo esta en el servidor de ficheros, con el nombre `key`
+export interface ISessionPhoto {
+
+    _id: mongoose.Types.ObjectId;
+
+    key: string;
+
+    contentType: string;
+
+    visibility: PhotoVisibility;
+
+    createdAt: Date;
+
+}
+
+// El nombre del archivo es cosa del servidor: nunca sale en las respuestas
+const hideKey = (_doc: unknown, ret: Record<string, unknown>) => {
+    delete ret.key;
+    return ret;
+};
+
+const PhotoSchema = new Schema(
+    {
+        key: { type: String, required: true },
+        contentType: { type: String, required: true },
+        visibility: { type: String, enum: PHOTO_VISIBILITIES, default: 'ONLY_ME' },
+        createdAt: { type: Date, default: Date.now }
+    },
+    { toJSON: { transform: hideKey }, toObject: { transform: hideKey } }
+);
+
 // Definimos los datos que puede tener un entrenamiento realizado
 export interface IWorkoutSession {
 
@@ -64,6 +102,9 @@ export interface IWorkoutSession {
 
     // Los grupos que le dolian al terminar. Solo salen los que tienen molestia: sin molestias va vacio
     soreness: ISoreness[];
+
+    // Hasta 5 fotos. Los entrenamientos antiguos se leen con la lista vacia
+    photos: ISessionPhoto[];
 
 }
 
@@ -96,6 +137,8 @@ const WorkoutSessionSchema: Schema = new Schema(
                 level: { type: Number, required: true, min: 1, max: 5, validate: Number.isInteger }
             }
         ],
+
+        photos: [PhotoSchema],
 
         // Cada ejercicio lleva sus series. _id: false porque no necesitan id propio
         exercises: [

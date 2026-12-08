@@ -26,6 +26,7 @@ const { swagger: sessionInput } = j2s(Schemas.session.create);
 const { swagger: mealInput } = j2s(Schemas.meal.create);
 const { swagger: bodyWeightInput } = j2s(Schemas.bodyWeight.create);
 const { swagger: bodyMeasurementInput } = j2s(Schemas.bodyMeasurement.create);
+const { swagger: sessionPhotoUpdate } = j2s(Schemas.sessionPhoto.update);
 const { swagger: friendInput } = j2s(Schemas.friend.create);
 
 // Lo que devuelve la API no es igual a lo que se envía: lleva el _id, las fechas que
@@ -93,6 +94,16 @@ const populatedWorkoutSchema = {
 
 // Un entrenamiento guardado lleva el usuario, la rutina (si la hay) y las fechas. Al leerlo,
 // cada ejercicio sale entero (populate) con sus series.
+const sessionPhotoSchema = {
+    type: 'object',
+    properties: {
+        _id: { type: 'string', example: '6ab3f2fe9c500204a7d5f8d1' },
+        contentType: { type: 'string', example: 'image/jpeg' },
+        visibility: { type: 'string', enum: ['ONLY_ME', 'FRIENDS'], example: 'ONLY_ME' },
+        createdAt: { type: 'string', example: '2026-12-02T19:10:00.000Z' }
+    }
+};
+
 const sessionSchema = {
     type: 'object',
     properties: {
@@ -103,6 +114,7 @@ const sessionSchema = {
         ...sessionInput.properties,
         // Calorias estimadas (MET x peso x horas). Es null si el usuario no ha puesto su peso
         caloriesBurned: { type: 'integer', nullable: true, example: 310 },
+        photos: { type: 'array', items: sessionPhotoSchema },
         exercises: {
             type: 'array',
             items: {
@@ -335,7 +347,9 @@ const swaggerDocument = swaggerJsdoc({
                 BodyWeight: bodyWeightSchema,
                 BodyMeasurementInput: bodyMeasurementInput,
                 BodyMeasurement: bodyMeasurementSchema,
-                Session: sessionSchema
+                Session: sessionSchema,
+                SessionPhoto: sessionPhotoSchema,
+                SessionPhotoUpdate: sessionPhotoUpdate
             },
             responses: {
                 LoginOk: okResponse(
