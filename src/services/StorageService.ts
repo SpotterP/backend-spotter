@@ -1,4 +1,4 @@
-import { DeleteObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { CreateBucketCommand, DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { config } from '../config/config';
 
 // Habla con el servidor de ficheros de Spotter, que entiende el protocolo S3: el mismo SDK sirve
@@ -66,4 +66,42 @@ export const deleteObject = async (key: string): Promise<void> => {
 
 };
 
-export default { uploadObject, deleteObject, publicUrl, keyFromUrl };
+// ---- Archivos privados (las fotos de los usuarios): sin direccion publica ----
+
+export const uploadPrivate = async (key: string, body: Buffer, contentType: string): Promise<void> => {
+
+    const put = () => getClient().send(new PutObjectCommand({
+        Bucket: config.storage.privateBucket,
+        Key: key,
+        Body: body,
+        ContentType: contentType
+    }));
+
+    try {
+        await put();
+    } catch (error) {
+
+        if ((error as Error).name !== 'NoSuchBucket') {
+            throw error;
+        }
+
+        // La primera foto de una instalacion: se crea el bucket, que nace privado
+        await getClient().send(new CreateBucketCommand({ Bucket: config.storage.privateBucket }));
+        await put();
+    }
+};
+
+export const readPrivate = async (key: string): Promise<Buffer> => {
+
+    const result = await getClient().send(new GetObjectCommand({ Bucket: config.storage.privateBucket, Key: key }));
+
+    return Buffer.from(await result.Body!.transformToByteArray());
+};
+
+export const deletePrivate = async (key: string): Promise<void> => {
+
+    await getClient().send(new DeleteObjectCommand({ Bucket: config.storage.privateBucket, Key: key }));
+
+};
+
+export default { uploadObject, deleteObject, publicUrl, keyFromUrl, uploadPrivate, readPrivate, deletePrivate };

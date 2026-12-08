@@ -3,6 +3,8 @@ import controller from '../controllers/Session';
 
 import { Schemas, ValidateId, ValidateJoi, ValidateQuery } from '../middleware/Joi';
 import { RequireRole } from '../middleware/RequireRole';
+import photos from '../controllers/SessionPhoto';
+import uploadSessionPhoto from '../middleware/UploadSessionPhoto';
 
 // Rutas de los entrenamientos realizados del propio usuario. Se montan en /users/me/sessions
 // (ver server.ts), antes que /users para que "me" no se confunda con un :userId.
@@ -154,5 +156,100 @@ router.get('/days', ValidateQuery(Schemas.query.sessionDays), controller.listDay
  *       404: { $ref: '#/components/responses/NotFound' }
  */
 router.get('/:sessionId', ValidateId('sessionId'), controller.readSession);
+
+/**
+ * @openapi
+ * /users/me/sessions/{sessionId}/photos:
+ *   post:
+ *     tags: [My sessions]
+ *     summary: Añade una foto a un entrenamiento mío
+ *     description: >
+ *       JPG o PNG de hasta 10 MB en el campo `file`, y `visibility` (ONLY_ME por defecto, o FRIENDS).
+ *       Un entrenamiento admite 5 fotos: la sexta responde 409.
+ *     parameters:
+ *       - in: path
+ *         name: sessionId
+ *         required: true
+ *         schema: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         multipart/form-data:
+ *           schema:
+ *             type: object
+ *             required: [file]
+ *             properties:
+ *               file: { type: string, format: binary }
+ *               visibility: { type: string, enum: [ONLY_ME, FRIENDS] }
+ *     responses:
+ *       201:
+ *         description: La foto guardada
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 photo: { $ref: '#/components/schemas/SessionPhoto' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ *       409: { $ref: '#/components/responses/Conflict' }
+ *       422: { $ref: '#/components/responses/Unprocessable' }
+ * /users/me/sessions/{sessionId}/photos/{photoId}:
+ *   parameters:
+ *     - in: path
+ *       name: sessionId
+ *       required: true
+ *       schema: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+ *     - in: path
+ *       name: photoId
+ *       required: true
+ *       schema: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+ *   get:
+ *     tags: [My sessions]
+ *     summary: Descarga una foto mía
+ *     description: La imagen. No hay dirección pública, hace falta la sesión de su dueño.
+ *     responses:
+ *       200:
+ *         description: La imagen
+ *         content:
+ *           image/jpeg: { schema: { type: string, format: binary } }
+ *           image/png: { schema: { type: string, format: binary } }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ *   patch:
+ *     tags: [My sessions]
+ *     summary: Cambia quién ve una foto
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema: { $ref: '#/components/schemas/SessionPhotoUpdate' }
+ *     responses:
+ *       200:
+ *         description: La foto cambiada
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 photo: { $ref: '#/components/schemas/SessionPhoto' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ *       422: { $ref: '#/components/responses/Unprocessable' }
+ *   delete:
+ *     tags: [My sessions]
+ *     summary: Borra una foto mía
+ *     responses:
+ *       204: { description: La foto y su archivo se han borrado }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ */
+const photoIds = [ValidateId('sessionId'), ValidateId('photoId')];
+
+router.post('/:sessionId/photos', ValidateId('sessionId'), uploadSessionPhoto, ValidateJoi(Schemas.sessionPhoto.upload), photos.addPhoto);
+router.get('/:sessionId/photos/:photoId', ...photoIds, photos.readPhoto);
+router.patch('/:sessionId/photos/:photoId', ...photoIds, ValidateJoi(Schemas.sessionPhoto.update), photos.setVisibility);
+router.delete('/:sessionId/photos/:photoId', ...photoIds, photos.removePhoto);
 
 export = router;

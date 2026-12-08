@@ -4,7 +4,7 @@ import { config } from '../config/config';
 import { NextFunction, Request, Response } from 'express';
 
 import { EXERCISE_CATEGORIES,  IExercise } from '../models/Exercise';
-import { SET_TYPES } from '../models/WorkoutSession';
+import { SET_TYPES, PHOTO_VISIBILITIES } from '../models/WorkoutSession';
 import { DAYS_OF_WEEK } from '../models/Workout';
 import { MEAL_TIMES } from '../models/Meal';
 import { IUser, USER_ROLES, USERNAME_PATTERN } from '../models/User';
@@ -424,6 +424,13 @@ export const Schemas = {
             // El dia de las medidas (AAAA-MM-DD). Opcional: si no se envia, es hoy
             date: Joi.string().custom(validDay).example('2026-12-02')
         }).or(...MEASURES)
+    },
+
+    // Quien ve una foto de un entrenamiento
+    sessionPhoto: {
+        // Va junto al archivo; si no se envia, solo la ve su dueño
+        upload: Joi.object({ visibility: Joi.string().valid(...PHOTO_VISIBILITIES) }),
+        update: Joi.object({ visibility: Joi.string().valid(...PHOTO_VISIBILITIES).required().example('FRIENDS') })
     },
 
     // Validaciones relacionadas con los entrenamientos realizados
