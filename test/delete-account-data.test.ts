@@ -4,6 +4,7 @@ import { after, before, describe, it } from 'node:test';
 
 import { countRawDocuments, insertRawDocument, readRawUser, startTestServer, TestServer } from './helper/server';
 import { startS3Double, S3Double } from './helper/s3';
+import { jpeg } from './helper/images';
 
 // Tests del borrado real de los datos al eliminar la cuenta (DELETE /users/me), por HTTP contra la API
 // de verdad: comidas, amistades, foto y datos personales. Lo de otras personas no se tiene que tocar.
@@ -50,7 +51,7 @@ const createUser = async (name: string) => {
 const subirFoto = async (user: Json) => {
     const form = new FormData();
 
-    form.append('file', new Blob([new Uint8Array(Buffer.alloc(1024, 1))], { type: 'image/jpeg' }), 'foto.jpg');
+    form.append('file', new Blob([new Uint8Array(jpeg())], { type: 'image/jpeg' }), 'foto.jpg');
 
     const response = await fetch(`${server.baseUrl}/users/me/avatar`, { method: 'PUT', headers: { Authorization: `Bearer ${user.token}` }, body: form });
 

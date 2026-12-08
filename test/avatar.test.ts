@@ -3,6 +3,7 @@ import { after, before, describe, it } from 'node:test';
 
 import { startTestServer, TestServer } from './helper/server';
 import { startS3Double, S3Double } from './helper/s3';
+import { jpeg, png, pngChunk, PNG_START } from './helper/images';
 
 // Tests de la foto de perfil (`avatarUrl`) por HTTP contra la API de verdad, con un servidor de ficheros de mentira.
 
@@ -94,7 +95,7 @@ const MB = 1024 * 1024;
 describe('PUT /users/me/avatar', () => {
     it('Marta sube un JPG de 1 MB: queda en el servidor de ficheros y en su perfil', async () => {
         const token = await registrar('Marta Foto', 'marta.foto@example.com');
-        const reply = await putAvatar(token, Buffer.alloc(1 * MB, 1));
+        const reply = await putAvatar(token, jpeg(1 * MB));
 
         assert.equal(reply.status, 200, `la subida falló: ${JSON.stringify(reply.body)}`);
 
@@ -153,8 +154,8 @@ describe('PUT /users/me/avatar', () => {
 
     it('subir otra foto sustituye la anterior y la borra del servidor de ficheros', async () => {
         const token = await registrar('Marta Cambia', 'marta.cambia@example.com');
-        const first = await putAvatar(token, Buffer.alloc(1024, 1), 'a.jpg', 'image/jpeg');
-        const second = await putAvatar(token, Buffer.alloc(2048, 2), 'b.png', 'image/png');
+        const first = await putAvatar(token, jpeg(), 'a.jpg', 'image/jpeg');
+        const second = await putAvatar(token, png(2048), 'b.png', 'image/png');
 
         assert.equal(second.status, 200, `el cambio falló: ${JSON.stringify(second.body)}`);
 
@@ -170,7 +171,7 @@ describe('PUT /users/me/avatar', () => {
         const una = await registrar('Una', 'una@example.com');
         const otra = await registrar('Otra', 'otra@example.com');
 
-        await putAvatar(una, Buffer.alloc(1024, 1));
+        await putAvatar(una, jpeg());
 
         const profile = await call(server.baseUrl, 'GET', '/users/me', otra);
 
@@ -178,10 +179,76 @@ describe('PUT /users/me/avatar', () => {
     });
 });
 
+// Un bloque de WebP: nombre, longitud y datos (con relleno si es impar)
+const webpChunk = (type: string, data: Buffer) => {
+    const length = Buffer.alloc(4);
+
+    length.writeUInt32LE(data.length);
+
+    return Buffer.concat([Buffer.from(type, 'latin1'), length, data, Buffer.alloc(data.length % 2)]);
+};
+
+const webp = (...chunks: Buffer[]) => {
+    const body = Buffer.concat([Buffer.from('WEBP', 'latin1'), ...chunks]);
+
+    return webpChunk('RIFF', body);
+};
+
+describe('La foto de perfil sin datos escondidos', () => {
+    const saved = (reply: Reply) => double.object(keyOf(reply.body.user.avatarUrl))!;
+
+    it('quita la ubicación de un JPG y de un PNG', async () => {
+        const token = await registrar('Marta Casa', 'marta.casa@example.com');
+        const clean = jpeg();
+        const exif = Buffer.concat([Buffer.from([0xff, 0xe1, 0x00, 0x0b]), Buffer.from('GPS 41.27', 'latin1')]);
+        const first = await putAvatar(token, Buffer.concat([clean.subarray(0, 2), exif, clean.subarray(2)]));
+
+        assert.equal(first.status, 200, JSON.stringify(first.body));
+        assert.deepEqual(saved(first), clean);
+
+        const second = await putAvatar(token, Buffer.concat([PNG_START, pngChunk('tEXt', Buffer.from('GPS')), png().subarray(8)]), 'a.png', 'image/png');
+
+        assert.deepEqual(saved(second), png());
+    });
+
+    it('quita el EXIF y el XMP de un WebP, y apaga el aviso de la cabecera', async () => {
+        const token = await registrar('Marta Webp', 'marta.webp@example.com');
+        const header = (flags: number) => webpChunk('VP8X', Buffer.from([flags, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
+        const image = webpChunk('VP8 ', Buffer.from([1, 2, 3]));
+        const dirty = webp(header(0x0c), image, webpChunk('EXIF', Buffer.from('GPS 41')), webpChunk('XMP ', Buffer.from('GPS')));
+        const reply = await putAvatar(token, dirty, 'a.webp', 'image/webp');
+
+        assert.equal(reply.status, 200, JSON.stringify(reply.body));
+        assert.deepEqual(saved(reply), webp(header(0), image));
+    });
+
+    it('un PNG con nombre de JPG se guarda como PNG', async () => {
+        const token = await registrar('Marta Nombre', 'marta.nombre@example.com');
+        const reply = await putAvatar(token, png(), 'foto.jpg', 'image/jpeg');
+
+        assert.equal(reply.status, 200, JSON.stringify(reply.body));
+        assert.equal(double.contentType(keyOf(reply.body.user.avatarUrl)), 'image/png');
+        assert.ok(reply.body.user.avatarUrl.endsWith('.png'));
+    });
+
+    it('un archivo roto responde 422 y deja la foto de antes', async () => {
+        const token = await registrar('Marta Rota', 'marta.rota@example.com');
+        const first = await putAvatar(token, jpeg());
+
+        for (const broken of [Buffer.from('esto no es una imagen'), Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]), webp()]) {
+            assert.equal((await putAvatar(token, broken)).status, 422);
+        }
+
+        const profile = await call(server.baseUrl, 'GET', '/users/me', token);
+
+        assert.equal(profile.body.user.avatarUrl, first.body.user.avatarUrl);
+    });
+});
+
 describe('DELETE /users/me/avatar', () => {
     it('quita la foto: 204, el perfil vuelve a null y el archivo se borra', async () => {
         const token = await registrar('Marta Quita', 'marta.quita@example.com');
-        const uploaded = await putAvatar(token, Buffer.alloc(1024, 1));
+        const uploaded = await putAvatar(token, jpeg());
         const url: string = uploaded.body.user.avatarUrl;
 
         const reply = await call(server.baseUrl, 'DELETE', '/users/me/avatar', token);
