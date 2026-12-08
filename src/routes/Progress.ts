@@ -65,7 +65,9 @@ router.get('/', controller.readProgress);
  *       más peso (con el mismo peso, la de más repeticiones; si siguen empatadas, la más antigua). `totalVolume` es la
  *       suma de repeticiones x peso de todas sus series. `points` tiene un punto por entrenamiento, del más antiguo al más
  *       reciente, con la fecha de inicio del entrenamiento. Un entrenamiento donde el ejercicio salió sin ninguna serie no
- *       cuenta. Si el usuario nunca ha hecho el ejercicio, responde 200 con todo a 0, `bestSet` null y `points` vacío.
+ *       cuenta. `estimatedOneRepMax` (del ejercicio y de cada punto) es el 1RM estimado con la fórmula de Epley,
+ *       peso x (1 + repeticiones / 30), con un decimal: se toma la serie que da más, con 1 repetición es el propio peso
+ *       y las series de más de 12 repeticiones y las de calentamiento no cuentan (0 si no hay ninguna que valga). Si el usuario nunca ha hecho el ejercicio, responde 200 con todo a 0, `bestSet` null y `points` vacío.
  *       Si el ejercicio no existe en el catálogo (o está borrado), 404.
  *     parameters:
  *       - in: path
@@ -97,6 +99,7 @@ router.get('/', controller.readProgress);
  *                         reps: { type: integer, example: 5 }
  *                         weight: { type: number, example: 80 }
  *                         date: { type: string, format: date-time }
+ *                     estimatedOneRepMax: { type: number, example: 93.3 }
  *                     totalVolume: { type: number, example: 5400 }
  *                     totalSets: { type: integer, example: 12 }
  *                     sessions: { type: integer, example: 3 }
@@ -109,6 +112,7 @@ router.get('/', controller.readProgress);
  *                           sets: { type: integer, example: 4 }
  *                           maxWeight: { type: number, example: 75 }
  *                           volume: { type: number, example: 1800 }
+ *                           estimatedOneRepMax: { type: number, example: 87.5 }
  *       400: { $ref: '#/components/responses/BadRequest' }
  *       401: { $ref: '#/components/responses/Unauthorized' }
  *       403: { $ref: '#/components/responses/Forbidden' }
