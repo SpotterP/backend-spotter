@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import BodyWeight from '../models/BodyWeight';
 import Exercise, { ExerciseCategory } from '../models/Exercise';
+import User from '../models/User';
 import Workout, { DayOfWeek } from '../models/Workout';
 import WorkoutSession, { SetType } from '../models/WorkoutSession';
 import { assertUserExists } from '../utils/references';
@@ -26,12 +27,17 @@ export interface ImportedSession {
     exercises?: { exercise: string | { _id: string }; sets?: { reps: number; weight: number; type?: SetType }[] }[];
 }
 
+export interface ImportedProfile {
+    weeklyGoal?: number;
+}
+
 export interface ImportedBodyWeight {
     weightKg: number;
     date: string;
 }
 
 export interface ImportFile {
+    profile?: ImportedProfile;
     routines: ImportedRoutine[];
     sessions?: ImportedSession[];
     bodyWeights?: ImportedBodyWeight[];
@@ -92,6 +98,11 @@ export const importMyData = async (file: ImportFile, userId: string): Promise<Im
         if (found !== exerciseIds.length) {
             throw unprocessable('El archivo trae un ejercicio que no existe');
         }
+    }
+
+    // El objetivo semanal del archivo pasa al perfil. Lo demas del perfil no se importa
+    if (file.profile?.weeklyGoal) {
+        await User.updateOne({ _id: owner }, { weeklyGoal: file.profile.weeklyGoal });
     }
 
     // Los nombres que ya tiene, para no chocar con ellos (el indice unico del nombre es por usuario)

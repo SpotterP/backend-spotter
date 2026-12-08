@@ -1,6 +1,7 @@
 import { Types } from 'mongoose';
 
 import { EXERCISE_CATEGORIES } from '../models/Exercise';
+import User from '../models/User';
 import WorkoutSession, { isWorkingSet } from '../models/WorkoutSession';
 
 // Resultado del progreso: lo que devuelve GET /users/me/progress
@@ -202,8 +203,13 @@ export const getPeriodMuscles = async (userId: string, from: Date, to: Date): Pr
 
 // Resumen del progreso: lo que devuelve GET /users/me/progress/summary
 export type ProgressSummary = {
-    // Dias seguidos con al menos un entrenamiento
+    // Dias seguidos con al menos un entrenamiento (los clientes nuevos ensenan weeklyStreak)
     streak: number;
+    // Semanas seguidas en las que ha cumplido su objetivo de entrenos
+    weeklyStreak: number;
+    // Entrenos de la semana en curso y el objetivo semanal del usuario
+    weekSessions: number;
+    weeklyGoal: number;
     // El mejor peso de cada ejercicio, con la fecha en que lo levanto
     records: { exercise: { _id: string; name: string }; weight: number; date: Date }[];
     // Lo levantado cada semana (lunes a domingo, en UTC), de la mas antigua a la mas reciente
@@ -236,14 +242,40 @@ const countStreak = (trainedDays: Set<string>, today: Date) => {
     return streak;
 };
 
+// Cuenta las semanas seguidas (lunes a domingo) con al menos "goal" entrenamientos.
+// La semana en curso cuenta si ya ha cumplido el objetivo, pero no rompe la racha mientras no acabe.
+const countWeeklyStreak = (sessionsByWeek: Map<string, number>, goal: number, today: Date) => {
+
+    const week = new Date(mondayOf(today));
+    let streak = 0;
+
+    if ((sessionsByWeek.get(week.toISOString().slice(0, 10)) ?? 0) >= goal) streak += 1;
+
+    week.setTime(week.getTime() - 7 * DAY);
+
+    while ((sessionsByWeek.get(week.toISOString().slice(0, 10)) ?? 0) >= goal) {
+        streak += 1;
+        week.setTime(week.getTime() - 7 * DAY);
+    }
+
+    return streak;
+
+};
+
 // Racha, records por ejercicio y volumen por semana del usuario.
 // Solo se piden los entrenamientos del usuario, asi nunca se cuentan los de otros.
 export const getSummary = async (userId: string, today: Date = new Date()): Promise<ProgressSummary> => {
 
     const sessions = await WorkoutSession.find({ user: userId }).sort({ startedAt: 1, _id: 1 }).populate('exercises.exercise');
 
+    // El objetivo semanal del usuario (3 si no lo ha cambiado)
+    const user = await User.findById(userId).select('weeklyGoal');
+    const weeklyGoal = user?.weeklyGoal ?? 3;
+
     const days = new Set<string>();
     const weeks = new Map<string, number>();
+    // Cuantos entrenamientos ha hecho cada semana
+    const sessionsByWeek = new Map<string, number>();
     const records = new Map<string, ProgressSummary['records'][number]>();
 
     for (const session of sessions) {
@@ -251,6 +283,7 @@ export const getSummary = async (userId: string, today: Date = new Date()): Prom
         days.add(session.startedAt.toISOString().slice(0, 10));
 
         const week = mondayOf(session.startedAt);
+        sessionsByWeek.set(week, (sessionsByWeek.get(week) ?? 0) + 1);
 
         for (const item of session.exercises) {
 
@@ -278,6 +311,9 @@ export const getSummary = async (userId: string, today: Date = new Date()): Prom
 
     return {
         streak: countStreak(days, today),
+        weeklyStreak: countWeeklyStreak(sessionsByWeek, weeklyGoal, today),
+        weekSessions: sessionsByWeek.get(mondayOf(today)) ?? 0,
+        weeklyGoal,
         // Del peso mas alto al mas bajo
         records: [...records.values()].sort((a, b) => b.weight - a.weight),
         weeks: [...weeks.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([weekStart, volume]) => ({ weekStart, volume: round(volume) }))

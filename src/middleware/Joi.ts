@@ -152,6 +152,9 @@ const workoutUpdate = Joi.object({
 // El archivo que se importa es el que da GET /users/me/export. Solo se exige lo que hace falta para guardar
 // las rutinas; lo demas que traiga (perfil, ids, dueño, fechas) se acepta y se ignora
 const importFile = Joi.object({
+    // Del perfil solo se usa el objetivo semanal; lo demas se ignora
+    profile: Joi.object({ weeklyGoal: Joi.number().integer().min(1).max(7) }).unknown(true),
+
     routines: Joi.array()
         .items(
             Joi.object({
@@ -468,7 +471,9 @@ export const Schemas = {
             // Peso en kg, para calcular las calorias de los entrenamientos
             weightKg: Joi.number().min(20).max(400).example(62),
             // Objetivo de calorias al dia (entero, de 500 a 10000)
-            calorieGoal: Joi.number().integer().min(500).max(10000).example(2500)
+            calorieGoal: Joi.number().integer().min(500).max(10000).example(2500),
+            // Objetivo de entrenos por semana (entero, de 1 a 7)
+            weeklyGoal: Joi.number().integer().min(1).max(7).example(4)
         }).min(1),
 
         // Esquema para cambiar mi contraseña: hay que dar la actual y la nueva, de 8 caracteres o mas
