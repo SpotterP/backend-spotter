@@ -1,9 +1,11 @@
 import multer from 'multer';
 import { NextFunction, Request, RequestHandler, Response } from 'express';
+import stripMetadata, { imageType } from '../library/StripMetadata';
 
 // Recibe el archivo de la foto de perfil. Se guarda en memoria y no en el disco del contenedor:
 // en cuanto se sube al servidor de ficheros, el buffer se tira.
 // Se aceptan JPEG, PNG y WebP de hasta 2 MB. Un GIF no vale para una foto de perfil.
+// Antes de guardarla se le quitan la ubicacion y el resto de datos escondidos.
 
 export const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 
@@ -56,6 +58,20 @@ export const uploadAvatar: RequestHandler = (req: Request, res: Response, next: 
 
             return;
         }
+
+        // Manda el contenido, no el nombre: un PNG llamado .jpg se guarda como PNG
+        const type = imageType(req.file.buffer);
+        const clean = type && stripMetadata(req.file.buffer, type);
+
+        if (!type || !clean) {
+
+            next(Object.assign(new Error('No se pudo leer la imagen: el archivo está dañado'), { status: 422 }));
+
+            return;
+        }
+
+        req.file.mimetype = type;
+        req.file.buffer = clean;
 
         next();
     });

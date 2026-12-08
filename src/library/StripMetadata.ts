@@ -180,6 +180,75 @@ const stripPng = (file: Buffer): Buffer | null => {
     return null;
 };
 
-export const stripMetadata = (file: Buffer, contentType: string): Buffer | null => (contentType === 'image/png' ? stripPng(file) : stripJpeg(file));
+// Los bloques que forman una imagen WebP. El EXIF y el XMP no estan, asi que se quitan
+const WEBP_CHUNKS = new Set(['VP8 ', 'VP8L', 'VP8X', 'ALPH', 'ANIM', 'ANMF', 'ICCP']);
+
+const stripWebp = (file: Buffer): Buffer | null => {
+
+    const parts: Buffer[] = [];
+    let hasImage = false;
+    let at = 12;
+
+    while (at + 8 <= file.length) {
+
+        const type = file.toString('latin1', at, at + 4);
+        const length = file.readUInt32LE(at + 4);
+        // Los bloques de longitud impar llevan un byte de relleno
+        const end = at + 8 + length + (length % 2);
+
+        if (at + 8 + length > file.length) {
+            return null;
+        }
+
+        if (WEBP_CHUNKS.has(type)) {
+
+            const chunk = Buffer.from(file.subarray(at, end));
+
+            // La cabecera ampliada avisa de que hay EXIF o XMP: se apagan esos avisos
+            if (type === 'VP8X' && length > 0) {
+                chunk[8] &= ~0x0c;
+            }
+
+            parts.push(chunk);
+            hasImage ||= type === 'VP8 ' || type === 'VP8L' || type === 'ANMF';
+        }
+
+        at = end;
+    }
+
+    if (!hasImage) {
+        return null;
+    }
+
+    const body = Buffer.concat([Buffer.from('WEBP', 'latin1'), ...parts]);
+    const header = Buffer.alloc(8);
+
+    header.write('RIFF', 'latin1');
+    header.writeUInt32LE(body.length, 4);
+
+    return Buffer.concat([header, body]);
+};
+
+// El tipo de la imagen segun su contenido, que es mas de fiar que el que dice el cliente
+export const imageType = (file: Buffer): 'image/jpeg' | 'image/png' | 'image/webp' | null => {
+
+    if (file[0] === 0xff && file[1] === 0xd8 && file[2] === 0xff) {
+        return 'image/jpeg';
+    }
+
+    if (file.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)) {
+        return 'image/png';
+    }
+
+    return startsWith(file, 'RIFF') && file.toString('latin1', 8, 12) === 'WEBP' ? 'image/webp' : null;
+};
+
+const STRIPPERS: Record<string, (file: Buffer) => Buffer | null> = {
+    'image/jpeg': stripJpeg,
+    'image/png': stripPng,
+    'image/webp': stripWebp
+};
+
+export const stripMetadata = (file: Buffer, contentType: string): Buffer | null => STRIPPERS[contentType]?.(file) ?? null;
 
 export default stripMetadata;
