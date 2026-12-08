@@ -14,6 +14,9 @@ export interface IWorkoutExercise {
 
     reps: number;
 
+    // Opcional: los ejercicios con el mismo numero forman una superserie
+    supersetGroup?: number;
+
 }
 
 // Definimos los datos que puede tener una rutina.
@@ -65,7 +68,8 @@ const WorkoutSchema: Schema = new Schema(
                 _id: false,
                 exercise: { type: Schema.Types.ObjectId, ref: 'Exercise', required: true },
                 sets: { type: Number, required: true, min: 1 },
-                reps: { type: Number, required: true, min: 1 }
+                reps: { type: Number, required: true, min: 1 },
+                supersetGroup: { type: Number, min: 1 }
             }
         ],
 

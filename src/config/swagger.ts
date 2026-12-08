@@ -82,7 +82,8 @@ const populatedWorkoutSchema = {
                 properties: {
                     exercise: exerciseSchema,
                     sets: { type: 'integer', example: 4 },
-                    reps: { type: 'integer', example: 10 }
+                    reps: { type: 'integer', example: 10 },
+                    supersetGroup: { type: 'integer', description: 'Opcional. Los ejercicios con el mismo numero forman una superserie (de 2 a 4)', example: 1 }
                 }
             }
         }
@@ -108,6 +109,7 @@ const sessionSchema = {
                 properties: {
                     exercise: exerciseSchema,
                     sets: { type: 'array', items: { type: 'object', properties: { reps: { type: 'integer', example: 10 }, weight: { type: 'number', example: 60 }, type: { type: 'string', enum: ['NORMAL', 'WARMUP', 'FAILURE', 'DROPSET'], description: 'Tipo de serie. El calentamiento no cuenta para records, logros ni volumen', example: 'NORMAL' }, isRecord: { type: 'boolean', description: 'true si es un record personal: ninguna serie anterior de ese ejercicio tiene a la vez igual o mas peso e iguales o mas repeticiones', example: false } } } },
+                    supersetGroup: { type: 'integer', description: 'Opcional. Los ejercicios con el mismo numero se hicieron en superserie', example: 1 },
                     // Calorias estimadas de este ejercicio. La suma de todos es el caloriesBurned del entrenamiento
                     caloriesBurned: { type: 'integer', nullable: true, example: 186 }
                 }

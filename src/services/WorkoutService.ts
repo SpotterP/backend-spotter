@@ -5,7 +5,7 @@ import { assertExercisesExist, assertUserExists } from '../utils/references';
 
 // Un ejercicio de la rutina tal y como llega en el cuerpo de la peticion: el id del ejercicio
 // del catalogo (texto) y sus series y repeticiones.
-export type WorkoutExerciseInput = { exercise: string; sets: number; reps: number };
+export type WorkoutExerciseInput = { exercise: string; sets: number; reps: number; supersetGroup?: number };
 
 // Datos necesarios para crear una rutina. Solo el nombre es obligatorio; los dias y los ejercicios
 // pueden estar vacios. El dueño no viene en el cuerpo: lo pone el controlador a partir del token.
@@ -19,7 +19,7 @@ export type UpdateWorkoutInput = Partial<Pick<IWorkout, 'name' | 'description' |
 type WorkoutDocument = HydratedDocument<IWorkout>;
 // Convierte los ejercicios del cuerpo (ids como texto) a ObjectId, conservando el orden.
 const toWorkoutExercises = (exercises: WorkoutExerciseInput[]) =>
-    exercises.map(({ exercise, sets, reps }) => ({ exercise: new mongoose.Types.ObjectId(exercise), sets, reps }));
+    exercises.map(({ exercise, sets, reps, supersetGroup }) => ({ exercise: new mongoose.Types.ObjectId(exercise), sets, reps, supersetGroup }));
 
 // Funcion que se encarga de crear una rutina en la base de datos para un dueño.
 // Si el nombre ya existe entre las rutinas no borradas de ese usuario, MongoDB devuelve
