@@ -64,17 +64,27 @@ export type ExerciseStats = {
     maxWeight: number;
     // La serie con mas peso (si hay empate, la de mas repeticiones y, si siguen empatadas, la mas antigua). null si no lo ha hecho nunca
     bestSet: BestSet | null;
+    // Lo que se estima que levantaria a una repeticion (el mas alto de sus series), 0 si no se puede estimar
+    estimatedOneRepMax: number;
     // Suma de repeticiones x peso de todas sus series
     totalVolume: number;
     totalSets: number;
     // En cuantos entrenamientos lo ha hecho
     sessions: number;
     // Un punto por entrenamiento, del mas antiguo al mas reciente
-    points: { date: Date; sets: number; maxWeight: number; volume: number }[];
+    points: { date: Date; sets: number; maxWeight: number; volume: number; estimatedOneRepMax: number }[];
 };
 
 // Quita el ruido de los decimales al sumar (por ejemplo 2.5 x 3 sumado muchas veces)
 const round = (value: number) => Math.round(value * 100) / 100;
+
+// 1RM estimado de una serie con la formula de Epley: peso x (1 + repeticiones / 30), con un decimal.
+// Con una repeticion es el propio peso. Con mas de 12 la formula no es fiable y no se estima (0).
+const oneRepMax = (set: { reps: number; weight: number }) => {
+    if (set.reps > 12) return 0;
+    if (set.reps === 1) return set.weight;
+    return Math.round(set.weight * (1 + set.reps / 30) * 10) / 10;
+};
 
 // Calcula las estadisticas de un ejercicio a partir de los entrenamientos del usuario.
 // Solo se piden los entrenamientos del usuario que llevan ese ejercicio, asi nunca se cuentan los de otros.
@@ -106,7 +116,8 @@ export const getExerciseStats = async (userId: string, exercise: { _id: Types.Ob
             date: session.startedAt,
             sets: sets.length,
             maxWeight: Math.max(...sets.map((set) => set.weight)),
-            volume: round(volume)
+            volume: round(volume),
+            estimatedOneRepMax: Math.max(...sets.map(oneRepMax))
         });
 
         totalVolume += volume;
@@ -127,6 +138,7 @@ export const getExerciseStats = async (userId: string, exercise: { _id: Types.Ob
         exercise: { _id: String(exercise._id), name: exercise.name, category: exercise.category },
         maxWeight: bestSet?.weight ?? 0,
         bestSet,
+        estimatedOneRepMax: Math.max(0, ...points.map((point) => point.estimatedOneRepMax)),
         totalVolume: round(totalVolume),
         totalSets,
         sessions: points.length,
