@@ -87,7 +87,7 @@ describe('resumen del progreso', () => {
         const reply = await summary(nueva);
 
         assert.equal(reply.status, 200);
-        assert.deepEqual(reply.body.summary, { streak: 0, records: [], weeks: [] });
+        assert.deepEqual(reply.body.summary, { streak: 0, weeklyStreak: 0, weekSessions: 0, weeklyGoal: 3, records: [], weeks: [] });
     });
 
     it('sin sesion responde 401 y un ADMIN responde 403', async () => {

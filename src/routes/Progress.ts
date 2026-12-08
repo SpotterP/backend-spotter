@@ -187,7 +187,11 @@ router.get('/muscles', ValidateQuery(Schemas.query.muscles), controller.readMusc
  *       ayer, la racha sigue viva. `records` tiene el mejor peso de cada ejercicio con la fecha en que lo levantó
  *       (con el mismo peso, la más antigua), del peso más alto al más bajo. `weeks` tiene lo levantado cada semana
  *       (repeticiones x peso de todas las series, de lunes a domingo en UTC), de la más antigua a la más reciente;
- *       `weekStart` es el lunes. Sin entrenamientos responde 200 con `streak` 0 y las listas vacías.
+ *       `weekStart` es el lunes. `weeklyStreak` son las semanas seguidas (de lunes a domingo, en UTC) en las que ha
+ *       hecho al menos `weeklyGoal` entrenamientos; la semana en curso cuenta si ya ha cumplido, pero no rompe la
+ *       racha mientras no acabe. `weekSessions` son los entrenamientos de la semana en curso. `weeklyGoal` es el
+ *       objetivo semanal del usuario (3 si no lo ha cambiado). `streak` se mantiene para las apps antiguas.
+ *       Sin entrenamientos responde 200 con `streak` y `weeklyStreak` a 0 y las listas vacías.
  *     responses:
  *       200:
  *         description: El resumen del usuario
@@ -200,6 +204,9 @@ router.get('/muscles', ValidateQuery(Schemas.query.muscles), controller.readMusc
  *                   type: object
  *                   properties:
  *                     streak: { type: integer, example: 3 }
+ *                     weeklyStreak: { type: integer, example: 2 }
+ *                     weekSessions: { type: integer, example: 1 }
+ *                     weeklyGoal: { type: integer, example: 3 }
  *                     records:
  *                       type: array
  *                       items:
