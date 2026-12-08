@@ -110,15 +110,30 @@ const bulkIds = Joi.object({
     ids: Joi.array().items(Joi.string().pattern(OBJECT_ID)).min(1).max(100).unique().required()
 });
 
+// Los ejercicios con el mismo numero forman una superserie
+const supersetGroup = Joi.number().integer().min(1).example(1);
+
 // Un ejercicio de una rutina: id del ejercicio del catalogo y sus series y repeticiones (enteros desde 1)
 const workoutExercise = Joi.object({
     exercise: Joi.string().pattern(OBJECT_ID).required().example('6ab2d1ad9ada2730451295a7'),
     sets: Joi.number().integer().min(1).required().example(4),
-    reps: Joi.number().integer().min(1).required().example(10)
+    reps: Joi.number().integer().min(1).required().example(10),
+    supersetGroup
 });
 
+// Una superserie de una rutina lleva entre 2 y 4 ejercicios
+const checkSupersets: Joi.CustomValidator = (exercises: { supersetGroup?: number }[], helpers) => {
+    const sizes = new Map<number, number>();
+
+    for (const { supersetGroup: group } of exercises) {
+        if (group !== undefined) sizes.set(group, (sizes.get(group) ?? 0) + 1);
+    }
+
+    return [...sizes.values()].every((size) => size >= 2 && size <= 4) ? exercises : helpers.message({ custom: 'Una superserie lleva entre 2 y 4 ejercicios' });
+};
+
 // Lista de ejercicios de una rutina; el orden del array es el orden de la rutina
-const workoutExercises = Joi.array().items(workoutExercise).example([{ exercise: '6ab2d1ad9ada2730451295a7', sets: 4, reps: 10 }]);
+const workoutExercises = Joi.array().items(workoutExercise).custom(checkSupersets).example([{ exercise: '6ab2d1ad9ada2730451295a7', sets: 4, reps: 10 }]);
 
 // Dueño de una rutina: id de un usuario
 const workoutOwner = Joi.string().pattern(OBJECT_ID).example('6ab2d1ad9ada2730451295a7');
@@ -182,7 +197,8 @@ const importFile = Joi.object({
                         Joi.string().pattern(OBJECT_ID),
                         Joi.object({ _id: Joi.string().pattern(OBJECT_ID).required() }).unknown(true)
                     ).required(),
-                    sets: Joi.array().items(Joi.object({ reps: Joi.number().integer().min(1).required(), weight: Joi.number().min(0).required(), type: Joi.string().valid(...SET_TYPES) }).unknown(true))
+                    sets: Joi.array().items(Joi.object({ reps: Joi.number().integer().min(1).required(), weight: Joi.number().min(0).required(), type: Joi.string().valid(...SET_TYPES) }).unknown(true)),
+                    supersetGroup
                 }).unknown(true)
             )
         }).unknown(true)
@@ -429,7 +445,9 @@ export const Schemas = {
                             // Opcional: sin tipo es NORMAL
                             type: Joi.string().valid(...SET_TYPES).example('WARMUP')
                         }))
-                        .required()
+                        .required(),
+                    // En un entrenamiento no se exige la pareja: si Marta se salta un ejercicio, no se envia
+                    supersetGroup
                 })
             )
         })

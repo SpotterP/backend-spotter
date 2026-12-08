@@ -13,7 +13,7 @@ export interface ImportedRoutine {
     name: string;
     description?: string;
     days?: DayOfWeek[];
-    exercises?: { exercise: string; sets: number; reps: number }[];
+    exercises?: { exercise: string; sets: number; reps: number; supersetGroup?: number }[];
 }
 
 // Un entrenamiento del archivo: el ejercicio llega como id o como { _id, name } (asi lo da el export)
@@ -24,7 +24,7 @@ export interface ImportedSession {
     note?: string;
     rating?: number;
     soreness?: { category: ExerciseCategory; level: number }[];
-    exercises?: { exercise: string | { _id: string }; sets?: { reps: number; weight: number; type?: SetType }[] }[];
+    exercises?: { exercise: string | { _id: string }; sets?: { reps: number; weight: number; type?: SetType }[]; supersetGroup?: number }[];
 }
 
 export interface ImportedProfile {
@@ -126,7 +126,7 @@ export const importMyData = async (file: ImportFile, userId: string): Promise<Im
             name,
             description: routine.description,
             days: routine.days ?? [],
-            exercises: (routine.exercises ?? []).map((item) => ({ exercise: item.exercise, sets: item.sets, reps: item.reps }))
+            exercises: (routine.exercises ?? []).map((item) => ({ exercise: item.exercise, sets: item.sets, reps: item.reps, supersetGroup: item.supersetGroup }))
         });
 
         if (routine._id) {
@@ -158,7 +158,8 @@ export const importMyData = async (file: ImportFile, userId: string): Promise<Im
             soreness: session.soreness ?? [],
             exercises: (session.exercises ?? []).map((item) => ({
                 exercise: exerciseIdOf(item.exercise),
-                sets: (item.sets ?? []).map((set) => ({ reps: set.reps, weight: set.weight, type: set.type }))
+                sets: (item.sets ?? []).map((set) => ({ reps: set.reps, weight: set.weight, type: set.type })),
+                supersetGroup: item.supersetGroup
             }))
         });
 

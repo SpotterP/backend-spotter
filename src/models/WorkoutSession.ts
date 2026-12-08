@@ -28,6 +28,9 @@ export interface ISessionExercise {
 
     sets: ISessionSet[];
 
+    // Opcional: los ejercicios con el mismo numero se hicieron en superserie
+    supersetGroup?: number;
+
 }
 
 // Una molestia muscular: el grupo (una categoria de ejercicio) y cuanto duele, de 1 (poco) a 5 (mucho)
@@ -106,7 +109,8 @@ const WorkoutSessionSchema: Schema = new Schema(
                         weight: { type: Number, required: true, min: 0 },
                         type: { type: String, enum: SET_TYPES, default: 'NORMAL' }
                     }
-                ]
+                ],
+                supersetGroup: { type: Number, min: 1 }
             }
         ]
 
