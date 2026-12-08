@@ -10,9 +10,32 @@ type Json = Record<string, any>;
 
 const PASSWORD = 'seminari7-test';
 
-// Los primeros bytes de cada tipo, que es lo que mira la API
-const JPG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
-const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 4, 5, 6]);
+// La foto mas pequeña de cada tipo que la API sabe leer, sin datos escondidos
+const jpegSegment = (marker: number, data: Buffer) => Buffer.concat([Buffer.from([0xff, marker, (data.length + 2) >> 8, (data.length + 2) & 0xff]), data]);
+const pngChunk = (type: string, data: Buffer) => {
+    const length = Buffer.alloc(4);
+
+    length.writeUInt32BE(data.length);
+
+    return Buffer.concat([length, Buffer.from(type, 'latin1'), data, Buffer.alloc(4)]);
+};
+const SOI = Buffer.from([0xff, 0xd8]);
+const EOI = Buffer.from([0xff, 0xd9]);
+const JFIF = jpegSegment(0xe0, Buffer.from('JFIF\0\x01\x02\0\0\x01\0\x01\0\0', 'latin1'));
+const PIXELS = Buffer.concat([jpegSegment(0xda, Buffer.from([1, 1, 0, 0, 63, 0])), Buffer.from([0x12, 0xff, 0x00, 0x34, 0xff, 0xd0, 0x56])]);
+const PNG_START = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const IHDR = pngChunk('IHDR', Buffer.from([0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0]));
+const IDAT = pngChunk('IDAT', Buffer.from([4, 5, 6]));
+const IEND = pngChunk('IEND', Buffer.alloc(0));
+const JPG = Buffer.concat([SOI, JFIF, PIXELS, EOI]);
+const PNG = Buffer.concat([PNG_START, IHDR, IDAT, IEND]);
+
+// Un EXIF como el de un movil: la foto girada (orientacion 6) y un texto con el sitio
+const exif = (orientation: number) => jpegSegment(0xe1, Buffer.concat([
+    Buffer.from('Exif\0\0', 'latin1'),
+    Buffer.from([0x49, 0x49, 0x2a, 0, 8, 0, 0, 0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, orientation, 0, 0, 0, 0, 0, 0, 0]),
+    Buffer.from('GPS 41.2753,1.9869', 'latin1')
+]));
 
 let server: TestServer;
 let double: S3Double;
@@ -175,5 +198,66 @@ describe('Fotos de un entrenamiento', () => {
         assert.ok(before > 1);
         // Solo queda la foto de Dora
         assert.equal(double.keys().length, 1);
+    });
+});
+
+describe('Fotos sin datos escondidos', () => {
+    let nora: Json;
+
+    // Su propia usuaria: los casos de arriba borran la cuenta de Marta
+    before(async () => {
+        nora = await createUser('Nora');
+    });
+
+    const upload = async (file: Buffer, type: string) => {
+        const session = await createSession(nora.token);
+        const reply = await call('POST', photos(session), nora.token, form(file, type));
+
+        if (reply.status !== 201) return { status: reply.status, saved: Buffer.alloc(0) };
+
+        const saved = await call('GET', `${photos(session)}/${reply.body.photo._id}`, nora.token);
+
+        return { status: reply.status, saved: saved.body as Buffer };
+    };
+
+    it('quita de un JPG la ubicación, los comentarios y lo que va detrás de la imagen', async () => {
+        const dirty = Buffer.concat([
+            SOI, JFIF, exif(1),
+            jpegSegment(0xe1, Buffer.from('http://ns.adobe.com/xap/1.0/\0GPS', 'latin1')),
+            jpegSegment(0xed, Buffer.from('Photoshop 3.0\0GPS', 'latin1')),
+            jpegSegment(0xfe, Buffer.from('GPS', 'latin1')),
+            PIXELS, EOI,
+            Buffer.from('video con GPS', 'latin1')
+        ]);
+        const reply = await upload(dirty, 'image/jpeg');
+
+        assert.equal(reply.status, 201);
+        assert.deepEqual(reply.saved, JPG);
+    });
+
+    it('conserva la orientación y nada más del EXIF', async () => {
+        const reply = await upload(Buffer.concat([SOI, JFIF, exif(6), PIXELS, EOI]), 'image/jpeg');
+
+        assert.equal(reply.status, 201);
+        assert.ok(!reply.saved.includes('GPS'));
+
+        const at = reply.saved.indexOf('Exif');
+
+        assert.ok(at > 0);
+        // Un solo dato en el EXIF: la orientacion (0x0112), con el mismo valor
+        assert.deepEqual([...reply.saved.subarray(at + 14, at + 26)], [0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6]);
+    });
+
+    it('quita de un PNG los textos, la fecha y el EXIF', async () => {
+        const dirty = Buffer.concat([PNG_START, IHDR, pngChunk('tEXt', Buffer.from('GPS')), pngChunk('eXIf', Buffer.from('GPS')), pngChunk('tIME', Buffer.alloc(7)), IDAT, IEND, Buffer.from('GPS')]);
+        const reply = await upload(dirty, 'image/png');
+
+        assert.equal(reply.status, 201);
+        assert.deepEqual(reply.saved, PNG);
+    });
+
+    it('rechaza un archivo que empieza como una foto pero está roto', async () => {
+        assert.equal((await upload(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]), 'image/jpeg')).status, 422);
+        assert.equal((await upload(Buffer.from([0x89, 0x50, 0x4e, 0x47, 4, 5, 6]), 'image/png')).status, 422);
     });
 });

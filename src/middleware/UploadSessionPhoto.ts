@@ -1,8 +1,9 @@
 import multer from 'multer';
 import { NextFunction, Request, RequestHandler, Response } from 'express';
+import stripMetadata from '../library/StripMetadata';
 
 // Recibe la foto de un entrenamiento (campo `file`). Se guarda en memoria y de ahi al servidor de ficheros.
-// Solo JPG y PNG, de hasta 10 MB.
+// Solo JPG y PNG, de hasta 10 MB. Antes de guardarla se le quitan la ubicacion y el resto de datos escondidos.
 
 export const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 
@@ -55,6 +56,17 @@ export const uploadSessionPhoto: RequestHandler = (req: Request, res: Response, 
 
             return;
         }
+
+        const clean = stripMetadata(req.file.buffer, req.file.mimetype);
+
+        if (!clean) {
+
+            next(invalid('No se pudo leer la foto: el archivo está dañado'));
+
+            return;
+        }
+
+        req.file.buffer = clean;
 
         next();
     });
