@@ -513,6 +513,8 @@ export const Schemas = {
             email: Joi.string().email().example('marta@example.com'),
             // Peso en kg, para calcular las calorias de los entrenamientos
             weightKg: Joi.number().min(20).max(400).example(62),
+            // Peso objetivo en kg (mismo rango que el peso)
+            weightGoalKg: Joi.number().min(20).max(400).example(75),
             // Objetivo de calorias al dia (entero, de 500 a 10000)
             calorieGoal: Joi.number().integer().min(500).max(10000).example(2500),
             // Objetivo de entrenos por semana (entero, de 1 a 7)

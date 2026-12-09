@@ -278,6 +278,7 @@ router.post('/me/import', ValidateJoi(Schemas.importFile), controller.importMyDa
  *                     name: { type: string, example: Marta }
  *                     email: { type: string, example: marta@example.com }
  *                     role: { type: string, enum: [ADMIN, USER], example: USER }
+ *                     weightGoalKg: { type: number, example: 75, description: 'Peso objetivo en kg, de 20 a 400. No sale si no se ha puesto' }
  *                     calorieGoal: { type: integer, example: 2500, description: 'Objetivo de calorías al día. No sale si no se ha puesto' }
  *                     weeklyGoal: { type: integer, example: 3, description: 'Objetivo de entrenos por semana, de 1 a 7. Vale 3 si no se cambia' }
  *                     avatarUrl: { type: string, nullable: true, example: 'http://localhost:9000/exercise-media/avatar-6ab3f2fe9c500204a7d5f8a1-1764000000000.jpg', description: 'Foto de perfil. Es null si no se ha subido' }
@@ -352,6 +353,7 @@ router.delete('/me', ValidateJoi(Schemas.user.deleteMe), controller.deleteMyAcco
  *                     name: { type: string, example: Marta }
  *                     email: { type: string, example: marta@example.com }
  *                     role: { type: string, enum: [ADMIN, USER], example: USER }
+ *                     weightGoalKg: { type: number, example: 75, description: 'Peso objetivo en kg, de 20 a 400. No sale si no se ha puesto' }
  *                     calorieGoal: { type: integer, example: 2500, description: 'Objetivo de calorías al día. No sale si no se ha puesto' }
  *                     weeklyGoal: { type: integer, example: 3, description: 'Objetivo de entrenos por semana, de 1 a 7. Vale 3 si no se cambia' }
  *                     avatarUrl: { type: string, nullable: true, example: 'http://localhost:9000/exercise-media/avatar-6ab3f2fe9c500204a7d5f8a1-1764000000000.jpg', description: 'Foto de perfil. Es null si no se ha subido' }

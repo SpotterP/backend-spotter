@@ -25,6 +25,9 @@ export interface IUser {
     // Peso del usuario en kg. Es opcional: sirve para calcular las calorias de un entrenamiento.
     weightKg?: number;
 
+    // Peso objetivo en kg. Es opcional: la app y la web lo comparan con el ultimo peso apuntado.
+    weightGoalKg?: number;
+
     // Objetivo de calorias al dia. Es opcional: la app y la web lo comparan con lo que come el usuario.
     calorieGoal?: number;
 
@@ -76,6 +79,9 @@ const UserSchema: Schema = new Schema(
 
         // Peso en kg, opcional. Entre 20 y 400 para evitar errores al escribirlo
         weightKg: { type: Number, min: 20, max: 400 },
+
+        // Peso objetivo en kg, opcional. Mismo rango que el peso
+        weightGoalKg: { type: Number, min: 20, max: 400 },
 
         // Objetivo de calorias al dia, entero y opcional. Entre 500 y 10000 para evitar errores al escribirlo
         calorieGoal: { type: Number, min: 500, max: 10000, validate: Number.isInteger },
