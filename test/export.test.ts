@@ -47,6 +47,11 @@ let server: TestServer;
 let ana: Json; // USER, el que exporta
 let carla: Json; // USER, la otra, para comprobar que no se mezclan
 
+// Las fotos de progreso: dos de Ana (una vieja y una nueva) y una de Carla
+const PHOTO_OLD = '6ab3f2fe9c500204a7d5f001';
+const PHOTO_NEW = '6ab3f2fe9c500204a7d5f002';
+const PHOTO_CARLA = '6ab3f2fe9c500204a7d5f003';
+
 // Crea el usuario por HTTP y devuelve su sesión (token, refreshToken, user)
 const createUser = async (name: string) => {
     const email = `${name.toLowerCase()}.${Date.now()}@example.com`;
@@ -88,6 +93,35 @@ before(async () => {
     assert.equal((await call(server.baseUrl, 'POST', '/users/me/workouts', ana.token, { name: 'Pierna' })).status, 201);
     assert.equal((await call(server.baseUrl, 'POST', '/users/me/body-weights', ana.token, { weightKg: 78.5 })).status, 201);
     await insertSession(ana, 'Sentadilla');
+
+    // Ana tiene dos fotos de progreso y Carla una, por la puerta de atrás: el archivo de la foto no hace falta
+    await insertRawDocument(server.mongoUrl, 'progressphotos', {
+        _id: new mongoose.Types.ObjectId(PHOTO_OLD),
+        owner: new mongoose.Types.ObjectId(ana.user._id),
+        key: `progress-${ana.user._id}-${PHOTO_OLD}.jpg`,
+        contentType: 'image/jpeg',
+        date: '2026-11-01',
+        createdAt: new Date('2026-11-01T10:00:00.000Z'),
+        updatedAt: new Date('2026-11-01T10:00:00.000Z')
+    });
+    await insertRawDocument(server.mongoUrl, 'progressphotos', {
+        _id: new mongoose.Types.ObjectId(PHOTO_NEW),
+        owner: new mongoose.Types.ObjectId(ana.user._id),
+        key: `progress-${ana.user._id}-${PHOTO_NEW}.png`,
+        contentType: 'image/png',
+        date: '2026-11-15',
+        createdAt: new Date('2026-11-15T10:00:00.000Z'),
+        updatedAt: new Date('2026-11-15T10:00:00.000Z')
+    });
+    await insertRawDocument(server.mongoUrl, 'progressphotos', {
+        _id: new mongoose.Types.ObjectId(PHOTO_CARLA),
+        owner: new mongoose.Types.ObjectId(carla.user._id),
+        key: `progress-${carla.user._id}-${PHOTO_CARLA}.jpg`,
+        contentType: 'image/jpeg',
+        date: '2026-11-10',
+        createdAt: new Date('2026-11-10T10:00:00.000Z'),
+        updatedAt: new Date('2026-11-10T10:00:00.000Z')
+    });
 
     assert.equal((await call(server.baseUrl, 'POST', '/users/me/workouts', carla.token, { name: 'Brazo de Carla' })).status, 201);
     assert.equal((await call(server.baseUrl, 'POST', '/users/me/body-weights', carla.token, { weightKg: 62 })).status, 201);
@@ -133,6 +167,23 @@ describe('GET /users/me/export', () => {
         assert.ok(!reply.text.includes(PASSWORD), 'el export lleva la contraseña');
         assert.ok(!reply.text.includes('password'), 'el export lleva el campo password');
         assert.ok(!reply.text.includes('tokenVersion'), 'el export lleva la versión de los tokens');
+    });
+
+    it('trae mis fotos de progreso, de la más reciente a la más antigua, solo con sus datos y sin el archivo', async () => {
+        const reply = await call(server.baseUrl, 'GET', ROUTE, ana.token);
+
+        assert.equal(reply.status, 200, `el export falló: ${reply.text}`);
+        assert.deepEqual(reply.body.progressPhotos, [
+            { _id: PHOTO_NEW, date: '2026-11-15', contentType: 'image/png', createdAt: '2026-11-15T10:00:00.000Z' },
+            { _id: PHOTO_OLD, date: '2026-11-01', contentType: 'image/jpeg', createdAt: '2026-11-01T10:00:00.000Z' }
+        ]);
+
+        // Ni la clave del archivo, ni una dirección, ni el bucket, ni la foto de Carla
+        assert.ok(!reply.text.includes('progress-'), 'el export lleva la clave del archivo');
+        assert.ok(!reply.text.includes('"key"'), 'el export lleva el campo key');
+        assert.ok(!reply.text.includes('http'), 'el export lleva una dirección');
+        assert.ok(!reply.text.toLowerCase().includes('bucket'), 'el export nombra el bucket');
+        assert.ok(!reply.text.includes(PHOTO_CARLA), 'el export de Ana trae la foto de Carla');
     });
 
     it('un formato que no existe responde 422', async () => {

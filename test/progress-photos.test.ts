@@ -164,3 +164,55 @@ describe('Fotos de progreso', () => {
         assert.equal(await stored(), documents);
     });
 });
+
+// Sube una foto y devuelve su id y la clave que se guardo en el servidor de ficheros
+const upload = async (token: string) => {
+    const before = new Set(double.keys());
+    const created = await call('POST', ROUTE, token, form(jpeg(1024), 'image/jpeg'));
+
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+
+    const key = double.keys().find((item) => !before.has(item));
+
+    assert.ok(key, 'no se guardó el archivo');
+
+    return { id: created.body.photo._id as string, key };
+};
+
+describe('Borrar una foto de progreso', () => {
+    it('borro una foto mía: 204, sin registro y sin archivo en el servidor de ficheros', async () => {
+        const photo = await upload(marta.token);
+        const documents = await stored();
+
+        const reply = await call('DELETE', `${ROUTE}/${photo.id}`, marta.token);
+
+        assert.equal(reply.status, 204, JSON.stringify(reply.body));
+        assert.equal(await stored(), documents - 1);
+        assert.equal(double.object(photo.key), undefined, 'el archivo sigue en el servidor de ficheros');
+        assert.equal((await call('GET', `${ROUTE}/${photo.id}`, marta.token)).status, 404);
+        assert.ok(!(await call('GET', ROUTE, marta.token)).body.photos.some((item: Json) => item._id === photo.id));
+    });
+
+    it('la foto de Dora o una que no existe responde 404 y no se borra nada; un id mal formado, 400', async () => {
+        const photo = await upload(dora.token);
+        const documents = await stored();
+        const files = double.keys().length;
+
+        assert.equal((await call('DELETE', `${ROUTE}/${photo.id}`, marta.token)).status, 404);
+        assert.equal((await call('DELETE', `${ROUTE}/aaaaaaaaaaaaaaaaaaaaaaaa`, marta.token)).status, 404);
+        assert.equal((await call('DELETE', `${ROUTE}/no-es-un-id`, marta.token)).status, 400);
+        assert.equal(await stored(), documents);
+        assert.equal(double.keys().length, files);
+        assert.ok(double.object(photo.key), 'se borró el archivo de Dora');
+        assert.equal((await call('GET', `${ROUTE}/${photo.id}`, dora.token)).status, 200);
+    });
+
+    it('sin sesión responde 401 y no se borra nada', async () => {
+        const photo = await upload(marta.token);
+        const documents = await stored();
+
+        assert.equal((await call('DELETE', `${ROUTE}/${photo.id}`)).status, 401);
+        assert.equal(await stored(), documents);
+        assert.ok(double.object(photo.key), 'se borró el archivo');
+    });
+});

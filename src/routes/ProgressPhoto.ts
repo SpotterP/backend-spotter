@@ -84,7 +84,23 @@ router.get('/', controller.listPhotos);
  *       401: { $ref: '#/components/responses/Unauthorized' }
  *       403: { $ref: '#/components/responses/Forbidden' }
  *       404: { $ref: '#/components/responses/NotFound' }
+ *   delete:
+ *     tags: [My progress photos]
+ *     summary: Borra una foto de mi progreso
+ *     description: Borra la foto y su archivo del servidor de ficheros. Si es de otra persona o no existe, responde 404 y no se borra nada.
+ *     parameters:
+ *       - in: path
+ *         name: photoId
+ *         required: true
+ *         schema: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+ *     responses:
+ *       204: { description: La foto y su archivo se han borrado }
+ *       400: { $ref: '#/components/responses/BadRequest' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/NotFound' }
  */
 router.get('/:photoId', ValidateId('photoId'), controller.readPhoto);
+router.delete('/:photoId', ValidateId('photoId'), controller.removePhoto);
 
 export default router;

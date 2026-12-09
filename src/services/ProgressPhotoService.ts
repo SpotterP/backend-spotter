@@ -1,4 +1,6 @@
 import mongoose from 'mongoose';
+import { config } from '../config/config';
+import Logging from '../library/Logging';
 import ProgressPhoto from '../models/ProgressPhoto';
 import StorageService from './StorageService';
 
@@ -57,4 +59,36 @@ export const readPhoto = async (userId: string, photoId: string) => {
     return { body: await StorageService.readPrivate(photo.key), contentType: photo.contentType };
 };
 
-export default { addPhoto, listPhotos, readPhoto };
+// Borra una foto mia: el registro y su archivo del bucket privado. Si es de otra persona o no existe, 404
+export const removePhoto = async (userId: string, photoId: string) => {
+
+    const photo = await ProgressPhoto.findOne({ _id: photoId, owner: userId }).select('+key');
+
+    if (!photo) {
+        throw notFound();
+    }
+
+    // Primero el archivo: si el servidor de ficheros falla, la foto sigue en la lista y se puede reintentar
+    await StorageService.deletePrivate(photo.key);
+    await ProgressPhoto.deleteOne({ _id: photo._id, owner: userId });
+};
+
+// Borra todas las fotos de un usuario, los registros y sus archivos (al borrar la cuenta).
+// Si algun archivo falla se apunta en el registro y se sigue: la cuenta se borra igual
+export const deleteAllPhotos = async (userId: string) => {
+
+    const photos = await ProgressPhoto.find({ owner: userId }).select('+key');
+
+    for (const photo of photos) {
+
+        try {
+            await StorageService.deletePrivate(photo.key);
+        } catch (error) {
+            Logging.error(`No se pudo borrar una foto de progreso de ${config.storage.privateBucket} de la cuenta ${userId}: ${error}`);
+        }
+    }
+
+    await ProgressPhoto.deleteMany({ owner: userId });
+};
+
+export default { addPhoto, listPhotos, readPhoto, removePhoto, deleteAllPhotos };

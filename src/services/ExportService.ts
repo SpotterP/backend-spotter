@@ -4,6 +4,7 @@ import BodyWeight from '../models/BodyWeight';
 import User from '../models/User';
 import Workout from '../models/Workout';
 import WorkoutSession from '../models/WorkoutSession';
+import ProgressPhotoService from './ProgressPhotoService';
 
 // Junta todo lo que la app sabe del usuario para que se lo pueda llevar en un archivo.
 // Solo lo suyo: el dueño sale del token. Nunca la contraseña ni los tokens.
@@ -11,7 +12,7 @@ export const exportMyData = async (userId: string) => {
 
     const owner = new mongoose.Types.ObjectId(userId);
 
-    const [profile, routines, sessions, bodyWeights, bodyMeasurements] = await Promise.all([
+    const [profile, routines, sessions, bodyWeights, bodyMeasurements, progressPhotos] = await Promise.all([
         // El perfil, sin los campos que no son suyos: contraseña, versión de los tokens
         // y el hash de recuperación quedan fuera del archivo
         User.findById(owner).select('-password -tokenVersion -passwordResetTokenHash -passwordResetExpires'),
@@ -26,10 +27,14 @@ export const exportMyData = async (userId: string) => {
         BodyWeight.find({ owner, isDeleted: false }).sort({ date: -1 }),
 
         // Sus medidas, de la mas reciente a la mas vieja
-        BodyMeasurement.find({ owner, isDeleted: false }).sort({ date: -1 })
+        BodyMeasurement.find({ owner, isDeleted: false }).sort({ date: -1 }),
+
+        // Sus fotos de progreso, de la mas reciente a la mas vieja: solo sus datos (id, dia, tipo y fecha),
+        // sin la imagen ni la clave del archivo, igual que en la lista de GET /users/me/progress-photos
+        ProgressPhotoService.listPhotos(userId)
     ]);
 
-    return { profile, routines, sessions, bodyWeights, bodyMeasurements };
+    return { profile, routines, sessions, bodyWeights, bodyMeasurements, progressPhotos };
 
 };
 

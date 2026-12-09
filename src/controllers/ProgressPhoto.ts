@@ -36,4 +36,15 @@ const readPhoto = async (req: Request<{ photoId: string }>, res: Response, next:
     }
 };
 
-export default { addPhoto, listPhotos, readPhoto };
+// Borra una foto mia y su archivo
+const removePhoto = async (req: Request<{ photoId: string }>, res: Response, next: NextFunction) => {
+    try {
+        await ProgressPhotoService.removePhoto(req.user!.id, req.params.photoId);
+
+        res.status(204).send();
+    } catch (error) {
+        next(error);
+    }
+};
+
+export default { addPhoto, listPhotos, readPhoto, removePhoto };

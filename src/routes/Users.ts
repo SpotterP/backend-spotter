@@ -182,6 +182,8 @@ router.delete('/hard', RequireRole('ADMIN'), ValidateJoi(Schemas.bulkDelete), co
  *     description: >
  *       Devuelve un archivo con el perfil, las rutinas, los entrenamientos y los pesos del usuario de la
  *       sesión, para que se los pueda llevar. Solo trae sus datos y nunca la contraseña ni los tokens.
+ *       Las fotos de progreso salen solo con sus datos (id, día, tipo y fecha de subida), de la más reciente a la
+ *       más antigua: ni la imagen, ni la clave del archivo, ni una dirección. Al importar el archivo se ignoran.
  *       Con `format=json` (lo que viene por defecto) llega todo; con `format=csv` llega una tabla de los
  *       entrenamientos, con una fila por serie: fecha, ejercicio, repeticiones y peso. Un `format` que no
  *       exista responde 422.
@@ -200,6 +202,7 @@ router.delete('/hard', RequireRole('ADMIN'), ValidateJoi(Schemas.bulkDelete), co
  *                 sessions: { type: array, items: { $ref: '#/components/schemas/Session' } }
  *                 bodyWeights: { type: array, items: { $ref: '#/components/schemas/BodyWeight' } }
  *                 bodyMeasurements: { type: array, items: { $ref: '#/components/schemas/BodyMeasurement' } }
+ *                 progressPhotos: { type: array, items: { $ref: '#/components/schemas/ProgressPhoto' } }
  *           text/csv:
  *             schema: { type: string }
  *             example: |

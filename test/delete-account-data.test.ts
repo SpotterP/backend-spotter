@@ -62,6 +62,24 @@ const subirFoto = async (user: Json) => {
     return decodeURIComponent(url.split('/').pop() ?? '');
 };
 
+// Sube una foto de progreso y devuelve la clave del fichero en el servidor de ficheros (bucket privado)
+const subirFotoProgreso = async (user: Json) => {
+    const antes = new Set(double.keys());
+    const form = new FormData();
+
+    form.append('file', new Blob([new Uint8Array(jpeg())], { type: 'image/jpeg' }), 'progreso.jpg');
+
+    const response = await fetch(`${server.baseUrl}/users/me/progress-photos`, { method: 'POST', headers: { Authorization: `Bearer ${user.token}` }, body: form });
+
+    assert.equal(response.status, 201, 'no se pudo subir la foto de progreso');
+
+    const key = double.keys().find((item) => !antes.has(item));
+
+    assert.ok(key, 'no se guardó el archivo de la foto de progreso');
+
+    return key;
+};
+
 // Apunta una comida por la puerta de atrás: crearla por HTTP necesita un alimento del catálogo
 const insertMeal = (user: Json) =>
     insertRawDocument(server.mongoUrl, 'meals', {
@@ -102,6 +120,8 @@ describe('DELETE /users/me borra comidas, amistades, foto y datos personales', (
 
         const fotoMarta = await subirFoto(marta);
         const fotoDora = await subirFoto(dora);
+        const progresoMarta = [await subirFotoProgreso(marta), await subirFotoProgreso(marta)];
+        const progresoDora = await subirFotoProgreso(dora);
 
         await call(server.baseUrl, 'PUT', '/users/me', marta.token, { weightKg: 60, calorieGoal: 2000 });
 
@@ -120,6 +140,8 @@ describe('DELETE /users/me borra comidas, amistades, foto y datos personales', (
         assert.deepEqual(amigasDeDora.body.friends.map((f: Json) => f.name), ['Lucia'], 'Marta sigue en la lista de Dora');
 
         assert.equal(double.object(fotoMarta), undefined, 'la foto de Marta sigue en el servidor de ficheros');
+        assert.equal(await countRawDocuments(server.mongoUrl, 'progressphotos', { owner: idMarta }), 0, 'quedaron fotos de progreso de Marta en la base');
+        assert.deepEqual(progresoMarta.filter((key) => double.object(key) !== undefined), [], 'quedaron fotos de progreso de Marta en el servidor de ficheros');
 
         const enLaBase = await readRawUser(server.mongoUrl, `borrado-${marta.user._id}@borrado.invalid`);
 
@@ -135,6 +157,8 @@ describe('DELETE /users/me borra comidas, amistades, foto y datos personales', (
         // Lo de Dora sigue igual
         assert.equal(await countRawDocuments(server.mongoUrl, 'meals', { user: idDora }), 1, 'se borró la comida de Dora');
         assert.ok(double.object(fotoDora), 'se borró la foto de Dora');
+        assert.equal(await countRawDocuments(server.mongoUrl, 'progressphotos', { owner: idDora }), 1, 'se borró la foto de progreso de Dora');
+        assert.ok(double.object(progresoDora), 'se borró el archivo de la foto de progreso de Dora');
     });
 
     it('con la contraseña equivocada no se borra nada', async () => {
