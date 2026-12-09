@@ -252,4 +252,53 @@ router.get('/:sessionId/photos/:photoId', ...photoIds, photos.readPhoto);
 router.patch('/:sessionId/photos/:photoId', ...photoIds, ValidateJoi(Schemas.sessionPhoto.update), photos.setVisibility);
 router.delete('/:sessionId/photos/:photoId', ...photoIds, photos.removePhoto);
 
+/**
+ * @openapi
+ * /users/me/sessions/{sessionId}/share:
+ *   post:
+ *     tags: [My sessions]
+ *     summary: Comparte un entrenamiento mío con un enlace
+ *     description: >
+ *       Crea un enlace público de solo lectura (`/shared/sessions/{token}`) con un código largo y aleatorio.
+ *       Compartir dos veces el mismo entrenamiento devuelve el mismo enlace. El enlace dura hasta que se quita con DELETE.
+ *       Si el entrenamiento es de otro usuario o no existe, responde 404.
+ *     parameters:
+ *       - in: path
+ *         name: sessionId
+ *         required: true
+ *         schema: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+ *     responses:
+ *       201:
+ *         description: El enlace
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 token: { type: string, example: 'Zx3k0tQeJ1pD8mYb7r2oVn5sUa4HgWcLfEiTjK9PqXM' }
+ *                 url: { type: string, example: '/shared/sessions/Zx3k0tQeJ1pD8mYb7r2oVn5sUa4HgWcLfEiTjK9PqXM' }
+ *       400: { $ref: '#/components/responses/BadRequest' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ *   delete:
+ *     tags: [My sessions]
+ *     summary: Deja de compartir un entrenamiento mío
+ *     description: El enlace deja de funcionar. Si el entrenamiento no estaba compartido también responde 204. Si es de otro usuario o no existe, 404.
+ *     parameters:
+ *       - in: path
+ *         name: sessionId
+ *         required: true
+ *         schema: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+ *     responses:
+ *       204:
+ *         description: Ya no se comparte
+ *       400: { $ref: '#/components/responses/BadRequest' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ */
+router.post('/:sessionId/share', ValidateId('sessionId'), controller.shareSession);
+router.delete('/:sessionId/share', ValidateId('sessionId'), controller.unshareSession);
+
 export = router;

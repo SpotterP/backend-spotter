@@ -73,4 +73,34 @@ const readSession = async (req: Request<{ sessionId: string }>, res: Response, n
     }
 };
 
-export default { createSession, listSessions, listDays, readSession };
+// Comparte un entrenamiento: devuelve el codigo y el enlace. Si no es del usuario o no existe, 404
+const shareSession = async (req: Request<{ sessionId: string }>, res: Response, next: NextFunction) => {
+    try {
+        const token = await SessionService.shareSession(req.user!.id, req.params.sessionId);
+
+        if (token) {
+            res.status(201).json({ token, url: `/shared/sessions/${token}` });
+        } else {
+            res.status(404).json({ message: 'not found' });
+        }
+    } catch (error) {
+        next(error);
+    }
+};
+
+// Deja de compartir un entrenamiento. 204 aunque no estuviera compartido; 404 si no es del usuario o no existe
+const unshareSession = async (req: Request<{ sessionId: string }>, res: Response, next: NextFunction) => {
+    try {
+        const found = await SessionService.unshareSession(req.user!.id, req.params.sessionId);
+
+        if (found) {
+            res.status(204).send();
+        } else {
+            res.status(404).json({ message: 'not found' });
+        }
+    } catch (error) {
+        next(error);
+    }
+};
+
+export default { createSession, listSessions, listDays, readSession, shareSession, unshareSession };

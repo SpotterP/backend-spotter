@@ -147,6 +147,9 @@ Rutinas ya hechas que un usuario copia a las suyas para no montarlas ejercicio a
   (`AUTH_RATE_LIMIT_MAX` y `AUTH_RATE_LIMIT_WINDOW_MINUTES`). `/auth/refresh` acepta 6 veces más, porque se llama solo cada vez que caduca el token
   y varias personas pueden compartir IP. Al pasarse, la API responde `429` con `{ message, code: 'TOO_MANY_REQUESTS' }` y la cabecera
   `Retry-After` (segundos que faltan). Los contadores están en memoria: se reinician al reiniciar la API.
+- **Entrenamientos compartidos:** `GET /shared/sessions/:token` es la única ruta pública de la API: solo lectura, sin email ni datos del perfil.
+  Acepta 60 peticiones por IP cada 15 minutos (`SHARED_RATE_LIMIT_MAX` y `SHARED_RATE_LIMIT_WINDOW_MINUTES`) y responde `429` al pasarse.
+  El enlace se crea y se quita con `POST` y `DELETE /users/me/sessions/:sessionId/share`.
 - **Proxy:** detrás de Caddy hay que poner `TRUST_PROXY=1`; si no, todas las peticiones parecen venir de la IP del proxy y el límite las cuenta juntas.
 - **Cabeceras:** [helmet](https://helmetjs.github.io/) añade las cabeceras de seguridad y quita `X-Powered-By`.
 - **CORS:** `CORS_ORIGIN` es una lista de orígenes separados por comas (por defecto `http://localhost:5173,http://localhost:4200`). Solo esos orígenes pueden llamar a la API y enviar cookies (`Access-Control-Allow-Credentials: true`). Con `*` se acepta cualquier origen pero sin credenciales, y en producción la API arranca avisando en el log.

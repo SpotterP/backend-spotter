@@ -19,6 +19,15 @@ export const AuthLimiter = limiter(config.security.authRateLimitMax);
 // IP (una clase, una oficina). Por eso tiene un limite mas alto, con su propio contador.
 export const RefreshLimiter = limiter(config.security.authRateLimitMax * 6);
 
+// La ruta publica de entrenamientos compartidos (/shared) tiene su propio contador por IP
+export const SharedLimiter = rateLimit({
+    windowMs: config.security.sharedRateLimitWindowMinutes * 60 * 1000,
+    limit: config.security.sharedRateLimitMax,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    message: { message: 'Demasiadas peticiones. Espera unos minutos y vuelve a probar', code: 'TOO_MANY_REQUESTS' }
+});
+
 const tooManyAiRequests = {
     message: 'Has alcanzado el límite de estimaciones. Espera un poco y vuelve a probar',
     code: 'TOO_MANY_REQUESTS'

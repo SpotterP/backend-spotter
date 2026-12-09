@@ -103,6 +103,9 @@ export interface IWorkoutSession {
     // Los grupos que le dolian al terminar. Solo salen los que tienen molestia: sin molestias va vacio
     soreness: ISoreness[];
 
+    // Codigo del enlace publico del entrenamiento. Solo existe mientras el usuario lo comparte
+    shareToken?: string;
+
     // Hasta 5 fotos. Los entrenamientos antiguos se leen con la lista vacia
     photos: ISessionPhoto[];
 
@@ -137,6 +140,10 @@ const WorkoutSessionSchema: Schema = new Schema(
                 level: { type: Number, required: true, min: 1, max: 5, validate: Number.isInteger }
             }
         ],
+
+        // Sin required: solo lo tienen los entrenamientos compartidos. select: false para que no salga en
+        // las lecturas normales, ni en la exportacion. sparse porque la mayoria no lo tiene
+        shareToken: { type: String, unique: true, sparse: true, select: false },
 
         photos: [PhotoSchema],
 
