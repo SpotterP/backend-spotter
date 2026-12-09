@@ -1,7 +1,8 @@
 import { Types } from 'mongoose';
 
 import { EXERCISE_CATEGORIES } from '../models/Exercise';
-import WorkoutSession from '../models/WorkoutSession';
+import User from '../models/User';
+import WorkoutSession, { isWorkingSet } from '../models/WorkoutSession';
 
 // Resultado del progreso: lo que devuelve GET /users/me/progress
 export type Progress = {
@@ -63,17 +64,27 @@ export type ExerciseStats = {
     maxWeight: number;
     // La serie con mas peso (si hay empate, la de mas repeticiones y, si siguen empatadas, la mas antigua). null si no lo ha hecho nunca
     bestSet: BestSet | null;
+    // Lo que se estima que levantaria a una repeticion (el mas alto de sus series), 0 si no se puede estimar
+    estimatedOneRepMax: number;
     // Suma de repeticiones x peso de todas sus series
     totalVolume: number;
     totalSets: number;
     // En cuantos entrenamientos lo ha hecho
     sessions: number;
     // Un punto por entrenamiento, del mas antiguo al mas reciente
-    points: { date: Date; sets: number; maxWeight: number; volume: number }[];
+    points: { date: Date; sets: number; maxWeight: number; volume: number; estimatedOneRepMax: number }[];
 };
 
 // Quita el ruido de los decimales al sumar (por ejemplo 2.5 x 3 sumado muchas veces)
 const round = (value: number) => Math.round(value * 100) / 100;
+
+// 1RM estimado de una serie con la formula de Epley: peso x (1 + repeticiones / 30), con un decimal.
+// Con una repeticion es el propio peso. Con mas de 12 la formula no es fiable y no se estima (0).
+const oneRepMax = (set: { reps: number; weight: number }) => {
+    if (set.reps > 12) return 0;
+    if (set.reps === 1) return set.weight;
+    return Math.round(set.weight * (1 + set.reps / 30) * 10) / 10;
+};
 
 // Calcula las estadisticas de un ejercicio a partir de los entrenamientos del usuario.
 // Solo se piden los entrenamientos del usuario que llevan ese ejercicio, asi nunca se cuentan los de otros.
@@ -93,7 +104,9 @@ export const getExerciseStats = async (userId: string, exercise: { _id: Types.Ob
         // Un mismo ejercicio puede salir mas de una vez en un entrenamiento: se juntan sus series
         const sets = session.exercises
             .filter((item) => String(item.exercise) === String(exercise._id))
-            .flatMap((item) => item.sets);
+            .flatMap((item) => item.sets)
+            // El calentamiento no cuenta: ni peso maximo, ni volumen, ni mejor serie
+            .filter(isWorkingSet);
 
         if (sets.length === 0) continue;
 
@@ -103,7 +116,8 @@ export const getExerciseStats = async (userId: string, exercise: { _id: Types.Ob
             date: session.startedAt,
             sets: sets.length,
             maxWeight: Math.max(...sets.map((set) => set.weight)),
-            volume: round(volume)
+            volume: round(volume),
+            estimatedOneRepMax: Math.max(...sets.map(oneRepMax))
         });
 
         totalVolume += volume;
@@ -124,6 +138,7 @@ export const getExerciseStats = async (userId: string, exercise: { _id: Types.Ob
         exercise: { _id: String(exercise._id), name: exercise.name, category: exercise.category },
         maxWeight: bestSet?.weight ?? 0,
         bestSet,
+        estimatedOneRepMax: Math.max(0, ...points.map((point) => point.estimatedOneRepMax)),
         totalVolume: round(totalVolume),
         totalSets,
         sessions: points.length,
@@ -170,7 +185,7 @@ export const getPeriodMuscles = async (userId: string, from: Date, to: Date): Pr
             const group = groups.get(exercise.category) ?? { category: exercise.category, sets: 0, volume: 0, lastDate: session.startedAt, exercises: [] };
 
             group.sets += item.sets.length;
-            group.volume += item.sets.reduce((sum, set) => sum + set.reps * set.weight, 0);
+            group.volume += item.sets.filter(isWorkingSet).reduce((sum, set) => sum + set.reps * set.weight, 0);
             // Los entrenamientos van del mas antiguo al mas reciente: el ultimo manda
             group.lastDate = session.startedAt;
 
@@ -200,8 +215,13 @@ export const getPeriodMuscles = async (userId: string, from: Date, to: Date): Pr
 
 // Resumen del progreso: lo que devuelve GET /users/me/progress/summary
 export type ProgressSummary = {
-    // Dias seguidos con al menos un entrenamiento
+    // Dias seguidos con al menos un entrenamiento (los clientes nuevos ensenan weeklyStreak)
     streak: number;
+    // Semanas seguidas en las que ha cumplido su objetivo de entrenos
+    weeklyStreak: number;
+    // Entrenos de la semana en curso y el objetivo semanal del usuario
+    weekSessions: number;
+    weeklyGoal: number;
     // El mejor peso de cada ejercicio, con la fecha en que lo levanto
     records: { exercise: { _id: string; name: string }; weight: number; date: Date }[];
     // Lo levantado cada semana (lunes a domingo, en UTC), de la mas antigua a la mas reciente
@@ -234,14 +254,40 @@ const countStreak = (trainedDays: Set<string>, today: Date) => {
     return streak;
 };
 
+// Cuenta las semanas seguidas (lunes a domingo) con al menos "goal" entrenamientos.
+// La semana en curso cuenta si ya ha cumplido el objetivo, pero no rompe la racha mientras no acabe.
+const countWeeklyStreak = (sessionsByWeek: Map<string, number>, goal: number, today: Date) => {
+
+    const week = new Date(mondayOf(today));
+    let streak = 0;
+
+    if ((sessionsByWeek.get(week.toISOString().slice(0, 10)) ?? 0) >= goal) streak += 1;
+
+    week.setTime(week.getTime() - 7 * DAY);
+
+    while ((sessionsByWeek.get(week.toISOString().slice(0, 10)) ?? 0) >= goal) {
+        streak += 1;
+        week.setTime(week.getTime() - 7 * DAY);
+    }
+
+    return streak;
+
+};
+
 // Racha, records por ejercicio y volumen por semana del usuario.
 // Solo se piden los entrenamientos del usuario, asi nunca se cuentan los de otros.
 export const getSummary = async (userId: string, today: Date = new Date()): Promise<ProgressSummary> => {
 
     const sessions = await WorkoutSession.find({ user: userId }).sort({ startedAt: 1, _id: 1 }).populate('exercises.exercise');
 
+    // El objetivo semanal del usuario (3 si no lo ha cambiado)
+    const user = await User.findById(userId).select('weeklyGoal');
+    const weeklyGoal = user?.weeklyGoal ?? 3;
+
     const days = new Set<string>();
     const weeks = new Map<string, number>();
+    // Cuantos entrenamientos ha hecho cada semana
+    const sessionsByWeek = new Map<string, number>();
     const records = new Map<string, ProgressSummary['records'][number]>();
 
     for (const session of sessions) {
@@ -249,19 +295,21 @@ export const getSummary = async (userId: string, today: Date = new Date()): Prom
         days.add(session.startedAt.toISOString().slice(0, 10));
 
         const week = mondayOf(session.startedAt);
+        sessionsByWeek.set(week, (sessionsByWeek.get(week) ?? 0) + 1);
 
         for (const item of session.exercises) {
 
             // El volumen cuenta todas las series, tambien las de ejercicios que luego se borraron del catalogo
-            const volume = item.sets.reduce((sum, set) => sum + set.reps * set.weight, 0);
+            const working = item.sets.filter(isWorkingSet);
+            const volume = working.reduce((sum, set) => sum + set.reps * set.weight, 0);
             weeks.set(week, (weeks.get(week) ?? 0) + volume);
 
             // Los ejercicios borrados del catalogo no salen en los records
             const exercise = item.exercise as unknown as { _id: string; name: string; isDeleted: boolean } | null;
-            if (!exercise || exercise.isDeleted || item.sets.length === 0) continue;
+            if (!exercise || exercise.isDeleted || working.length === 0) continue;
 
             const id = String(exercise._id);
-            const weight = Math.max(...item.sets.map((set) => set.weight));
+            const weight = Math.max(...working.map((set) => set.weight));
             const record = records.get(id);
 
             // Los entrenamientos van del mas antiguo al mas reciente: con el mismo peso se queda el primero
@@ -275,6 +323,9 @@ export const getSummary = async (userId: string, today: Date = new Date()): Prom
 
     return {
         streak: countStreak(days, today),
+        weeklyStreak: countWeeklyStreak(sessionsByWeek, weeklyGoal, today),
+        weekSessions: sessionsByWeek.get(mondayOf(today)) ?? 0,
+        weeklyGoal,
         // Del peso mas alto al mas bajo
         records: [...records.values()].sort((a, b) => b.weight - a.weight),
         weeks: [...weeks.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([weekStart, volume]) => ({ weekStart, volume: round(volume) }))

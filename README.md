@@ -74,7 +74,7 @@ Todo salvo `/auth/*`, `/ping` y `/api-docs` pide el token en la cabecera `Author
 | DELETE | `/users/:userId` | `ADMIN` | Borrado lógico (`isDeleted`): 204 o 404. Un admin no puede borrarse a sí mismo |
 | PATCH | `/users/:userId/restore` | `ADMIN` | Recupera el usuario borrado (`isDeleted: false`): 200 o 404; 409 si ya hay otro activo con el mismo nombre/email |
 | DELETE | `/users/:userId/hard` | `ADMIN` | Borrado definitivo de la base de datos: 204 o 404 |
-| GET | `/exercises` | cualquier sesión | Lista paginada de ejercicios, con buscador y filtro por categoría. Un `ADMIN` ve todos; el resto, solo los activos |
+| GET | `/exercises` | cualquier sesión | Lista paginada de ejercicios, con buscador (por el nombre en español, inglés o catalán) y filtro por categoría. Un `ADMIN` ve todos; el resto, solo los activos |
 | POST | `/exercises` | `ADMIN` | Crea un ejercicio: 201 `{ exercise }` |
 | GET | `/exercises/:exerciseId` | cualquier sesión | Devuelve `{ exercise }` o 404. Si el ejercicio está borrado, 404 para quien no es `ADMIN` |
 | PUT | `/exercises/:exerciseId` | `ADMIN` | Actualiza el ejercicio; devuelve `{ exercise }` y 404 si no existe o está borrado |
@@ -208,6 +208,8 @@ La web y la app ya apuntan a `http://localhost:1337` en local, así que no hay q
 Las fotos y los GIFs de los ejercicios no van en MongoDB: van a un servidor de ficheros propio, compatible con S3 (como MinIO), que
 está en la carpeta [`storage/`](storage/README.md). Es un proyecto aparte, con su propio `package.json` y su propia imagen de Docker.
 En su README está cómo arrancarlo, cómo lo usa la API, cómo meterlo en el compose del VPS y cómo hacer la copia de seguridad.
+
+Las **fotos de los entrenamientos** (`/users/me/sessions/:sessionId/photos`) van a otro bucket, `S3_PRIVATE_BUCKET` (por defecto `user-photos`), que **no** debe estar en `STORAGE_PUBLIC_BUCKETS`: no tienen dirección pública y solo se leen a través de la API, con la sesión de su dueño o, si la foto es `FRIENDS`, con la de una amiga (`/users/me/friends/:friendId/sessions`). Si el bucket no existe, la API lo crea al subir la primera foto. Al subirlas se les quitan la ubicación y el resto de metadatos, sin recomprimir la imagen.
 
 ## Importar el catálogo de ejercicios
 

@@ -54,6 +54,12 @@ const S3_SECRET = required('S3_SECRET');
 // El bucket tiene valor por defecto: el del servidor de ficheros del equipo
 const S3_BUCKET = process.env.S3_BUCKET || 'exercise-media';
 const S3_REGION = process.env.S3_REGION || 'us-east-1';
+// Las fotos de los usuarios van aparte, a un bucket sin lectura publica
+const S3_PRIVATE_BUCKET = process.env.S3_PRIVATE_BUCKET || 'user-photos';
+
+if (S3_PRIVATE_BUCKET === S3_BUCKET) {
+    throw new Error('S3_PRIVATE_BUCKET no puede ser el mismo que S3_BUCKET, que es de lectura pública');
+}
 
 // Catalogo de ejercicios que importa `npm run import-exercises`: repo ExerciseGymGifsDB en una version fija
 // (un tag), para que un cambio ajeno no nos cambie el catalogo sin darnos cuenta. Subir de version es decision nuestra.
@@ -199,6 +205,7 @@ export const config = {
         endpoint: S3_ENDPOINT,
         publicUrl: S3_PUBLIC_URL,
         bucket: S3_BUCKET,
+        privateBucket: S3_PRIVATE_BUCKET,
         region: S3_REGION,
         key: S3_KEY,
         secret: S3_SECRET

@@ -4,10 +4,12 @@ import { config } from '../config/config';
 import { NextFunction, Request, Response } from 'express';
 
 import { EXERCISE_CATEGORIES,  IExercise } from '../models/Exercise';
+import { SET_TYPES, PHOTO_VISIBILITIES } from '../models/WorkoutSession';
 import { DAYS_OF_WEEK } from '../models/Workout';
 import { MEAL_TIMES } from '../models/Meal';
-import { IUser, USER_ROLES } from '../models/User';
+import { IUser, USER_ROLES, USERNAME_PATTERN } from '../models/User';
 import { checkPassword } from '../utils/passwordRules';
+import { MEASURES } from '../models/BodyMeasurement';
 
 // Regla de contraseña segura para Joi: usa checkPassword y, si el body trae nombre o email,
 // tambien comprueba que la contraseña no los contenga
@@ -54,6 +56,9 @@ const validDay = (value: string, helpers: Joi.CustomHelpers) => {
 
     return value;
 };
+
+// Las cinco medidas del cuerpo, cada una entre 10 y 300 cm. Ninguna es obligatoria por si sola
+const bodyMeasures = Object.fromEntries(MEASURES.map((name) => [name, Joi.number().min(10).max(300)]));
 
 // Parametros que comparten todos los listados: pagina, elementos por pagina y texto a buscar.
 // Joi convierte los textos de la URL ("2") a numero (2) y rellena los valores por defecto.
@@ -109,15 +114,30 @@ const bulkIds = Joi.object({
     ids: Joi.array().items(Joi.string().pattern(OBJECT_ID)).min(1).max(100).unique().required()
 });
 
+// Los ejercicios con el mismo numero forman una superserie
+const supersetGroup = Joi.number().integer().min(1).example(1);
+
 // Un ejercicio de una rutina: id del ejercicio del catalogo y sus series y repeticiones (enteros desde 1)
 const workoutExercise = Joi.object({
     exercise: Joi.string().pattern(OBJECT_ID).required().example('6ab2d1ad9ada2730451295a7'),
     sets: Joi.number().integer().min(1).required().example(4),
-    reps: Joi.number().integer().min(1).required().example(10)
+    reps: Joi.number().integer().min(1).required().example(10),
+    supersetGroup
 });
 
+// Una superserie de una rutina lleva entre 2 y 4 ejercicios
+const checkSupersets: Joi.CustomValidator = (exercises: { supersetGroup?: number }[], helpers) => {
+    const sizes = new Map<number, number>();
+
+    for (const { supersetGroup: group } of exercises) {
+        if (group !== undefined) sizes.set(group, (sizes.get(group) ?? 0) + 1);
+    }
+
+    return [...sizes.values()].every((size) => size >= 2 && size <= 4) ? exercises : helpers.message({ custom: 'Una superserie lleva entre 2 y 4 ejercicios' });
+};
+
 // Lista de ejercicios de una rutina; el orden del array es el orden de la rutina
-const workoutExercises = Joi.array().items(workoutExercise).example([{ exercise: '6ab2d1ad9ada2730451295a7', sets: 4, reps: 10 }]);
+const workoutExercises = Joi.array().items(workoutExercise).custom(checkSupersets).example([{ exercise: '6ab2d1ad9ada2730451295a7', sets: 4, reps: 10 }]);
 
 // Dueño de una rutina: id de un usuario
 const workoutOwner = Joi.string().pattern(OBJECT_ID).example('6ab2d1ad9ada2730451295a7');
@@ -151,6 +171,9 @@ const workoutUpdate = Joi.object({
 // El archivo que se importa es el que da GET /users/me/export. Solo se exige lo que hace falta para guardar
 // las rutinas; lo demas que traiga (perfil, ids, dueño, fechas) se acepta y se ignora
 const importFile = Joi.object({
+    // Del perfil solo se usa el objetivo semanal; lo demas se ignora
+    profile: Joi.object({ weeklyGoal: Joi.number().integer().min(1).max(7) }).unknown(true),
+
     routines: Joi.array()
         .items(
             Joi.object({
@@ -178,7 +201,8 @@ const importFile = Joi.object({
                         Joi.string().pattern(OBJECT_ID),
                         Joi.object({ _id: Joi.string().pattern(OBJECT_ID).required() }).unknown(true)
                     ).required(),
-                    sets: Joi.array().items(Joi.object({ reps: Joi.number().integer().min(1).required(), weight: Joi.number().min(0).required() }).unknown(true))
+                    sets: Joi.array().items(Joi.object({ reps: Joi.number().integer().min(1).required(), weight: Joi.number().min(0).required(), type: Joi.string().valid(...SET_TYPES) }).unknown(true)),
+                    supersetGroup
                 }).unknown(true)
             )
         }).unknown(true)
@@ -190,6 +214,11 @@ const importFile = Joi.object({
             weightKg: Joi.number().greater(0).max(500).required(),
             date: Joi.string().custom(validDay).required()
         }).unknown(true)
+    ),
+
+    // Las medidas corporales, tambien opcionales: al menos una en cada registro
+    bodyMeasurements: Joi.array().items(
+        Joi.object({ ...bodyMeasures, date: Joi.string().custom(validDay).required() }).or(...MEASURES).unknown(true)
     )
 }).unknown(true);
 
@@ -343,10 +372,11 @@ export const Schemas = {
 
     // Validaciones de los amigos del usuario
     friend: {
+        // Se busca por nombre de usuario (con o sin @). El email se sigue aceptando para clientes sin actualizar
         create: Joi.object({
-            // El email de la persona a la que se envia la solicitud
-            email: Joi.string().email().required().example('ana@example.com')
-        })
+            username: Joi.string().trim().max(21).example('ana'),
+            email: Joi.string().email().example('ana@example.com')
+        }).xor('username', 'email')
     },
 
     // Validaciones de las comidas que apunta el usuario
@@ -387,6 +417,22 @@ export const Schemas = {
         })
     },
 
+    // Validaciones de las medidas corporales que apunta el usuario
+    bodyMeasurement: {
+        create: Joi.object({
+            ...bodyMeasures,
+            // El dia de las medidas (AAAA-MM-DD). Opcional: si no se envia, es hoy
+            date: Joi.string().custom(validDay).example('2026-12-02')
+        }).or(...MEASURES)
+    },
+
+    // Quien ve una foto de un entrenamiento
+    sessionPhoto: {
+        // Va junto al archivo; si no se envia, solo la ve su dueño
+        upload: Joi.object({ visibility: Joi.string().valid(...PHOTO_VISIBILITIES) }),
+        update: Joi.object({ visibility: Joi.string().valid(...PHOTO_VISIBILITIES).required().example('FRIENDS') })
+    },
+
     // Validaciones relacionadas con los entrenamientos realizados
     session: {
         // Esquema que se utiliza para guardar un entrenamiento terminado. El usuario es el del token
@@ -418,8 +464,15 @@ export const Schemas = {
                 Joi.object({
                     exercise: Joi.string().pattern(OBJECT_ID).required().example('6ab2d1ad9ada2730451295a7'),
                     sets: Joi.array()
-                        .items(Joi.object({ reps: Joi.number().integer().min(1).required().example(10), weight: Joi.number().min(0).required().example(60) }))
-                        .required()
+                        .items(Joi.object({
+                            reps: Joi.number().integer().min(1).required().example(10),
+                            weight: Joi.number().min(0).required().example(60),
+                            // Opcional: sin tipo es NORMAL
+                            type: Joi.string().valid(...SET_TYPES).example('WARMUP')
+                        }))
+                        .required(),
+                    // En un entrenamiento no se exige la pareja: si Marta se salta un ejercicio, no se envia
+                    supersetGroup
                 })
             )
         })
@@ -456,11 +509,14 @@ export const Schemas = {
         // El rol no esta aqui, asi que si alguien lo envia Joi lo rechaza (nadie se asciende a si mismo)
         updateMe: Joi.object({
             name: Joi.string().trim().example('Marta'),
+            username: Joi.string().trim().lowercase().pattern(USERNAME_PATTERN).example('martafit'),
             email: Joi.string().email().example('marta@example.com'),
             // Peso en kg, para calcular las calorias de los entrenamientos
             weightKg: Joi.number().min(20).max(400).example(62),
             // Objetivo de calorias al dia (entero, de 500 a 10000)
-            calorieGoal: Joi.number().integer().min(500).max(10000).example(2500)
+            calorieGoal: Joi.number().integer().min(500).max(10000).example(2500),
+            // Objetivo de entrenos por semana (entero, de 1 a 7)
+            weeklyGoal: Joi.number().integer().min(1).max(7).example(4)
         }).min(1),
 
         // Esquema para cambiar mi contraseña: hay que dar la actual y la nueva, de 8 caracteres o mas

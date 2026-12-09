@@ -24,7 +24,10 @@ import progressRoutes from './routes/Progress';
 import foodRoutes from './routes/Food';
 import mealRoutes from './routes/Meal';
 import bodyWeightRoutes from './routes/BodyWeight';
+import bodyMeasurementRoutes from './routes/BodyMeasurement';
 import friendRoutes from './routes/Friend';
+
+import { fillMissingUsernames } from './services/UserService';
 
 import swaggerUi from 'swagger-ui-express'; // permite mostrar Swagger en el navegador.
 import swaggerDocument from './config/swagger'; // importa el documento que hemos creado en swagger.ts
@@ -34,8 +37,15 @@ import userRoutes from './routes/Users';
 /** Connect to Mongo */
 mongoose
     .connect(config.mongo.url, { retryWrites: true, w: 'majority' })
-    .then(() => {
+    .then(async () => {
         Logging.info('Mongo connected successfully.');
+
+        const filled = await fillMissingUsernames();
+
+        if (filled > 0) {
+            Logging.info(`Nombres de usuario puestos a ${filled} cuentas`);
+        }
+
         StartServer();
     })
     .catch((error) => Logging.error(error));
@@ -96,6 +106,7 @@ const StartServer = () => {
     router.use('/foods', VerifyToken, foodRoutes);
     router.use('/users/me/meals', VerifyToken, mealRoutes);
     router.use('/users/me/body-weights', VerifyToken, bodyWeightRoutes);
+    router.use('/users/me/body-measurements', VerifyToken, bodyMeasurementRoutes);
     router.use('/users/me/friends', VerifyToken, friendRoutes);
     router.use('/users', VerifyToken, userRoutes);
 

@@ -98,6 +98,7 @@ describe('estadisticas de un ejercicio', () => {
             exercise: { _id: pressBanca, name: 'Press banca', category: 'CHEST' },
             maxWeight: 0,
             bestSet: null,
+            estimatedOneRepMax: 0,
             totalVolume: 0,
             totalSets: 0,
             sessions: 0,
@@ -127,9 +128,9 @@ describe('estadisticas de un ejercicio', () => {
             s.points.map((p: Json) => p.date),
             ['2026-11-10T18:00:00.000Z', '2026-11-15T18:00:00.000Z', '2026-11-20T18:00:00.000Z']
         );
-        assert.deepEqual(s.points[0], { date: '2026-11-10T18:00:00.000Z', sets: 3, maxWeight: 65, volume: 1470 });
-        assert.deepEqual(s.points[1], { date: '2026-11-15T18:00:00.000Z', sets: 1, maxWeight: 70, volume: 560 });
-        assert.deepEqual(s.points[2], { date: '2026-11-20T18:00:00.000Z', sets: 2, maxWeight: 80, volume: 787.5 });
+        assert.deepEqual(s.points[0], { date: '2026-11-10T18:00:00.000Z', sets: 3, maxWeight: 65, volume: 1470, estimatedOneRepMax: 80 });
+        assert.deepEqual(s.points[1], { date: '2026-11-15T18:00:00.000Z', sets: 1, maxWeight: 70, volume: 560, estimatedOneRepMax: 88.7 });
+        assert.deepEqual(s.points[2], { date: '2026-11-20T18:00:00.000Z', sets: 2, maxWeight: 80, volume: 787.5, estimatedOneRepMax: 93.3 });
     });
 
     it('solo cuentan los entrenamientos del propio usuario', async () => {
@@ -199,7 +200,7 @@ describe('estadisticas de un ejercicio', () => {
         const reply = await stats(nico, pressBanca);
 
         assert.equal(reply.body.stats.sessions, 1);
-        assert.deepEqual(reply.body.stats.points, [{ date: '2026-11-08T18:00:00.000Z', sets: 2, maxWeight: 55, volume: 940 }]);
+        assert.deepEqual(reply.body.stats.points, [{ date: '2026-11-08T18:00:00.000Z', sets: 2, maxWeight: 55, volume: 940, estimatedOneRepMax: 69.7 }]);
     });
 
     it('los pesos con decimales no dejan ruido en las sumas', async () => {
@@ -212,6 +213,33 @@ describe('estadisticas de un ejercicio', () => {
         // 3 x 0.1 + 3 x 0.2 en coma flotante da 0.9000000000000001
         assert.equal(reply.body.stats.totalVolume, 0.9);
         assert.equal(reply.body.stats.points[0].volume, 0.9);
+    });
+});
+
+describe('1RM estimado', () => {
+    it('con 5 repeticiones a 80 kg es 93.3', async () => {
+        const rosa = await createUser('Rosa');
+        await train(rosa, 3, [{ exercise: pressBanca, sets: [{ reps: 5, weight: 80 }] }]);
+
+        assert.equal((await stats(rosa, pressBanca)).body.stats.estimatedOneRepMax, 93.3);
+    });
+
+    it('con una repeticion es el propio peso', async () => {
+        const sara = await createUser('Sara');
+        await train(sara, 3, [{ exercise: pressBanca, sets: [{ reps: 1, weight: 100 }] }]);
+
+        assert.equal((await stats(sara, pressBanca)).body.stats.estimatedOneRepMax, 100);
+    });
+
+    it('no cuentan el calentamiento ni las series de mas de 12 repeticiones', async () => {
+        const vera = await createUser('Vera');
+        await train(vera, 3, [{ exercise: pressBanca, sets: [{ reps: 5, weight: 150, type: 'WARMUP' }, { reps: 20, weight: 70 }, { reps: 3, weight: 60 }] }]);
+        await train(vera, 4, [{ exercise: pressBanca, sets: [{ reps: 15, weight: 40 }] }]);
+
+        const { stats: s } = (await stats(vera, pressBanca)).body;
+
+        assert.equal(s.estimatedOneRepMax, 66);
+        assert.deepEqual(s.points.map((p: Json) => p.estimatedOneRepMax), [66, 0]);
     });
 });
 

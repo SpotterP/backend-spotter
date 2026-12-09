@@ -1,14 +1,15 @@
 import { NextFunction, Request, Response } from 'express';
 import FriendshipService from '../services/FriendshipService';
 import ProgressService from '../services/ProgressService';
+import FriendSessionService from '../services/FriendSessionService';
 
 // Controladores de los amigos del propio usuario (/users/me/friends).
 // El usuario siempre es el del token (req.user.id), nunca un dato que llegue en la peticion.
 
-// Envia una solicitud de amistad por email
+// Envia una solicitud de amistad por nombre de usuario (o email)
 const sendRequest = async (req: Request, res: Response, next: NextFunction) => {
     try {
-        const friendship = await FriendshipService.sendRequest(req.body.email, req.user!.id);
+        const friendship = await FriendshipService.sendRequest(req.body, req.user!.id);
 
         // 201: se ha creado una solicitud nueva, que queda pendiente
         res.status(201).json({ friendship });
@@ -92,4 +93,37 @@ const compareWithFriend = async (req: Request<{ friendId: string }>, res: Respon
     }
 };
 
-export default { sendRequest, acceptRequest, deleteRequest, listFriends, removeFriend, compareWithFriend };
+// Los entrenamientos de una amiga, del mas reciente al mas antiguo. La pagina y el limite vienen validados
+const listFriendSessions = async (req: Request<{ friendId: string }>, res: Response, next: NextFunction) => {
+    try {
+        const { page, limit } = res.locals.query as { page: number; limit: number };
+
+        res.status(200).json(await FriendSessionService.listSessions(req.user!.id, req.params.friendId, page, limit));
+    } catch (error) {
+        next(error);
+    }
+};
+
+const getFriendSession = async (req: Request<{ friendId: string; sessionId: string }>, res: Response, next: NextFunction) => {
+    try {
+        res.status(200).json(await FriendSessionService.getSession(req.user!.id, req.params.friendId, req.params.sessionId));
+    } catch (error) {
+        next(error);
+    }
+};
+
+// La imagen de una amiga no se guarda en cache: si deja de compartirla, deja de verse
+const readFriendPhoto = async (req: Request<{ friendId: string; sessionId: string; photoId: string }>, res: Response, next: NextFunction) => {
+    try {
+        const { friendId, sessionId, photoId } = req.params;
+        const { body, contentType } = await FriendSessionService.readPhoto(req.user!.id, friendId, sessionId, photoId);
+
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.type(contentType).send(body);
+    } catch (error) {
+        next(error);
+    }
+};
+
+export default { sendRequest, acceptRequest, deleteRequest, listFriends, removeFriend, compareWithFriend, listFriendSessions, getFriendSession, readFriendPhoto };

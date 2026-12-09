@@ -65,7 +65,9 @@ router.get('/', controller.readProgress);
  *       más peso (con el mismo peso, la de más repeticiones; si siguen empatadas, la más antigua). `totalVolume` es la
  *       suma de repeticiones x peso de todas sus series. `points` tiene un punto por entrenamiento, del más antiguo al más
  *       reciente, con la fecha de inicio del entrenamiento. Un entrenamiento donde el ejercicio salió sin ninguna serie no
- *       cuenta. Si el usuario nunca ha hecho el ejercicio, responde 200 con todo a 0, `bestSet` null y `points` vacío.
+ *       cuenta. `estimatedOneRepMax` (del ejercicio y de cada punto) es el 1RM estimado con la fórmula de Epley,
+ *       peso x (1 + repeticiones / 30), con un decimal: se toma la serie que da más, con 1 repetición es el propio peso
+ *       y las series de más de 12 repeticiones y las de calentamiento no cuentan (0 si no hay ninguna que valga). Si el usuario nunca ha hecho el ejercicio, responde 200 con todo a 0, `bestSet` null y `points` vacío.
  *       Si el ejercicio no existe en el catálogo (o está borrado), 404.
  *     parameters:
  *       - in: path
@@ -97,6 +99,7 @@ router.get('/', controller.readProgress);
  *                         reps: { type: integer, example: 5 }
  *                         weight: { type: number, example: 80 }
  *                         date: { type: string, format: date-time }
+ *                     estimatedOneRepMax: { type: number, example: 93.3 }
  *                     totalVolume: { type: number, example: 5400 }
  *                     totalSets: { type: integer, example: 12 }
  *                     sessions: { type: integer, example: 3 }
@@ -109,6 +112,7 @@ router.get('/', controller.readProgress);
  *                           sets: { type: integer, example: 4 }
  *                           maxWeight: { type: number, example: 75 }
  *                           volume: { type: number, example: 1800 }
+ *                           estimatedOneRepMax: { type: number, example: 87.5 }
  *       400: { $ref: '#/components/responses/BadRequest' }
  *       401: { $ref: '#/components/responses/Unauthorized' }
  *       403: { $ref: '#/components/responses/Forbidden' }
@@ -187,7 +191,11 @@ router.get('/muscles', ValidateQuery(Schemas.query.muscles), controller.readMusc
  *       ayer, la racha sigue viva. `records` tiene el mejor peso de cada ejercicio con la fecha en que lo levantó
  *       (con el mismo peso, la más antigua), del peso más alto al más bajo. `weeks` tiene lo levantado cada semana
  *       (repeticiones x peso de todas las series, de lunes a domingo en UTC), de la más antigua a la más reciente;
- *       `weekStart` es el lunes. Sin entrenamientos responde 200 con `streak` 0 y las listas vacías.
+ *       `weekStart` es el lunes. `weeklyStreak` son las semanas seguidas (de lunes a domingo, en UTC) en las que ha
+ *       hecho al menos `weeklyGoal` entrenamientos; la semana en curso cuenta si ya ha cumplido, pero no rompe la
+ *       racha mientras no acabe. `weekSessions` son los entrenamientos de la semana en curso. `weeklyGoal` es el
+ *       objetivo semanal del usuario (3 si no lo ha cambiado). `streak` se mantiene para las apps antiguas.
+ *       Sin entrenamientos responde 200 con `streak` y `weeklyStreak` a 0 y las listas vacías.
  *     responses:
  *       200:
  *         description: El resumen del usuario
@@ -200,6 +208,9 @@ router.get('/muscles', ValidateQuery(Schemas.query.muscles), controller.readMusc
  *                   type: object
  *                   properties:
  *                     streak: { type: integer, example: 3 }
+ *                     weeklyStreak: { type: integer, example: 2 }
+ *                     weekSessions: { type: integer, example: 1 }
+ *                     weeklyGoal: { type: integer, example: 3 }
  *                     records:
  *                       type: array
  *                       items:

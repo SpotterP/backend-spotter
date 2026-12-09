@@ -2,13 +2,13 @@ import { randomBytes } from 'node:crypto';
 import mongoose, { HydratedDocument } from 'mongoose';
 import { ExerciseCategory } from '../models/Exercise';
 import User from '../models/User';
-import WorkoutSession, { IWorkoutSession } from '../models/WorkoutSession';
+import WorkoutSession, { isWorkingSet, IWorkoutSession, SetType } from '../models/WorkoutSession';
 import { sessionCalories } from '../utils/calories';
 import { buildPageInfo, getSkip } from '../utils/pagination';
 import { assertExercisesExist, assertWorkoutOfUser } from '../utils/references';
 
 // Un ejercicio del entrenamiento tal y como llega en el body: el id del ejercicio (texto) y sus series
-export type SessionExerciseInput = { exercise: string; sets: { reps: number; weight: number }[] };
+export type SessionExerciseInput = { exercise: string; sets: { reps: number; weight: number; type?: SetType }[]; supersetGroup?: number };
 
 // Datos necesarios para guardar un entrenamiento. El usuario no viene en el body: es el del token
 export type NewSession = {
@@ -38,7 +38,7 @@ export const createSession = async (data: NewSession, userId: string): Promise<S
         // Solo se guardan los grupos que duelen (nivel mayor que 0)
         soreness: (data.soreness ?? []).filter(({ level }) => level > 0),
         // Convertimos los ids de los ejercicios (texto) a ObjectId
-        exercises: (data.exercises ?? []).map(({ exercise, sets }) => ({ exercise: new mongoose.Types.ObjectId(exercise), sets }))
+        exercises: (data.exercises ?? []).map(({ exercise, sets, supersetGroup }) => ({ exercise: new mongoose.Types.ObjectId(exercise), sets, supersetGroup }))
     });
 
     return session.save();
@@ -184,11 +184,12 @@ export const withCalories = async (userId: string, sessions: SessionDocument[]) 
 // cuenta como record. En un mismo entrenamiento, una serie que otra del mismo ejercicio supera en peso
 // y en repeticiones no es record (si son iguales, solo la primera). Se compara siempre con lo anterior
 // a ese entrenamiento, asi un entrenamiento antiguo conserva su record al leerlo mas tarde.
+// Las series de calentamiento nunca son record ni cuentan para batir a las siguientes.
 // Recibe los entrenamientos ya en JSON (con o sin el ejercicio cargado).
-export const withRecords = async <T extends { _id: unknown; exercises: { exercise: unknown; sets: { reps: number; weight: number }[] }[] }>(userId: string, sessions: T[]): Promise<T[]> => {
+export const withRecords = async <T extends { _id: unknown; exercises: { exercise: unknown; sets: { reps: number; weight: number; type?: string }[] }[] }>(userId: string, sessions: T[]): Promise<T[]> => {
 
     // Todos los entrenamientos del usuario, del mas antiguo al mas reciente
-    const all = await WorkoutSession.find({ user: userId }).sort({ startedAt: 1, _id: 1 }).select('startedAt exercises.exercise exercises.sets.weight exercises.sets.reps').lean();
+    const all = await WorkoutSession.find({ user: userId }).sort({ startedAt: 1, _id: 1 }).select('startedAt exercises.exercise exercises.sets.weight exercises.sets.reps exercises.sets.type').lean();
 
     type Point = { weight: number; reps: number };
 
@@ -213,7 +214,7 @@ export const withRecords = async <T extends { _id: unknown; exercises: { exercis
 
             item.sets.forEach((set, j) => {
 
-                if (set.reps > 0) {
+                if (set.reps > 0 && isWorkingSet(set)) {
                     list.push({ weight: set.weight, reps: set.reps, mark: `${i}:${j}` });
                 }
 

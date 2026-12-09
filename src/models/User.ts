@@ -15,6 +15,9 @@ export interface IUser {
 
     email: string;
 
+    // Nombre de usuario unico, para que le puedan añadir de amigo sin saber su email
+    username?: string;
+
     password: string;
 
     role: UserRole;
@@ -24,6 +27,9 @@ export interface IUser {
 
     // Objetivo de calorias al dia. Es opcional: la app y la web lo comparan con lo que come el usuario.
     calorieGoal?: number;
+
+    // Objetivo de entrenos por semana, de 1 a 7. Si no lo cambia, vale 3. Con el se cuenta la racha semanal.
+    weeklyGoal?: number;
 
     // Direccion publica de la foto de perfil, en el servidor de ficheros. Es opcional: sin foto no existe.
     avatarUrl?: string | null;
@@ -41,6 +47,9 @@ export interface IUser {
     passwordResetExpires?: Date;
 }
 
+// De 3 a 20 letras minusculas, numeros, puntos o guiones bajos
+export const USERNAME_PATTERN = /^[a-z0-9._]{3,20}$/;
+
 // Esta interfaz junta los datos del usuario con las propiedades de un documento de MongoDB
 export interface IUserModel extends IUser, Document {}
 
@@ -55,6 +64,9 @@ const UserSchema: Schema = new Schema(
         // porque al ser un indice parcial necesitamos una opcion que el campo no admite
         email: { type: String, required: true, lowercase: true, trim: true },
 
+        // Nombre de usuario. Si no se elige, se saca del nombre al guardar (ver el hook de abajo)
+        username: { type: String, lowercase: true, trim: true },
+
         // La contraseña se guarda cifrada (ver el hook de abajo) y no sale en las consultas:
         // para leerla hay que pedirla a proposito con .select('+password')
         password: { type: String, required: true, select: false },
@@ -67,6 +79,9 @@ const UserSchema: Schema = new Schema(
 
         // Objetivo de calorias al dia, entero y opcional. Entre 500 y 10000 para evitar errores al escribirlo
         calorieGoal: { type: Number, min: 500, max: 10000, validate: Number.isInteger },
+
+        // Objetivo de entrenos por semana, entero de 1 a 7. Los usuarios que ya existian lo leen como 3
+        weeklyGoal: { type: Number, min: 1, max: 7, validate: Number.isInteger, default: 3 },
 
         // Direccion de la foto de perfil. La sube PUT /users/me/avatar; el usuario no la escribe a mano
         avatarUrl: { type: String, default: null },
@@ -115,6 +130,33 @@ const UserSchema: Schema = new Schema(
 // Tiene que ir con UserSchema.index porque la opcion partialFilterExpression
 // no se puede pasar dentro de las opciones del campo email: Mongoose la ignoraria.
 UserSchema.index({ email: 1 }, { unique: true, partialFilterExpression: { isDeleted: false } });
+
+// Entre los usuarios activos tampoco se puede repetir el nombre de usuario
+UserSchema.index({ username: 1 }, { unique: true, partialFilterExpression: { isDeleted: false, username: { $exists: true } } });
+
+// Un nombre de usuario libre sacado del nombre: "María José" da mariajose, y si esta cogido mariajose2
+export const freeUsername = async (name: string): Promise<string> => {
+    const letters = name
+        .normalize('NFD')
+        .toLowerCase()
+        .replace(/[^a-z0-9._]/g, '')
+        .slice(0, 16);
+    const base = letters.length >= 3 ? letters : `user${letters}`;
+    let username = base;
+
+    for (let n = 2; await mongoose.models.User.exists({ username, isDeleted: false }); n++) {
+        username = `${base}${n}`;
+    }
+
+    return username;
+};
+
+// A quien no tenga nombre de usuario se le pone uno al guardarlo
+UserSchema.pre('save', async function () {
+    if (!this.username) {
+        this.username = await freeUsername(String(this.name));
+    }
+});
 
 // Este hook se ejecuta antes de guardar un usuario en la base de datos
 UserSchema.pre('save', async function () {

@@ -1,9 +1,10 @@
 import { HydratedDocument } from 'mongoose';
 
+import BodyMeasurement from '../models/BodyMeasurement';
 import BodyWeight from '../models/BodyWeight';
 import Friendship from '../models/Friendship';
 import Meal from '../models/Meal';
-import User, { IUser, IUserModel } from '../models/User';
+import User, { freeUsername, IUser, IUserModel } from '../models/User';
 import Workout from '../models/Workout';
 import WorkoutSession from '../models/WorkoutSession';
 import Logging from '../library/Logging';
@@ -11,6 +12,7 @@ import { verifyPassword } from '../utils/password';
 import { MEDIA_EXTENSIONS } from './ExerciseService';
 import * as StorageService from './StorageService';
 import { buildPageInfo, buildSort, escapeRegex, getSkip } from '../utils/pagination';
+import SessionPhotoService from './SessionPhotoService';
 
 // Datos que hacen falta para crear un usuario.
 // El nombre, el email y la contraseña son obligatorios; el rol es opcional
@@ -33,6 +35,22 @@ export const createUser = (data: NewUser): Promise<HydratedDocument<IUserModel>>
 
 };
 
+// Pone nombre de usuario a las cuentas que se crearon antes de que existiera. Se llama al arrancar el servidor
+export const fillMissingUsernames = async (): Promise<number> => {
+
+    const users = await User.find({ username: { $exists: false }, isDeleted: false }).select('name');
+
+    for (const user of users) {
+
+        // updateOne y no save: asi un dato antiguo que hoy no pasaria la validacion no lo impide
+        await User.updateOne({ _id: user._id }, { username: await freeUsername(user.name) });
+
+    }
+
+    return users.length;
+
+};
+
 // Funcion que busca un usuario por su ID en la base de datos
 export const getUserById = (userId: string): Promise<HydratedDocument<IUserModel> | null> => {
 
@@ -46,20 +64,27 @@ export const getUserById = (userId: string): Promise<HydratedDocument<IUserModel
 export const getMe = (userId: string): Promise<HydratedDocument<IUserModel> | null> => {
 
     // El rol va en la respuesta para que la app no tenga que guardarlo del login ni suponerlo
-    return User.findOne({ _id: userId, isDeleted: false }).select('name email role weightKg calorieGoal avatarUrl');
+    return User.findOne({ _id: userId, isDeleted: false }).select('name email username role weightKg calorieGoal weeklyGoal avatarUrl');
 
 };
 
 // El usuario edita su propio perfil: nombre y/o email. El rol no se toca nunca por aqui.
 // Si el email ya lo usa otro usuario activo, MongoDB lanza un error 11000 y el ErrorHandler responde 409.
 // Devuelve el perfil ya actualizado (con la misma forma que getMe) o null si el usuario ya no existe.
-export const updateMe = async (userId: string, data: { name?: string; email?: string; weightKg?: number; calorieGoal?: number }): Promise<HydratedDocument<IUserModel> | null> => {
+export const updateMe = async (userId: string, data: { name?: string; email?: string; username?: string; weightKg?: number; calorieGoal?: number; weeklyGoal?: number }): Promise<HydratedDocument<IUserModel> | null> => {
 
     const user = await User.findOne({ _id: userId, isDeleted: false });
 
     if (!user) {
 
         return null;
+
+    }
+
+    // El nombre de usuario ocupado se avisa con su propio mensaje, para no confundirlo con el del email
+    if (data.username && (await User.exists({ _id: { $ne: userId }, username: data.username.toLowerCase().trim(), isDeleted: false }))) {
+
+        throw Object.assign(new Error('Ese nombre de usuario ya está cogido'), { status: 409 });
 
     }
 
@@ -317,19 +342,23 @@ export const deleteMyAccount = async (userId: string, password: string): Promise
                 password: '!',
                 avatarUrl: null
             },
-            $unset: { weightKg: '', calorieGoal: '', passwordResetTokenHash: '', passwordResetExpires: '' },
+            $unset: { weightKg: '', calorieGoal: '', weeklyGoal: '', passwordResetTokenHash: '', passwordResetExpires: '' },
             $inc: { tokenVersion: 1 }
         }
     );
 
     // Cascada: lo que era suyo se elimina de verdad. No hay borrado logico para sus datos porque
-    // nadie los va a recuperar, y asi no quedan rutinas, comidas ni pesos de una cuenta que ya no existe.
+    // nadie los va a recuperar, y asi no quedan rutinas, comidas, pesos ni medidas de una cuenta que ya no existe.
     // Las amistades se borran en las dos direcciones, asi desaparece tambien de la lista de sus amigos.
     // Lo de los demas usuarios no se toca: todas las consultas van filtradas por el dueño.
+    // Las fotos de sus entrenamientos, antes de borrar los entrenamientos que dicen como se llaman
+    await SessionPhotoService.deleteAllPhotos(userId);
+
     await Promise.all([
         Workout.deleteMany({ owner: userId }),
         WorkoutSession.deleteMany({ user: userId }),
         BodyWeight.deleteMany({ owner: userId }),
+        BodyMeasurement.deleteMany({ owner: userId }),
         Meal.deleteMany({ user: userId }),
         Friendship.deleteMany({ $or: [{ requester: userId }, { recipient: userId }] })
     ]);

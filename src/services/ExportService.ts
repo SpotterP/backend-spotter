@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import BodyMeasurement from '../models/BodyMeasurement';
 import BodyWeight from '../models/BodyWeight';
 import User from '../models/User';
 import Workout from '../models/Workout';
@@ -10,7 +11,7 @@ export const exportMyData = async (userId: string) => {
 
     const owner = new mongoose.Types.ObjectId(userId);
 
-    const [profile, routines, sessions, bodyWeights] = await Promise.all([
+    const [profile, routines, sessions, bodyWeights, bodyMeasurements] = await Promise.all([
         // El perfil, sin los campos que no son suyos: contraseña, versión de los tokens
         // y el hash de recuperación quedan fuera del archivo
         User.findById(owner).select('-password -tokenVersion -passwordResetTokenHash -passwordResetExpires'),
@@ -22,10 +23,13 @@ export const exportMyData = async (userId: string) => {
         WorkoutSession.find({ user: owner }).sort({ startedAt: -1 }).populate('exercises.exercise', 'name'),
 
         // Sus pesos, del mas reciente al mas viejo
-        BodyWeight.find({ owner, isDeleted: false }).sort({ date: -1 })
+        BodyWeight.find({ owner, isDeleted: false }).sort({ date: -1 }),
+
+        // Sus medidas, de la mas reciente a la mas vieja
+        BodyMeasurement.find({ owner, isDeleted: false }).sort({ date: -1 })
     ]);
 
-    return { profile, routines, sessions, bodyWeights };
+    return { profile, routines, sessions, bodyWeights, bodyMeasurements };
 
 };
 
