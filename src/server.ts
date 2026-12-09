@@ -12,6 +12,8 @@ import { initSocket } from './socket';
 import { startCatalogSync } from './services/CatalogSyncService';
 import { VerifyToken } from './middleware/VerifyToken';
 import authRoutes from './routes/Auth';
+import sharedRoutes from './routes/Shared';
+import { SharedLimiter } from './middleware/RateLimit';
 import exerciseRoutes from './routes/Exercise';
 import workoutRoutes from './routes/Workout';
 import workoutTemplateRoutes from './routes/WorkoutTemplate';
@@ -70,6 +72,9 @@ const StartServer = () => {
     /** Routes */
     // Publicas: registro, login y refresh
     router.use('/auth', authRoutes);
+
+    // Publica y de solo lectura: un entrenamiento compartido con un enlace. Sin token, y con limite por IP
+    router.use('/shared', SharedLimiter, sharedRoutes);
 
     // Protegidas: VerifyToken comprueba el token (401 si falta o no vale) y deja el usuario
     // en req.user. La lectura de ejercicios y rutinas esta abierta a cualquier sesion: los

@@ -144,3 +144,85 @@ describe('compartir un entrenamiento con un enlace', () => {
         assert.equal((await share(undefined, sessionId, 'DELETE')).status, 401);
     });
 });
+
+describe('abrir el enlace sin cuenta (GET /shared/sessions/:token)', () => {
+    const open = (token: string) => call(server.baseUrl, 'GET', `/shared/sessions/${token}`);
+
+    it('responde 200 sin iniciar sesión, con fecha, ejercicios, series y el nombre de Marta pero no su email', async () => {
+        const sessionId = await save(marta);
+        const { token } = (await share(marta, sessionId)).body;
+
+        const reply = await open(token);
+
+        assert.equal(reply.status, 200);
+        assert.equal(reply.body.session.startedAt, '2026-11-17T18:00:00.000Z');
+        assert.equal(reply.body.session.finishedAt, '2026-11-17T19:00:00.000Z');
+        assert.equal(reply.body.session.user.name, 'Marta');
+        assert.equal(reply.body.session.exercises[0].exercise.name, 'Sentadilla');
+        assert.deepEqual(reply.body.session.exercises[0].sets, [{ reps: 10, weight: 60 }]);
+
+        // Nada del perfil ni del entrenamiento que no se haya pedido enseñar
+        const raw = JSON.stringify(reply.body);
+        assert.equal(raw.includes(marta.user.email), false);
+        assert.equal(raw.includes('shareToken'), false);
+        assert.deepEqual(Object.keys(reply.body.session.user), ['name']);
+        assert.equal(reply.body.session.note, undefined);
+        assert.equal(reply.body.session.rating, undefined);
+        assert.equal(reply.body.session.soreness, undefined);
+    });
+
+    it('dejar de compartir hace que el enlace responda 404', async () => {
+        const sessionId = await save(marta);
+        const { token } = (await share(marta, sessionId)).body;
+
+        assert.equal((await open(token)).status, 200);
+        assert.equal((await share(marta, sessionId, 'DELETE')).status, 204);
+        assert.equal((await open(token)).status, 404);
+    });
+
+    it('un código que no existe responde 404', async () => {
+        assert.equal((await open('abc')).status, 404);
+        assert.equal((await open('A'.repeat(43))).status, 404);
+    });
+
+    it('al borrar la cuenta el enlace responde 404', async () => {
+        const lucia = await createUser('Lucia');
+        const { token } = (await share(lucia, await save(lucia))).body;
+
+        assert.equal((await open(token)).status, 200);
+
+        const deleted = await call(server.baseUrl, 'DELETE', '/users/me', lucia.token, { password: PASSWORD });
+        assert.equal(deleted.status, 204);
+        assert.equal((await open(token)).status, 404);
+    });
+
+    it('solo es de lectura: POST, PUT y DELETE no existen', async () => {
+        const { token } = (await share(marta, await save(marta))).body;
+
+        for (const method of ['POST', 'PUT', 'DELETE']) {
+            assert.equal((await call(server.baseUrl, method, `/shared/sessions/${token}`)).status, 404);
+        }
+    });
+});
+
+describe('límite de peticiones de la ruta pública', () => {
+    it('al pasarse responde 429 con Retry-After', async () => {
+        const limited = await startTestServer({ SHARED_RATE_LIMIT_MAX: '2' });
+
+        try {
+            const statuses: number[] = [];
+            let retryAfter: string | null = null;
+
+            for (let i = 0; i < 3; i++) {
+                const response = await fetch(`${limited.baseUrl}/shared/sessions/abc`);
+                statuses.push(response.status);
+                retryAfter = response.headers.get('retry-after');
+            }
+
+            assert.deepEqual(statuses, [404, 404, 429]);
+            assert.ok(Number(retryAfter) > 0);
+        } finally {
+            await limited.close();
+        }
+    });
+});

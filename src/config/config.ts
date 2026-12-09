@@ -90,6 +90,11 @@ if (process.env.NODE_ENV === 'production') {
 // ninguno. Hace falta para que el limite de intentos use la IP real del cliente y no la del proxy.
 const TRUST_PROXY = process.env.TRUST_PROXY ? Number(process.env.TRUST_PROXY) : 0;
 
+// Limite de peticiones por IP a la ruta publica de entrenamientos compartidos: cuantas y en cuantos minutos.
+// Es mas alto que el de login: abrir un enlace no es probar contraseñas, pero el codigo se podria adivinar a base de probar.
+const SHARED_RATE_LIMIT_MAX = process.env.SHARED_RATE_LIMIT_MAX ? Number(process.env.SHARED_RATE_LIMIT_MAX) : 60;
+const SHARED_RATE_LIMIT_WINDOW_MINUTES = process.env.SHARED_RATE_LIMIT_WINDOW_MINUTES ? Number(process.env.SHARED_RATE_LIMIT_WINDOW_MINUTES) : 15;
+
 // Limite de intentos por IP en login, registro y refresh: cuantos y en cuantos minutos.
 const AUTH_RATE_LIMIT_MAX = process.env.AUTH_RATE_LIMIT_MAX ? Number(process.env.AUTH_RATE_LIMIT_MAX) : 10;
 const AUTH_RATE_LIMIT_WINDOW_MINUTES = process.env.AUTH_RATE_LIMIT_WINDOW_MINUTES
@@ -165,6 +170,8 @@ export const config = {
         trustProxy: TRUST_PROXY,
         authRateLimitMax: AUTH_RATE_LIMIT_MAX,
         authRateLimitWindowMinutes: AUTH_RATE_LIMIT_WINDOW_MINUTES,
+        sharedRateLimitMax: SHARED_RATE_LIMIT_MAX,
+        sharedRateLimitWindowMinutes: SHARED_RATE_LIMIT_WINDOW_MINUTES,
         mealAiRateLimitMax: MEAL_AI_RATE_LIMIT_MAX,
         mealAiRateLimitWindowMinutes: MEAL_AI_RATE_LIMIT_WINDOW_MINUTES,
         mealAiGlobalRateLimitMax: MEAL_AI_GLOBAL_RATE_LIMIT_MAX,

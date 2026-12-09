@@ -118,6 +118,35 @@ export const unshareSession = async (userId: string, sessionId: string): Promise
 
 };
 
+// Un entrenamiento compartido, tal como lo ve quien abre el enlace. Devuelve null si el codigo no existe,
+// si se dejo de compartir o si su dueño esta borrado (el controlador responde 404).
+// Se construye campo a campo: solo sale lo que se quiere ensenar (nada del email ni del perfil, ni la nota).
+export const getSharedSession = async (token: string) => {
+
+    const session = await WorkoutSession.findOne({ shareToken: token })
+        .select('+shareToken')
+        .populate<{ user: { name: string; isDeleted: boolean } | null }>('user', 'name isDeleted')
+        .populate<{ exercises: { exercise: { name: string; nameEn: string | null; nameCa: string | null; category: string; mediaUrl: string | null; mediaType: string | null } | null; sets: { reps: number; weight: number }[] }[] }>(
+            'exercises.exercise',
+            'name nameEn nameCa category mediaUrl mediaType'
+        );
+
+    if (!session || !session.user || session.user.isDeleted) {
+        return null;
+    }
+
+    return {
+        startedAt: session.startedAt,
+        finishedAt: session.finishedAt,
+        user: { name: session.user.name },
+        exercises: session.exercises.map((item) => ({
+            exercise: item.exercise,
+            sets: item.sets.map((set) => ({ reps: set.reps, weight: set.weight }))
+        }))
+    };
+
+};
+
 // Historial de una rutina: los entrenamientos del usuario que se hicieron con esa rutina,
 // del mas reciente al mas antiguo. Si la rutina no es suya (o no existe) lanza 404.
 export const listWorkoutHistory = async (userId: string, workoutId: string) => {
@@ -236,4 +265,4 @@ export const withRecords = async <T extends { _id: unknown; exercises: { exercis
 
 };
 
-export default { createSession, listSessions, listTrainedDays, getSessionById, shareSession, unshareSession, listWorkoutHistory, withCalories, withRecords };
+export default { createSession, listSessions, listTrainedDays, getSessionById, shareSession, unshareSession, getSharedSession, listWorkoutHistory, withCalories, withRecords };
