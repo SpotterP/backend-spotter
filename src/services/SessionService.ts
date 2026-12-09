@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import mongoose, { HydratedDocument } from 'mongoose';
 import { ExerciseCategory } from '../models/Exercise';
 import User from '../models/User';
@@ -78,6 +79,42 @@ export const listTrainedDays = async (userId: string, month: string): Promise<st
 export const getSessionById = (userId: string, sessionId: string): Promise<SessionDocument | null> => {
 
     return WorkoutSession.findOne({ _id: sessionId, user: userId }).populate('exercises.exercise');
+
+};
+
+// Comparte un entrenamiento del usuario y devuelve su codigo (largo y aleatorio: 32 bytes en base64url).
+// Si ya estaba compartido devuelve el mismo codigo. Si no es suyo o no existe devuelve null (el controlador responde 404).
+export const shareSession = async (userId: string, sessionId: string): Promise<string | null> => {
+
+    const session = await WorkoutSession.findOne({ _id: sessionId, user: userId }).select('+shareToken');
+
+    if (!session) {
+        return null;
+    }
+
+    if (!session.shareToken) {
+        // La condicion evita que dos peticiones a la vez generen dos codigos distintos
+        const token = randomBytes(32).toString('base64url');
+        const updated = await WorkoutSession.findOneAndUpdate(
+            { _id: sessionId, user: userId, shareToken: { $exists: false } },
+            { $set: { shareToken: token } },
+            { new: true }
+        ).select('+shareToken');
+
+        return updated?.shareToken ?? (await WorkoutSession.findById(sessionId).select('+shareToken'))?.shareToken ?? null;
+    }
+
+    return session.shareToken;
+
+};
+
+// Deja de compartir un entrenamiento del usuario. Devuelve false si no es suyo o no existe.
+// Si no estaba compartido tambien vale: el resultado es el mismo.
+export const unshareSession = async (userId: string, sessionId: string): Promise<boolean> => {
+
+    const result = await WorkoutSession.updateOne({ _id: sessionId, user: userId }, { $unset: { shareToken: '' } });
+
+    return result.matchedCount > 0;
 
 };
 
@@ -199,4 +236,4 @@ export const withRecords = async <T extends { _id: unknown; exercises: { exercis
 
 };
 
-export default { createSession, listSessions, listTrainedDays, getSessionById, listWorkoutHistory, withCalories, withRecords };
+export default { createSession, listSessions, listTrainedDays, getSessionById, shareSession, unshareSession, listWorkoutHistory, withCalories, withRecords };

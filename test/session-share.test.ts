@@ -1,0 +1,146 @@
+import assert from 'node:assert/strict';
+import { after, before, describe, it } from 'node:test';
+
+import { setUserRole, startTestServer, TestServer } from './helper/server';
+
+// Tests de compartir un entrenamiento con un enlace (POST y DELETE /users/me/sessions/:sessionId/share) por HTTP.
+
+type Json = Record<string, any>;
+
+interface Reply {
+    status: number;
+    body: any;
+}
+
+const call = async (baseUrl: string, method: string, route: string, token?: string, body?: Json): Promise<Reply> => {
+    const response = await fetch(`${baseUrl}${route}`, {
+        method,
+        headers: {
+            ...(body ? { 'Content-Type': 'application/json' } : {}),
+            ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        ...(body ? { body: JSON.stringify(body) } : {})
+    });
+    const text = await response.text();
+
+    return { status: response.status, body: text ? JSON.parse(text) : null };
+};
+
+const PASSWORD = 'seminari7-test';
+const stamp = Date.now();
+
+let server: TestServer;
+let marta: Json;
+let dora: Json;
+let sentadilla: string;
+
+const createUser = async (name: string) => {
+    const email = `${name.toLowerCase()}.${stamp}@example.com`;
+
+    assert.equal((await call(server.baseUrl, 'POST', '/auth/register', undefined, { name, email, password: PASSWORD })).status, 201);
+
+    const logged = await call(server.baseUrl, 'POST', '/auth/login', undefined, { email, password: PASSWORD });
+    assert.equal(logged.status, 200);
+
+    return logged.body as Json;
+};
+
+const save = async (user: Json): Promise<string> => {
+    const reply = await call(server.baseUrl, 'POST', '/users/me/sessions', user.token, {
+        startedAt: '2026-11-17T18:00:00.000Z',
+        finishedAt: '2026-11-17T19:00:00.000Z',
+        exercises: [{ exercise: sentadilla, sets: [{ reps: 10, weight: 60 }] }]
+    });
+    assert.equal(reply.status, 201);
+
+    return reply.body.session._id;
+};
+
+const share = (user: Json | undefined, sessionId: string, method = 'POST') => call(server.baseUrl, method, `/users/me/sessions/${sessionId}/share`, user?.token);
+
+before(async () => {
+    server = await startTestServer();
+
+    marta = await createUser('Marta');
+    dora = await createUser('Dora');
+    let admin = await createUser('Jefe');
+    await setUserRole(server.mongoUrl, admin.user.email, 'ADMIN');
+
+    admin = (await call(server.baseUrl, 'POST', '/auth/login', undefined, { email: admin.user.email, password: PASSWORD })).body as Json;
+
+    const ejercicio = await call(server.baseUrl, 'POST', '/exercises', admin.token, { name: 'Sentadilla', category: 'LEGS' });
+    assert.equal(ejercicio.status, 201);
+    sentadilla = ejercicio.body.exercise._id;
+});
+
+after(async () => {
+    await server.close();
+});
+
+describe('compartir un entrenamiento con un enlace', () => {
+    it('crea el enlace: 201 con un código largo y aleatorio', async () => {
+        const first = await share(marta, await save(marta));
+        const second = await share(marta, await save(marta));
+
+        assert.equal(first.status, 201);
+        assert.match(first.body.token, /^[A-Za-z0-9_-]{43}$/);
+        assert.equal(first.body.url, `/shared/sessions/${first.body.token}`);
+        assert.notEqual(first.body.token, second.body.token);
+    });
+
+    it('compartir dos veces el mismo entrenamiento devuelve el mismo enlace', async () => {
+        const sessionId = await save(marta);
+        const first = await share(marta, sessionId);
+        const again = await share(marta, sessionId);
+
+        assert.equal(again.status, 201);
+        assert.equal(again.body.token, first.body.token);
+    });
+
+    it('el código no se cuela en la lectura normal del entrenamiento', async () => {
+        const sessionId = await save(marta);
+        await share(marta, sessionId);
+
+        const read = await call(server.baseUrl, 'GET', `/users/me/sessions/${sessionId}`, marta.token);
+
+        assert.equal(read.status, 200);
+        assert.equal(read.body.session.shareToken, undefined);
+    });
+
+    it('dejar de compartir responde 204 y un nuevo enlace es otro código', async () => {
+        const sessionId = await save(marta);
+        const first = await share(marta, sessionId);
+
+        assert.equal((await share(marta, sessionId, 'DELETE')).status, 204);
+
+        const again = await share(marta, sessionId);
+        assert.equal(again.status, 201);
+        assert.notEqual(again.body.token, first.body.token);
+    });
+
+    it('dejar de compartir lo que no está compartido también responde 204', async () => {
+        assert.equal((await share(marta, await save(marta), 'DELETE')).status, 204);
+    });
+
+    it('el entrenamiento de otra persona o inexistente responde 404 y no se comparte', async () => {
+        const deDora = await save(dora);
+
+        assert.equal((await share(marta, deDora)).status, 404);
+        assert.equal((await share(marta, deDora, 'DELETE')).status, 404);
+        assert.equal((await share(marta, '0'.repeat(24))).status, 404);
+
+        // Dora sigue pudiendo compartir el suyo: el intento de Marta no dejó nada
+        assert.equal((await share(dora, deDora)).status, 201);
+    });
+
+    it('un id mal formado responde 400', async () => {
+        assert.equal((await share(marta, 'abc')).status, 400);
+    });
+
+    it('sin sesión responde 401', async () => {
+        const sessionId = await save(marta);
+
+        assert.equal((await share(undefined, sessionId)).status, 401);
+        assert.equal((await share(undefined, sessionId, 'DELETE')).status, 401);
+    });
+});

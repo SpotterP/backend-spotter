@@ -51,6 +51,9 @@ export interface IWorkoutSession {
     // Los grupos que le dolian al terminar. Solo salen los que tienen molestia: sin molestias va vacio
     soreness: ISoreness[];
 
+    // Codigo del enlace publico del entrenamiento. Solo existe mientras el usuario lo comparte
+    shareToken?: string;
+
 }
 
 // Esta interfaz junta los datos del entrenamiento con las propiedades de un documento de MongoDB
@@ -82,6 +85,10 @@ const WorkoutSessionSchema: Schema = new Schema(
                 level: { type: Number, required: true, min: 1, max: 5, validate: Number.isInteger }
             }
         ],
+
+        // Sin required: solo lo tienen los entrenamientos compartidos. select: false para que no salga en
+        // las lecturas normales, ni en la exportacion. sparse porque la mayoria no lo tiene
+        shareToken: { type: String, unique: true, sparse: true, select: false },
 
         // Cada ejercicio lleva sus series. _id: false porque no necesitan id propio
         exercises: [
