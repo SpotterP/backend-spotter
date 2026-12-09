@@ -107,6 +107,15 @@ describe('compartir un entrenamiento con un enlace', () => {
         assert.equal(read.body.session.shareToken, undefined);
     });
 
+    it('el código no sale en la exportación de datos', async () => {
+        const { token } = (await share(marta, await save(marta))).body;
+
+        const exported = await call(server.baseUrl, 'GET', '/users/me/export', marta.token);
+
+        assert.equal(exported.status, 200);
+        assert.equal(JSON.stringify(exported.body).includes(token), false);
+    });
+
     it('dejar de compartir responde 204 y un nuevo enlace es otro código', async () => {
         const sessionId = await save(marta);
         const first = await share(marta, sessionId);
