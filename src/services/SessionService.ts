@@ -51,7 +51,7 @@ export const listSessions = async (userId: string, page: number, limit: number) 
     const filter = { user: userId };
 
     const [sessions, total] = await Promise.all([
-        WorkoutSession.find(filter).sort({ startedAt: -1, _id: -1 }).skip(getSkip(page, limit)).limit(limit).populate('exercises.exercise'),
+        WorkoutSession.find(filter).sort({ startedAt: -1, _id: -1 }).skip(getSkip(page, limit)).limit(limit).select('+shareToken').populate('exercises.exercise'),
         WorkoutSession.countDocuments(filter)
     ]);
 
@@ -78,7 +78,8 @@ export const listTrainedDays = async (userId: string, month: string): Promise<st
 // Si es de otro usuario devuelve null y el controlador responde 404.
 export const getSessionById = (userId: string, sessionId: string): Promise<SessionDocument | null> => {
 
-    return WorkoutSession.findOne({ _id: sessionId, user: userId }).populate('exercises.exercise');
+    // +shareToken solo para saber si esta compartido: withCalories lo convierte en 'shared' y lo quita
+    return WorkoutSession.findOne({ _id: sessionId, user: userId }).select('+shareToken').populate('exercises.exercise');
 
 };
 
@@ -166,10 +167,12 @@ export const withCalories = async (userId: string, sessions: SessionDocument[]) 
     return sessions.map((session) => {
 
         const kcal = sessionCalories(session as unknown as Parameters<typeof sessionCalories>[0], user?.weightKg);
-        const json = session.toJSON();
+        const { shareToken, ...json } = session.toJSON() as typeof session & { shareToken?: string };
 
         return {
             ...json,
+            // Si esta compartido, sin ensenar nunca el codigo
+            shared: Boolean(shareToken),
             caloriesBurned: kcal.total,
             exercises: json.exercises.map((item, index) => ({ ...item, caloriesBurned: kcal.exercises[index] }))
         };

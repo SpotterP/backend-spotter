@@ -107,6 +107,31 @@ describe('compartir un entrenamiento con un enlace', () => {
         assert.equal(read.body.session.shareToken, undefined);
     });
 
+    it('el entrenamiento dice si está compartido, en el detalle y en el listado, sin enseñar el código', async () => {
+        const sessionId = await save(marta);
+        const read = async () => (await call(server.baseUrl, 'GET', `/users/me/sessions/${sessionId}`, marta.token)).body.session;
+        const listed = async () => {
+            const list = (await call(server.baseUrl, 'GET', '/users/me/sessions?limit=100', marta.token)).body.sessions as Json[];
+
+            return list.find((item) => item._id === sessionId)!;
+        };
+
+        assert.equal((await read()).shared, false);
+        assert.equal((await listed()).shared, false);
+
+        const { token } = (await share(marta, sessionId)).body;
+
+        for (const session of [await read(), await listed()]) {
+            assert.equal(session.shared, true);
+            assert.equal(session.shareToken, undefined);
+            assert.equal(JSON.stringify(session).includes(token), false);
+        }
+
+        assert.equal((await share(marta, sessionId, 'DELETE')).status, 204);
+        assert.equal((await read()).shared, false);
+        assert.equal((await listed()).shared, false);
+    });
+
     it('el código no sale en la exportación de datos', async () => {
         const { token } = (await share(marta, await save(marta))).body;
 
