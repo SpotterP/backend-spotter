@@ -209,20 +209,79 @@ export const softDeleteManyUsers = async (ids: string[]): Promise<number> => {
 
 };
 
-// Borrado definitivo de varios usuarios a la vez.
+// Cascada: lo que era de un usuario se elimina de verdad. La usan el borrado de la propia cuenta y el
+// borrado definitivo de un ADMIN. No hay borrado logico para sus datos porque nadie los va a recuperar,
+// y asi no quedan rutinas, comidas, pesos, medidas ni fotos de una cuenta que ya no existe.
+// Las amistades se borran en las dos direcciones, asi desaparece tambien de la lista de sus amigos.
+// Lo de los demas usuarios no se toca: todas las consultas van filtradas por el dueño.
+// avatarUrl es la foto de perfil que tenia, leida antes de que el usuario cambie o desaparezca.
+const purgeUserData = async (userId: string, avatarUrl?: string | null): Promise<void> => {
+
+    // Las fotos de sus entrenamientos, antes de borrar los entrenamientos que dicen como se llaman
+    await SessionPhotoService.deleteAllPhotos(userId);
+
+    // Sus fotos de progreso: los registros y los archivos del bucket privado
+    await ProgressPhotoService.deleteAllPhotos(userId);
+
+    await Promise.all([
+        Workout.deleteMany({ owner: userId }),
+        WorkoutSession.deleteMany({ user: userId }),
+        BodyWeight.deleteMany({ owner: userId }),
+        BodyMeasurement.deleteMany({ owner: userId }),
+        Meal.deleteMany({ user: userId }),
+        Friendship.deleteMany({ $or: [{ requester: userId }, { recipient: userId }] })
+    ]);
+
+    // La foto se borra del servidor de ficheros. Si falla, no se deshace el borrado: la cuenta ya no existe
+    if (avatarUrl) {
+
+        try {
+
+            await StorageService.deleteObject(StorageService.keyFromUrl(avatarUrl));
+
+        } catch (error) {
+
+            Logging.error(`No se pudo borrar la foto de la cuenta ${userId}: ${error}`);
+
+        }
+
+    }
+
+};
+
+// Borrado definitivo de varios usuarios a la vez, con todos sus datos y fotos. Devuelve cuantos se han borrado.
+// Los ids que no existen no se tocan.
 export const hardDeleteManyUsers = async (ids: string[]): Promise<number> => {
 
-    const result = await User.deleteMany({ _id: { $in: ids } });
+    // Se leen antes de borrarlos: hace falta saber quienes existen y cual era su foto de perfil
+    const users = await User.find({ _id: { $in: ids } }).select('avatarUrl');
+
+    const result = await User.deleteMany({ _id: { $in: users.map((user) => user._id) } });
+
+    for (const user of users) {
+
+        await purgeUserData(String(user._id), user.avatarUrl);
+
+    }
 
     return result.deletedCount;
 
 };
 
-// Borrado definitivo: el usuario desaparece de la base de datos para siempre.
+// Borrado definitivo: el usuario desaparece de la base de datos para siempre, con todos sus datos y fotos.
 // Funciona tambien con usuarios ya borrados logicamente. Devuelve null si no existe.
-export const hardDeleteUser = (userId: string): Promise<HydratedDocument<IUserModel> | null> => {
+export const hardDeleteUser = async (userId: string): Promise<HydratedDocument<IUserModel> | null> => {
 
-    return User.findByIdAndDelete(userId);
+    // El documento borrado trae todavia la direccion de su foto de perfil
+    const user = await User.findByIdAndDelete(userId);
+
+    if (user) {
+
+        await purgeUserData(userId, user.avatarUrl);
+
+    }
+
+    return user;
 
 };
 
@@ -348,39 +407,8 @@ export const deleteMyAccount = async (userId: string, password: string): Promise
         }
     );
 
-    // Cascada: lo que era suyo se elimina de verdad. No hay borrado logico para sus datos porque
-    // nadie los va a recuperar, y asi no quedan rutinas, comidas, pesos ni medidas de una cuenta que ya no existe.
-    // Las amistades se borran en las dos direcciones, asi desaparece tambien de la lista de sus amigos.
-    // Lo de los demas usuarios no se toca: todas las consultas van filtradas por el dueño.
-    // Las fotos de sus entrenamientos, antes de borrar los entrenamientos que dicen como se llaman
-    await SessionPhotoService.deleteAllPhotos(userId);
-
-    // Sus fotos de progreso: los registros y los archivos del bucket privado
-    await ProgressPhotoService.deleteAllPhotos(userId);
-
-    await Promise.all([
-        Workout.deleteMany({ owner: userId }),
-        WorkoutSession.deleteMany({ user: userId }),
-        BodyWeight.deleteMany({ owner: userId }),
-        BodyMeasurement.deleteMany({ owner: userId }),
-        Meal.deleteMany({ user: userId }),
-        Friendship.deleteMany({ $or: [{ requester: userId }, { recipient: userId }] })
-    ]);
-
-    // La foto se borra del servidor de ficheros. Si falla, no se deshace el borrado: la cuenta ya no existe
-    if (foto) {
-
-        try {
-
-            await StorageService.deleteObject(StorageService.keyFromUrl(foto));
-
-        } catch (error) {
-
-            Logging.error(`No se pudo borrar la foto de la cuenta ${userId}: ${error}`);
-
-        }
-
-    }
+    // Cascada: lo que era suyo se elimina de verdad, fotos incluidas
+    await purgeUserData(userId, foto);
 
 };
 
