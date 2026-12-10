@@ -8,7 +8,7 @@ import { buildPageInfo, getSkip } from '../utils/pagination';
 import { assertExercisesExist, assertWorkoutOfUser } from '../utils/references';
 
 // Un ejercicio del entrenamiento tal y como llega en el body: el id del ejercicio (texto) y sus series
-export type SessionExerciseInput = { exercise: string; sets: { reps: number; weight: number; type?: SetType }[]; supersetGroup?: number };
+export type SessionExerciseInput = { exercise: string; sets: { reps: number; weight: number; rpe?: number; note?: string; type?: SetType }[]; supersetGroup?: number };
 
 // Datos necesarios para guardar un entrenamiento. El usuario no viene en el body: es el del token
 export type NewSession = {

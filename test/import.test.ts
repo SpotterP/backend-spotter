@@ -110,7 +110,7 @@ const sessionAndWeight = () => ({
             finishedAt: '2026-11-20T19:00:00.000Z',
             note: 'Buen día',
             rating: 4,
-            exercises: [{ exercise: { _id: exerciseId, name: 'Sentadilla' }, sets: [{ reps: 10, weight: 60 }] }]
+            exercises: [{ exercise: { _id: exerciseId, name: 'Sentadilla' }, sets: [{ reps: 10, weight: 60, rpe: 8, note: 'Me costó estabilizarme' }] }]
         }
     ],
     bodyWeights: [{ _id: '6ab2d1ad9ada2730451295b2', owner: '6ab2d1ad9ada2730451295a7', weightKg: 79.5, date: '2026-11-20', isDeleted: false }]
@@ -133,6 +133,8 @@ describe('POST /users/me/import (entrenamientos y pesos)', () => {
 
         assert.equal(history.status, 200, `historial: ${history.text}`);
         assert.ok(history.text.includes('Buen día'), `entrenamientos: ${history.text}`);
+        assert.equal(history.body.sessions[0].exercises[0].sets[0].rpe, 8);
+        assert.equal(history.body.sessions[0].exercises[0].sets[0].note, 'Me costó estabilizarme');
     });
 
     it('importar el mismo archivo otra vez no repite entrenamientos ni pesos', async () => {
