@@ -25,6 +25,7 @@ import foodRoutes from './routes/Food';
 import mealRoutes from './routes/Meal';
 import bodyWeightRoutes from './routes/BodyWeight';
 import bodyMeasurementRoutes from './routes/BodyMeasurement';
+import heartRateRoutes from './routes/HeartRate';
 import friendRoutes from './routes/Friend';
 import progressPhotoRoutes from './routes/ProgressPhoto';
 
@@ -112,6 +113,7 @@ const StartServer = () => {
     router.use('/users/me/meals', VerifyToken, mealRoutes);
     router.use('/users/me/body-weights', VerifyToken, bodyWeightRoutes);
     router.use('/users/me/body-measurements', VerifyToken, bodyMeasurementRoutes);
+    router.use('/users/me/heart-rate', VerifyToken, heartRateRoutes);
     router.use('/users/me/friends', VerifyToken, friendRoutes);
     // Fotos de progreso: privadas, solo con la sesion de su dueña
     router.use('/users/me/progress-photos', VerifyToken, progressPhotoRoutes);

@@ -25,6 +25,7 @@ const { swagger: workoutAdminInput } = j2s(Schemas.workout.adminCreate);
 const { swagger: sessionInput } = j2s(Schemas.session.create);
 const { swagger: mealInput } = j2s(Schemas.meal.create);
 const { swagger: bodyWeightInput } = j2s(Schemas.bodyWeight.create);
+const { swagger: heartRateInput } = j2s(Schemas.heartRate.create);
 const { swagger: bodyMeasurementInput } = j2s(Schemas.bodyMeasurement.create);
 const { swagger: sessionPhotoUpdate } = j2s(Schemas.sessionPhoto.update);
 const { swagger: friendInput } = j2s(Schemas.friend.create);
@@ -357,6 +358,17 @@ const swaggerDocument = swaggerJsdoc({
                 BodyWeightInput: bodyWeightInput,
                 FriendInput: friendInput,
                 BodyWeight: bodyWeightSchema,
+                HeartRateInput: heartRateInput,
+                HeartRate: {
+                    type: 'object',
+                    properties: {
+                        _id: storedFields._id,
+                        owner: { type: 'string', example: '6ab3f2fe9c500204a7d5f8a2' },
+                        bpm: { type: 'integer', example: 62 },
+                        date: { type: 'string', example: '2026-12-10' },
+                        createdAt: { type: 'string', format: 'date-time' }
+                    }
+                },
                 BodyMeasurementInput: bodyMeasurementInput,
                 BodyMeasurement: bodyMeasurementSchema,
                 Session: sessionSchema,
