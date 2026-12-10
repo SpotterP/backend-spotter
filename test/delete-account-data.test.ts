@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import { after, before, describe, it } from 'node:test';
 
-import { countRawDocuments, insertRawDocument, readRawUser, setUserRole, startTestServer, TestServer } from './helper/server';
+import { countRawDocuments, insertRawDocument, readRawUser, setUserRole, startTestServer, TestServer, updateRawUser } from './helper/server';
 import { startS3Double, S3Double } from './helper/s3';
 import { jpeg } from './helper/images';
 
@@ -231,6 +231,19 @@ describe('DELETE /users/me borra comidas, amistades, foto y datos personales', (
         assert.equal(reply.status, 400);
         assert.equal(await countRawDocuments(server.mongoUrl, 'meals', { user: new mongoose.Types.ObjectId(nora.user._id) }), 1, 'se borró una comida');
         assert.ok(double.object(foto), 'se borró la foto');
+    });
+
+    it('con una avatarUrl que no se puede leer, la cuenta se borra igual y devuelve 204', async () => {
+        const lola = await createUser('Lola');
+
+        await insertMeal(lola);
+        await updateRawUser(server.mongoUrl, lola.user.email, { avatarUrl: 'http://127.0.0.1:1/exercise-media/%E0%A4%A' });
+
+        const borrar = await call(server.baseUrl, 'DELETE', '/users/me', lola.token, { password: PASSWORD });
+
+        assert.equal(borrar.status, 204, `no se pudo borrar la cuenta: ${JSON.stringify(borrar.body)}`);
+        assert.equal(await countRawDocuments(server.mongoUrl, 'meals', { user: new mongoose.Types.ObjectId(lola.user._id) }), 0, 'quedaron comidas de Lola');
+        assert.equal(await readRawUser(server.mongoUrl, lola.user.email), null, 'quedó su email real en la base');
     });
 
     it('después de borrar la cuenta se puede registrar otra vez el mismo email', async () => {

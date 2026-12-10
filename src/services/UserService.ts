@@ -7,13 +7,15 @@ import Meal from '../models/Meal';
 import User, { freeUsername, IUser, IUserModel } from '../models/User';
 import Workout from '../models/Workout';
 import WorkoutSession from '../models/WorkoutSession';
-import Logging from '../library/Logging';
 import { verifyPassword } from '../utils/password';
 import { MEDIA_EXTENSIONS } from './ExerciseService';
 import * as StorageService from './StorageService';
 import { buildPageInfo, buildSort, escapeRegex, getSkip } from '../utils/pagination';
 import SessionPhotoService from './SessionPhotoService';
 import ProgressPhotoService from './ProgressPhotoService';
+import { enqueue } from './PendingDeletionService';
+import Logging from '../library/Logging';
+import { config } from '../config/config';
 
 // Datos que hacen falta para crear un usuario.
 // El nombre, el email y la contraseña son obligatorios; el rol es opcional
@@ -232,16 +234,32 @@ const purgeUserData = async (userId: string, avatarUrl?: string | null): Promise
         Friendship.deleteMany({ $or: [{ requester: userId }, { recipient: userId }] })
     ]);
 
-    // La foto se borra del servidor de ficheros. Si falla, no se deshace el borrado: la cuenta ya no existe
+    // La foto se borra del servidor de ficheros. Si falla, no se deshace el borrado (la cuenta ya no existe):
+    // se apunta como borrado pendiente y se reintenta mas tarde
     if (avatarUrl) {
+
+        let objectName: string;
 
         try {
 
-            await StorageService.deleteObject(StorageService.keyFromUrl(avatarUrl));
+            objectName = StorageService.keyFromUrl(avatarUrl);
 
         } catch (error) {
 
-            Logging.error(`No se pudo borrar la foto de la cuenta ${userId}: ${error}`);
+            // Una avatarUrl ilegible no dice que fichero borrar: no hay nada que apuntar y el borrado sigue
+            Logging.error(`No se pudo calcular el fichero de la foto de perfil de la cuenta ${userId}, no se borra: ${error}`);
+
+            return;
+
+        }
+
+        try {
+
+            await StorageService.deleteObject(objectName);
+
+        } catch (error) {
+
+            await enqueue(config.storage.bucket, objectName, error);
 
         }
 

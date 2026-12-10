@@ -29,6 +29,7 @@ import friendRoutes from './routes/Friend';
 import progressPhotoRoutes from './routes/ProgressPhoto';
 
 import { fillMissingUsernames } from './services/UserService';
+import { startPendingDeletionRetries } from './services/PendingDeletionService';
 
 import swaggerUi from 'swagger-ui-express'; // permite mostrar Swagger en el navegador.
 import swaggerDocument from './config/swagger'; // importa el documento que hemos creado en swagger.ts
@@ -46,6 +47,9 @@ mongoose
         if (filled > 0) {
             Logging.info(`Nombres de usuario puestos a ${filled} cuentas`);
         }
+
+        // Los archivos que no se pudieron borrar del servidor de ficheros se reintentan ahora y cada hora
+        startPendingDeletionRetries();
 
         StartServer();
     })

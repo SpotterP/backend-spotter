@@ -1,8 +1,8 @@
 import mongoose from 'mongoose';
 import { config } from '../config/config';
-import Logging from '../library/Logging';
 import ProgressPhoto from '../models/ProgressPhoto';
 import StorageService from './StorageService';
+import { enqueue } from './PendingDeletionService';
 
 // Las fotos de progreso del usuario. El archivo va a un bucket PRIVADO del servidor de ficheros:
 // no tiene direccion publica y solo se lee a traves de la API, con la sesion de su dueña.
@@ -74,7 +74,7 @@ export const removePhoto = async (userId: string, photoId: string) => {
 };
 
 // Borra todas las fotos de un usuario, los registros y sus archivos (al borrar la cuenta).
-// Si algun archivo falla se apunta en el registro y se sigue: la cuenta se borra igual
+// Si algun archivo falla se apunta como borrado pendiente y se sigue: la cuenta se borra igual
 export const deleteAllPhotos = async (userId: string) => {
 
     const photos = await ProgressPhoto.find({ owner: userId }).select('+key');
@@ -84,7 +84,7 @@ export const deleteAllPhotos = async (userId: string) => {
         try {
             await StorageService.deletePrivate(photo.key);
         } catch (error) {
-            Logging.error(`No se pudo borrar una foto de progreso de ${config.storage.privateBucket} de la cuenta ${userId}: ${error}`);
+            await enqueue(config.storage.privateBucket, photo.key, error);
         }
     }
 

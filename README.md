@@ -211,6 +211,19 @@ En su README está cómo arrancarlo, cómo lo usa la API, cómo meterlo en el co
 
 Las **fotos de los entrenamientos** (`/users/me/sessions/:sessionId/photos`) van a otro bucket, `S3_PRIVATE_BUCKET` (por defecto `user-photos`), que **no** debe estar en `STORAGE_PUBLIC_BUCKETS`: no tienen dirección pública y solo se leen a través de la API, con la sesión de su dueño o, si la foto es `FRIENDS`, con la de una amiga (`/users/me/friends/:friendId/sessions`). Si el bucket no existe, la API lo crea al subir la primera foto. Al subirlas se les quitan la ubicación y el resto de metadatos, sin recomprimir la imagen.
 
+Las **fotos de progreso** (`/users/me/progress-photos`) van al mismo bucket privado, `S3_PRIVATE_BUCKET`, y tampoco tienen dirección pública:
+
+- `POST`: sube una foto JPG o PNG de hasta 10 MB. Se le quitan la ubicación y el resto de metadatos, igual que a las de los entrenamientos.
+- `GET`: lista mis fotos, la más reciente primero.
+- `GET /:photoId`: devuelve solo la imagen, y únicamente con la sesión de su dueño.
+- `DELETE /:photoId`: la borra.
+
+Se borran con la cuenta (`DELETE /users/me` y el borrado definitivo de un admin, `DELETE /users/:userId/hard` o `DELETE /users/hard`). En `GET /users/me/export` salen solo como metadatos (`_id`, `date`, `contentType` y `createdAt`): ni la imagen, ni la clave del fichero, ni ninguna URL.
+
+### Borrados pendientes
+
+Si el servidor de ficheros falla al borrar una cuenta (`DELETE /users/me` o el borrado definitivo de un admin, `DELETE /users/:userId/hard` o `DELETE /users/hard`), el borrado de la cuenta termina igual: 204 en `DELETE /users/me` y `DELETE /users/:userId/hard`, y 200 con el número de borrados en `DELETE /users/hard`. Los ficheros que no se pudieron borrar (avatar, fotos de entrenamientos y fotos de progreso) quedan apuntados en una cola de reintentos en MongoDB (colección de borrados pendientes) y la API los vuelve a intentar al arrancar y cada `PENDING_DELETION_RETRY_SECONDS` segundos (por defecto `3600`; con `0`, solo al arrancar; un valor inválido o negativo vuelve a `3600` y uno de más de 7 días se queda en `604800`). Un fichero que ya no existe cuenta como borrado.
+
 ## Importar el catálogo de ejercicios
 
 `npm run import-exercises` trae los ~1300 ejercicios del repo público [ExerciseGymGifsDB](https://github.com/JahelCuadrado/ExerciseGymGifsDB):
