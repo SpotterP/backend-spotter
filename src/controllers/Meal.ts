@@ -27,6 +27,16 @@ const estimateMeal = async (req: Request, res: Response, next: NextFunction) => 
     }
 };
 
+// Calcula una propuesta a partir de un audio (un dia entero), pero tampoco la guarda.
+const estimateMealAudio = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const estimate = await MealAiService.estimateMealFromAudio(req.file!);
+        res.status(200).json(estimate);
+    } catch (error) {
+        next(error);
+    }
+};
+
 // Guarda juntos los alimentos confirmados; las referencias de IA se validan con el token firmado.
 const createMeals = async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -63,4 +73,4 @@ const deleteMeal = async (req: Request<{ mealId: string }>, res: Response, next:
     }
 };
 
-export default { createMeal, estimateMeal, createMeals, listMeals, deleteMeal };
+export default { createMeal, estimateMeal, estimateMealAudio, createMeals, listMeals, deleteMeal };
