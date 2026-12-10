@@ -196,7 +196,7 @@ socket.on('connect_error', (error) => console.log('No se pudo conectar:', error.
 
 ## Estimar comidas con IA en local
 
-`POST /users/me/meals/estimate` usa dos servicios externos: **Helmcode** (el modelo Gemma, que entiende la descripción) y
+`POST /users/me/meals/estimate` usa dos servicios externos: **Helmcode** (el modelo Qwen 4, `qwen4-35b-a3b`, que entiende la descripción) y
 **USDA FoodData Central** (de donde salen las calorías). Para probarlo en tu ordenador después de un `git pull`:
 
 1. Si tu `.env` es antiguo, vuelve a copiar `env.example` (o añade las variables que te falten).
@@ -208,6 +208,10 @@ socket.on('connect_error', (error) => console.log('No se pudo conectar:', error.
 
 La web y la app ya apuntan a `http://localhost:1337` en local, así que no hay que tocar nada más: en **Comidas**, escribe
 `200 g de pasta cocida con salsa de tomate`, pulsa **Estimar calorías**, revisa los gramos y confirma.
+
+`POST /users/me/meals/estimate-audio` hace lo mismo a partir de una nota de voz (multipart/form-data, campo `audio`).
+Helmcode la transcribe con Whisper y reparte cada alimento entre desayuno, comida, cena y snack. No guarda nada: igual que
+el texto, la propuesta se confirma luego con `POST /users/me/meals/batch`, una llamada por comida. El audio no se almacena.
 
 ## Servidor de ficheros (fotos y GIFs)
 

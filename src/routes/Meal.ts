@@ -4,6 +4,7 @@ import controller from '../controllers/Meal';
 import { Schemas, ValidateId, ValidateJoi, ValidateQuery } from '../middleware/Joi';
 import { RequireRole } from '../middleware/RequireRole';
 import { MealAiGlobalLimiter, MealAiUserLimiter } from '../middleware/RateLimit';
+import { uploadMealAudio } from '../middleware/UploadMealAudio';
 
 // Rutas de las comidas que apunta el propio usuario. Se montan en /users/me/meals (ver server.ts),
 // antes que /users para que "me" no se confunda con un :userId.
@@ -36,6 +37,38 @@ router.use(RequireRole('USER'));
  *       503: { description: El proveedor no está disponible }
  */
 router.post('/estimate', MealAiGlobalLimiter, MealAiUserLimiter, ValidateJoi(Schemas.meal.estimate), controller.estimateMeal);
+
+/**
+ * @openapi
+ * /users/me/meals/estimate-audio:
+ *   post:
+ *     tags: [My meals]
+ *     summary: Estima una comida o un día entero a partir de un audio
+ *     description: >
+ *       Recibe una nota de voz (multipart/form-data, campo `audio`), la transcribe con Whisper en Helmcode y
+ *       estima las calorías con Qwen 4 y USDA FoodData Central. Cada alimento se reparte entre desayuno,
+ *       comida, cena y snack (si no queda claro, snack). El audio no se guarda. La propuesta se confirma con
+ *       POST /users/me/meals/batch, una llamada por comida.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         multipart/form-data:
+ *           schema:
+ *             type: object
+ *             required: [audio]
+ *             properties:
+ *               audio:
+ *                 type: string
+ *                 format: binary
+ *                 description: Audio (webm, ogg, mpeg, mp4, wav o m4a) de hasta 15 MB
+ *     responses:
+ *       200: { description: Texto entendido, alimentos agrupados por comida, totales del día y un token temporal por alimento }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       422: { description: Falta el audio, el formato no vale, se pasa de tamaño o no se ha entendido }
+ *       429: { description: Límite de estimaciones alcanzado }
+ *       503: { description: El proveedor no está disponible }
+ */
+router.post('/estimate-audio', MealAiGlobalLimiter, MealAiUserLimiter, uploadMealAudio, controller.estimateMealAudio);
 
 /**
  * @openapi
