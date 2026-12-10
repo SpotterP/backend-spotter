@@ -2,6 +2,7 @@ import { Types } from 'mongoose';
 
 import { EXERCISE_CATEGORIES } from '../models/Exercise';
 import User from '../models/User';
+import BodyWeight from '../models/BodyWeight';
 import WorkoutSession, { isWorkingSet } from '../models/WorkoutSession';
 
 // Resultado del progreso: lo que devuelve GET /users/me/progress
@@ -84,6 +85,73 @@ const oneRepMax = (set: { reps: number; weight: number }) => {
     if (set.reps > 12) return 0;
     if (set.reps === 1) return set.weight;
     return Math.round(set.weight * (1 + set.reps / 30) * 10) / 10;
+};
+
+const MUSCLE_RANKS = [
+    { name: 'Principiante', minimum: 0 },
+    { name: 'Bronce', minimum: 0.5 },
+    { name: 'Plata', minimum: 0.75 },
+    { name: 'Oro', minimum: 1 },
+    { name: 'Platino', minimum: 1.5 },
+    { name: 'Diamante', minimum: 2 }
+];
+
+export type MuscleRank = {
+    category: string;
+    status: 'ready' | 'missing_body_weight' | 'missing_valid_sets';
+    bodyWeightKg: number | null;
+    relativeStrength: number | null;
+    rank: string | null;
+    nextRank: { name: string; minimum: number } | null;
+    exercises: { _id: string; name: string; estimatedOneRepMax: number; workingSets: number; relativeStrength: number }[];
+};
+
+// Calcula un índice sencillo de fuerza relativa. Los niveles son locales y no comparan
+// a la persona con una población: solo describen el 1RM estimado frente a su propio peso.
+export const getMuscleRanks = async (userId: string): Promise<{ bodyWeightKg: number | null; muscles: MuscleRank[] }> => {
+    const [bodyWeight, sessions] = await Promise.all([
+        BodyWeight.findOne({ owner: userId, isDeleted: false }).sort({ date: -1, createdAt: -1 }),
+        WorkoutSession.find({ user: userId }).populate('exercises.exercise')
+    ]);
+    const weightKg = bodyWeight?.weightKg ?? null;
+    const exerciseStats = new Map<string, { exercise: { _id: string; name: string; category: string }; estimatedOneRepMax: number; workingSets: number }>();
+
+    for (const session of sessions) {
+        for (const item of session.exercises) {
+            const exercise = item.exercise as unknown as { _id: string; name: string; category: string; isDeleted: boolean } | null;
+            if (!exercise || exercise.isDeleted) continue;
+            const sets = item.sets.filter(isWorkingSet);
+            const validSets = sets.filter((set) => set.reps <= 12 && set.weight > 0);
+            if (validSets.length === 0) continue;
+            const id = String(exercise._id);
+            const stats = exerciseStats.get(id) ?? { exercise, estimatedOneRepMax: 0, workingSets: 0 };
+            stats.estimatedOneRepMax = Math.max(stats.estimatedOneRepMax, ...validSets.map(oneRepMax));
+            stats.workingSets += validSets.length;
+            exerciseStats.set(id, stats);
+        }
+    }
+
+    const muscles = EXERCISE_CATEGORIES.map((category): MuscleRank => {
+        const exercises = [...exerciseStats.values()].filter((item) => item.exercise.category === category);
+        if (weightKg === null) {
+            return { category, status: 'missing_body_weight', bodyWeightKg: null, relativeStrength: null, rank: null, nextRank: null, exercises: [] };
+        }
+        if (exercises.length === 0) {
+            return { category, status: 'missing_valid_sets', bodyWeightKg: weightKg, relativeStrength: null, rank: null, nextRank: null, exercises: [] };
+        }
+        const rankedExercises = exercises.map(({ exercise, estimatedOneRepMax, workingSets }) => ({
+            _id: String(exercise._id), name: exercise.name, estimatedOneRepMax,
+            workingSets, relativeStrength: estimatedOneRepMax / weightKg
+        }));
+        const totalSets = rankedExercises.reduce((sum, item) => sum + item.workingSets, 0);
+        const relativeStrength = round(rankedExercises.reduce((sum, item) => sum + item.relativeStrength * item.workingSets, 0) / totalSets);
+        const current = [...MUSCLE_RANKS].reverse().find((level) => relativeStrength >= level.minimum)!;
+        const currentIndex = MUSCLE_RANKS.findIndex((level) => level.name === current.name);
+        const next = MUSCLE_RANKS[currentIndex + 1];
+        return { category, status: 'ready', bodyWeightKg: weightKg, relativeStrength, rank: current.name, nextRank: next ? { name: next.name, minimum: next.minimum } : null, exercises: rankedExercises };
+    });
+
+    return { bodyWeightKg: weightKg, muscles };
 };
 
 // Calcula las estadisticas de un ejercicio a partir de los entrenamientos del usuario.
@@ -367,4 +435,4 @@ export const compareMuscles = async (userId: string, friendId: string, days: num
 
 };
 
-export default { getProgress, getExerciseStats, getPeriodMuscles, getSummary, compareMuscles };
+export default { getProgress, getExerciseStats, getPeriodMuscles, getSummary, compareMuscles, getMuscleRanks };

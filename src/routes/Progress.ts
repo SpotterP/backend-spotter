@@ -13,6 +13,22 @@ router.use(RequireRole('USER'));
 
 /**
  * @openapi
+ * /users/me/progress/muscle-ranks:
+ *   get:
+ *     tags: [My progress]
+ *     summary: Calcula mis rangos de fuerza relativa por grupo muscular
+ *     description: >
+ *       Divide el mejor 1RM estimado por ejercicio entre el peso corporal más reciente. Los resultados por grupo
+ *       muscular se ponderan por las series efectivas de cada ejercicio. Niveles locales: Principiante (0),
+ *       Bronce (0,5), Plata (0,75), Oro (1), Platino (1,5) y Diamante (2). No son percentiles de población.
+ *     responses:
+ *       200: { description: Rangos y motivos por los que no se pudo calcular alguno }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ */
+router.get('/muscle-ranks', controller.readMuscleRanks);
+
+/**
+ * @openapi
  * /users/me/progress:
  *   get:
  *     tags: [My progress]

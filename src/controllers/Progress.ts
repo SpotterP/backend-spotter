@@ -58,4 +58,13 @@ const readSummary = async (req: Request, res: Response, next: NextFunction) => {
     }
 };
 
-export default { readProgress, readExerciseStats, readMuscles, readSummary };
+const readMuscleRanks = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const ranks = await ProgressService.getMuscleRanks(req.user!.id);
+        res.status(200).json({ ranks });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export default { readProgress, readExerciseStats, readMuscles, readSummary, readMuscleRanks };
