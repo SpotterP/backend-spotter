@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import { after, before, describe, it } from 'node:test';
 
-import { countRawDocuments, insertRawDocument, readRawUser, startTestServer, TestServer } from './helper/server';
+import { countRawDocuments, insertRawDocument, readRawUser, setUserRole, startTestServer, TestServer, updateRawUser } from './helper/server';
 import { startS3Double, S3Double } from './helper/s3';
 import { jpeg } from './helper/images';
 
@@ -62,6 +62,24 @@ const subirFoto = async (user: Json) => {
     return decodeURIComponent(url.split('/').pop() ?? '');
 };
 
+// Sube una foto de progreso y devuelve la clave del fichero en el servidor de ficheros (bucket privado)
+const subirFotoProgreso = async (user: Json) => {
+    const antes = new Set(double.keys());
+    const form = new FormData();
+
+    form.append('file', new Blob([new Uint8Array(jpeg())], { type: 'image/jpeg' }), 'progreso.jpg');
+
+    const response = await fetch(`${server.baseUrl}/users/me/progress-photos`, { method: 'POST', headers: { Authorization: `Bearer ${user.token}` }, body: form });
+
+    assert.equal(response.status, 201, 'no se pudo subir la foto de progreso');
+
+    const key = double.keys().find((item) => !antes.has(item));
+
+    assert.ok(key, 'no se guardó el archivo de la foto de progreso');
+
+    return key;
+};
+
 // Apunta una comida por la puerta de atrás: crearla por HTTP necesita un alimento del catálogo
 const insertMeal = (user: Json) =>
     insertRawDocument(server.mongoUrl, 'meals', {
@@ -71,6 +89,65 @@ const insertMeal = (user: Json) =>
         date: '2026-12-02',
         mealType: 'LUNCH'
     });
+
+// Crea un entrenamiento hecho con una foto y devuelve la clave del archivo en el servidor de ficheros
+const subirFotoEntreno = async (user: Json) => {
+    const sesion = await call(server.baseUrl, 'POST', '/users/me/sessions', user.token, { startedAt: '2026-12-01T10:00:00.000Z', finishedAt: '2026-12-01T11:00:00.000Z', exercises: [] });
+
+    assert.equal(sesion.status, 201, `no se pudo crear el entrenamiento: ${JSON.stringify(sesion.body)}`);
+
+    const antes = new Set(double.keys());
+    const form = new FormData();
+
+    form.append('file', new Blob([new Uint8Array(jpeg())], { type: 'image/jpeg' }), 'entreno.jpg');
+
+    const response = await fetch(`${server.baseUrl}/users/me/sessions/${sesion.body.session._id}/photos`, { method: 'POST', headers: { Authorization: `Bearer ${user.token}` }, body: form });
+
+    assert.equal(response.status, 201, 'no se pudo subir la foto del entrenamiento');
+
+    const nueva = double.keys().find((item) => !antes.has(item));
+
+    assert.ok(nueva, 'no se guardó el archivo de la foto del entrenamiento');
+
+    return nueva;
+};
+
+// Le da a una persona de todo: foto de perfil, fotos de progreso y de entrenos, rutina, peso, medida, comida
+const llenarDeDatos = async (user: Json) => {
+    const owner = new mongoose.Types.ObjectId(user.user._id);
+    const archivos = [await subirFoto(user), await subirFotoProgreso(user), await subirFotoEntreno(user)];
+
+    await insertRawDocument(server.mongoUrl, 'workouts', { owner, name: 'Pierna', exercises: [] });
+    await insertRawDocument(server.mongoUrl, 'bodyweights', { owner, weightKg: 60, date: '2026-12-01' });
+    await insertRawDocument(server.mongoUrl, 'bodymeasurements', { owner, date: '2026-12-01', waistCm: 70 });
+    await insertMeal(user);
+
+    return archivos;
+};
+
+// Cuantos registros suyos quedan en cada coleccion
+const registrosDe = async (user: Json) => {
+    const id = new mongoose.Types.ObjectId(user.user._id);
+
+    return {
+        workouts: await countRawDocuments(server.mongoUrl, 'workouts', { owner: id }),
+        sessions: await countRawDocuments(server.mongoUrl, 'workoutsessions', { user: id }),
+        weights: await countRawDocuments(server.mongoUrl, 'bodyweights', { owner: id }),
+        measurements: await countRawDocuments(server.mongoUrl, 'bodymeasurements', { owner: id }),
+        meals: await countRawDocuments(server.mongoUrl, 'meals', { user: id }),
+        progress: await countRawDocuments(server.mongoUrl, 'progressphotos', { owner: id }),
+        friendships: await countRawDocuments(server.mongoUrl, 'friendships', { $or: [{ requester: id }, { recipient: id }] })
+    };
+};
+
+const hacerseAmigas = async (a: Json, b: Json) => {
+    const solicitud = await call(server.baseUrl, 'POST', '/users/me/friends', a.token, { email: b.user.email });
+
+    assert.equal(solicitud.status, 201, `no se pudo pedir la amistad: ${JSON.stringify(solicitud.body)}`);
+    assert.equal((await call(server.baseUrl, 'POST', `/users/me/friends/${solicitud.body.friendship._id}/accept`, b.token)).status, 200);
+};
+
+const NADA = { workouts: 0, sessions: 0, weights: 0, measurements: 0, meals: 0, progress: 0, friendships: 0 };
 
 before(async () => {
     double = await startS3Double();
@@ -102,6 +179,8 @@ describe('DELETE /users/me borra comidas, amistades, foto y datos personales', (
 
         const fotoMarta = await subirFoto(marta);
         const fotoDora = await subirFoto(dora);
+        const progresoMarta = [await subirFotoProgreso(marta), await subirFotoProgreso(marta)];
+        const progresoDora = await subirFotoProgreso(dora);
 
         await call(server.baseUrl, 'PUT', '/users/me', marta.token, { weightKg: 60, calorieGoal: 2000 });
 
@@ -120,6 +199,8 @@ describe('DELETE /users/me borra comidas, amistades, foto y datos personales', (
         assert.deepEqual(amigasDeDora.body.friends.map((f: Json) => f.name), ['Lucia'], 'Marta sigue en la lista de Dora');
 
         assert.equal(double.object(fotoMarta), undefined, 'la foto de Marta sigue en el servidor de ficheros');
+        assert.equal(await countRawDocuments(server.mongoUrl, 'progressphotos', { owner: idMarta }), 0, 'quedaron fotos de progreso de Marta en la base');
+        assert.deepEqual(progresoMarta.filter((key) => double.object(key) !== undefined), [], 'quedaron fotos de progreso de Marta en el servidor de ficheros');
 
         const enLaBase = await readRawUser(server.mongoUrl, `borrado-${marta.user._id}@borrado.invalid`);
 
@@ -135,6 +216,8 @@ describe('DELETE /users/me borra comidas, amistades, foto y datos personales', (
         // Lo de Dora sigue igual
         assert.equal(await countRawDocuments(server.mongoUrl, 'meals', { user: idDora }), 1, 'se borró la comida de Dora');
         assert.ok(double.object(fotoDora), 'se borró la foto de Dora');
+        assert.equal(await countRawDocuments(server.mongoUrl, 'progressphotos', { owner: idDora }), 1, 'se borró la foto de progreso de Dora');
+        assert.ok(double.object(progresoDora), 'se borró el archivo de la foto de progreso de Dora');
     });
 
     it('con la contraseña equivocada no se borra nada', async () => {
@@ -150,6 +233,19 @@ describe('DELETE /users/me borra comidas, amistades, foto y datos personales', (
         assert.ok(double.object(foto), 'se borró la foto');
     });
 
+    it('con una avatarUrl que no se puede leer, la cuenta se borra igual y devuelve 204', async () => {
+        const lola = await createUser('Lola');
+
+        await insertMeal(lola);
+        await updateRawUser(server.mongoUrl, lola.user.email, { avatarUrl: 'http://127.0.0.1:1/exercise-media/%E0%A4%A' });
+
+        const borrar = await call(server.baseUrl, 'DELETE', '/users/me', lola.token, { password: PASSWORD });
+
+        assert.equal(borrar.status, 204, `no se pudo borrar la cuenta: ${JSON.stringify(borrar.body)}`);
+        assert.equal(await countRawDocuments(server.mongoUrl, 'meals', { user: new mongoose.Types.ObjectId(lola.user._id) }), 0, 'quedaron comidas de Lola');
+        assert.equal(await readRawUser(server.mongoUrl, lola.user.email), null, 'quedó su email real en la base');
+    });
+
     it('después de borrar la cuenta se puede registrar otra vez el mismo email', async () => {
         const vera = await createUser('Vera');
 
@@ -158,5 +254,64 @@ describe('DELETE /users/me borra comidas, amistades, foto y datos personales', (
         const otraVez = await call(server.baseUrl, 'POST', '/auth/register', undefined, { name: 'Vera', email: vera.user.email, password: PASSWORD });
 
         assert.equal(otraVez.status, 201, `no se pudo volver a registrar: ${JSON.stringify(otraVez.body)}`);
+    });
+});
+
+// El borrado definitivo de un ADMIN (DELETE /users/:userId/hard y DELETE /users/hard) borra lo mismo que
+// cuando la persona borra su propia cuenta: sus registros y sus archivos. Lo de los demás no se toca.
+describe('El borrado definitivo de un ADMIN borra también los datos y las fotos', () => {
+    let admin: Json;
+
+    before(async () => {
+        admin = await createUser('Admin');
+
+        await setUserRole(server.mongoUrl, admin.user.email, 'ADMIN');
+    });
+
+    it('DELETE /users/:userId/hard borra sus registros y sus archivos, y lo de Olga sigue igual', async () => {
+        const irene = await createUser('Irene');
+        const olga = await createUser('Olga');
+
+        await hacerseAmigas(irene, olga);
+
+        const archivosIrene = await llenarDeDatos(irene);
+        const archivosOlga = await llenarDeDatos(olga);
+
+        const borrar = await call(server.baseUrl, 'DELETE', `/users/${irene.user._id}/hard`, admin.token);
+
+        assert.equal(borrar.status, 204, `no se pudo borrar: ${JSON.stringify(borrar.body)}`);
+        assert.equal(await readRawUser(server.mongoUrl, irene.user.email), null, 'el usuario sigue en la base');
+        assert.deepEqual(await registrosDe(irene), NADA, 'quedaron registros de Irene');
+        assert.deepEqual(archivosIrene.filter((nombre) => double.object(nombre) !== undefined), [], 'quedaron archivos de Irene');
+
+        assert.deepEqual(await registrosDe(olga), { workouts: 1, sessions: 1, weights: 1, measurements: 1, meals: 1, progress: 1, friendships: 0 }, 'se tocaron los registros de Olga');
+        assert.deepEqual(archivosOlga.filter((nombre) => double.object(nombre) === undefined), [], 'se borraron archivos de Olga');
+
+        // Un id que no existe sigue respondiendo 404
+        assert.equal((await call(server.baseUrl, 'DELETE', `/users/${irene.user._id}/hard`, admin.token)).status, 404);
+    });
+
+    it('DELETE /users/hard borra a varios con sus registros y archivos, y lo de Rosa sigue igual', async () => {
+        const paula = await createUser('Paula');
+        const quima = await createUser('Quima');
+        const rosa = await createUser('Rosa');
+
+        await hacerseAmigas(paula, rosa);
+        await hacerseAmigas(rosa, quima);
+
+        const archivos = [...(await llenarDeDatos(paula)), ...(await llenarDeDatos(quima))];
+        const archivosRosa = await llenarDeDatos(rosa);
+        const inexistente = String(new mongoose.Types.ObjectId());
+
+        const borrar = await call(server.baseUrl, 'DELETE', '/users/hard', admin.token, { ids: [paula.user._id, quima.user._id, inexistente] });
+
+        assert.equal(borrar.status, 200, `no se pudo borrar: ${JSON.stringify(borrar.body)}`);
+        assert.deepEqual(borrar.body, { deleted: 2 });
+        assert.deepEqual(await registrosDe(paula), NADA, 'quedaron registros de Paula');
+        assert.deepEqual(await registrosDe(quima), NADA, 'quedaron registros de Quima');
+        assert.deepEqual(archivos.filter((nombre) => double.object(nombre) !== undefined), [], 'quedaron archivos de Paula o Quima');
+
+        assert.deepEqual(await registrosDe(rosa), { workouts: 1, sessions: 1, weights: 1, measurements: 1, meals: 1, progress: 1, friendships: 0 }, 'se tocaron los registros de Rosa');
+        assert.deepEqual(archivosRosa.filter((nombre) => double.object(nombre) === undefined), [], 'se borraron archivos de Rosa');
     });
 });

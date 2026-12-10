@@ -1,8 +1,8 @@
 import mongoose from 'mongoose';
 import { config } from '../config/config';
-import Logging from '../library/Logging';
 import WorkoutSession, { MAX_SESSION_PHOTOS, PhotoVisibility } from '../models/WorkoutSession';
 import StorageService from './StorageService';
+import { enqueue } from './PendingDeletionService';
 
 // Las fotos de un entrenamiento. El archivo va a un bucket PRIVADO del servidor de ficheros:
 // no tiene direccion publica y solo se lee a traves de la API: su dueño y, si es FRIENDS, sus amigas (FriendSessionService).
@@ -93,7 +93,7 @@ export const readPhoto = async (userId: string, sessionId: string, photoId: stri
 };
 
 // Borra del servidor de ficheros todas las fotos de un usuario (al borrar la cuenta).
-// Si alguna falla se apunta en el registro y se sigue: la cuenta se borra igual
+// Si alguna falla se apunta como borrado pendiente y se sigue: la cuenta se borra igual
 export const deleteAllPhotos = async (userId: string) => {
 
     const sessions = await WorkoutSession.find({ user: userId, 'photos.0': { $exists: true } }).select('photos');
@@ -103,7 +103,7 @@ export const deleteAllPhotos = async (userId: string) => {
         try {
             await StorageService.deletePrivate(photo.key);
         } catch (error) {
-            Logging.error(`No se pudo borrar una foto de ${config.storage.privateBucket} de la cuenta ${userId}: ${error}`);
+            await enqueue(config.storage.privateBucket, photo.key, error);
         }
     }
 };

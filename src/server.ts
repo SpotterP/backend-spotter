@@ -26,8 +26,10 @@ import mealRoutes from './routes/Meal';
 import bodyWeightRoutes from './routes/BodyWeight';
 import bodyMeasurementRoutes from './routes/BodyMeasurement';
 import friendRoutes from './routes/Friend';
+import progressPhotoRoutes from './routes/ProgressPhoto';
 
 import { fillMissingUsernames } from './services/UserService';
+import { startPendingDeletionRetries } from './services/PendingDeletionService';
 
 import swaggerUi from 'swagger-ui-express'; // permite mostrar Swagger en el navegador.
 import swaggerDocument from './config/swagger'; // importa el documento que hemos creado en swagger.ts
@@ -45,6 +47,9 @@ mongoose
         if (filled > 0) {
             Logging.info(`Nombres de usuario puestos a ${filled} cuentas`);
         }
+
+        // Los archivos que no se pudieron borrar del servidor de ficheros se reintentan ahora y cada hora
+        startPendingDeletionRetries();
 
         StartServer();
     })
@@ -108,6 +113,8 @@ const StartServer = () => {
     router.use('/users/me/body-weights', VerifyToken, bodyWeightRoutes);
     router.use('/users/me/body-measurements', VerifyToken, bodyMeasurementRoutes);
     router.use('/users/me/friends', VerifyToken, friendRoutes);
+    // Fotos de progreso: privadas, solo con la sesion de su dueña
+    router.use('/users/me/progress-photos', VerifyToken, progressPhotoRoutes);
     router.use('/users', VerifyToken, userRoutes);
 
     // La documentacion y el healthcheck son publicos

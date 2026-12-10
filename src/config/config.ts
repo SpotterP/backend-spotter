@@ -9,7 +9,7 @@ const required = (name: string) => {
     const value = process.env[name];
 
     if (!value) {
-        throw new Error(`Falta la variable ${name} en el .env (cópiala de .env.example)`);
+        throw new Error(`Falta la variable ${name} en el .env (cópiala de env.example)`);
     }
 
     return value;
@@ -57,6 +57,11 @@ const S3_REGION = process.env.S3_REGION || 'us-east-1';
 // Las fotos de los usuarios van aparte, a un bucket sin lectura publica
 const S3_PRIVATE_BUCKET = process.env.S3_PRIVATE_BUCKET || 'user-photos';
 
+// Cada cuantos segundos se reintentan los archivos que no se pudieron borrar del servidor de ficheros
+// (por defecto, cada hora). Con 0 solo se reintenta al arrancar. Los tests lo bajan para no esperar una hora.
+const rawRetry = process.env.PENDING_DELETION_RETRY_SECONDS?.trim();
+const PENDING_DELETION_RETRY_SECONDS = rawRetry && Number(rawRetry) >= 0 ? Math.min(Number(rawRetry), 86_400 * 7) : 3600;
+
 if (S3_PRIVATE_BUCKET === S3_BUCKET) {
     throw new Error('S3_PRIVATE_BUCKET no puede ser el mismo que S3_BUCKET, que es de lectura pública');
 }
@@ -79,7 +84,7 @@ const CATALOG_SYNC_HOURS = rawHours > 0 ? Math.min(Math.max(rawHours, 1 / 60), 2
 const rawDelay = process.env.CATALOG_SYNC_START_DELAY_SECONDS?.trim();
 const CATALOG_SYNC_START_DELAY_SECONDS = rawDelay && Number(rawDelay) >= 0 ? Math.min(Number(rawDelay), 86_400) : 60;
 
-// En produccion los secretos tienen que ser largos. Los de ejemplo del .env.example sirven
+// En produccion los secretos tienen que ser largos. Los de ejemplo del env.example sirven
 // para clase, pero con ellos cualquiera podria firmar tokens falsos. Si son cortos, el
 // servidor no arranca y dice cual hay que cambiar.
 const MIN_SECRET_LENGTH = 32;
@@ -208,7 +213,8 @@ export const config = {
         privateBucket: S3_PRIVATE_BUCKET,
         region: S3_REGION,
         key: S3_KEY,
-        secret: S3_SECRET
+        secret: S3_SECRET,
+        pendingDeletionRetrySeconds: PENDING_DELETION_RETRY_SECONDS
     },
     catalog: {
         baseUrl: CATALOG_BASE_URL,

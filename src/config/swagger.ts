@@ -104,6 +104,17 @@ const sessionPhotoSchema = {
     }
 };
 
+// Una foto de progreso: sin direccion publica ni clave del archivo, la imagen se pide aparte con la sesion
+const progressPhotoSchema = {
+    type: 'object',
+    properties: {
+        _id: { type: 'string', example: '6ab3f2fe9c500204a7d5f8e1' },
+        contentType: { type: 'string', enum: ['image/jpeg', 'image/png'], example: 'image/jpeg' },
+        date: { type: 'string', description: 'Día en que se subió (AAAA-MM-DD, UTC)', example: '2026-12-02' },
+        createdAt: { type: 'string', format: 'date-time', example: '2026-12-02T19:10:00.000Z' }
+    }
+};
+
 const sessionSchema = {
     type: 'object',
     properties: {
@@ -309,6 +320,7 @@ const swaggerDocument = swaggerJsdoc({
             { name: 'My meals', description: 'Comidas que apunta el propio usuario, con sus calorías' },
             { name: 'My body weight', description: 'Peso corporal que apunta el propio usuario' },
             { name: 'My body measurements', description: 'Medidas corporales que apunta el propio usuario' },
+            { name: 'My progress photos', description: 'Fotos de progreso del propio usuario, privadas' },
             { name: 'My workouts', description: 'Rutinas del propio usuario: crea, ve y toca solo las suyas' }
         ],
         // Por defecto todas las rutas piden el token (el candado de Swagger).
@@ -349,7 +361,8 @@ const swaggerDocument = swaggerJsdoc({
                 BodyMeasurement: bodyMeasurementSchema,
                 Session: sessionSchema,
                 SessionPhoto: sessionPhotoSchema,
-                SessionPhotoUpdate: sessionPhotoUpdate
+                SessionPhotoUpdate: sessionPhotoUpdate,
+                ProgressPhoto: progressPhotoSchema
             },
             responses: {
                 LoginOk: okResponse(

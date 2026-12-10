@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 
-import { setUserRole, startTestServer, TestServer } from './helper/server';
+import mongoose from 'mongoose';
+
+import { countRawDocuments, setUserRole, startTestServer, TestServer } from './helper/server';
 
 // Tests de la importación de datos (POST /users/me/import), por HTTP contra la API de verdad.
 // Lo que se comprueba: que las rutinas del archivo queden en la cuenta del que importa, que un nombre
@@ -303,6 +305,17 @@ describe('POST /users/me/import (rutinas)', () => {
         const me = await call(server.baseUrl, 'GET', '/users/me', marta.token);
 
         assert.equal(me.body.user.name, 'MartaExp');
+    });
+
+    it('un archivo con fotos de progreso se importa igual y las fotos no se importan', async () => {
+        const sara = await createUser('SaraFotos');
+        const progressPhotos = [{ _id: '6ab3f2fe9c500204a7d5f0a1', date: '2026-11-15', contentType: 'image/png', createdAt: '2026-11-15T10:00:00.000Z' }];
+
+        const reply = await call(server.baseUrl, 'POST', ROUTE, sara.token, exportFile({ progressPhotos }));
+
+        assert.equal(reply.status, 200, `la importación falló: ${reply.text}`);
+        assert.deepEqual(reply.body, { routines: 1, sessions: 0, bodyWeights: 0, bodyMeasurements: 0 });
+        assert.equal(await countRawDocuments(server.mongoUrl, 'progressphotos', { owner: new mongoose.Types.ObjectId(sara.user._id) }), 0, 'se importó una foto de progreso');
     });
 
     it('sin sesión responde 401', async () => {

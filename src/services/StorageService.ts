@@ -104,4 +104,12 @@ export const deletePrivate = async (key: string): Promise<void> => {
 
 };
 
-export default { uploadObject, deleteObject, publicUrl, keyFromUrl, uploadPrivate, readPrivate, deletePrivate };
+// Borra un archivo de un bucket concreto: lo usan los reintentos de borrados pendientes, que guardan
+// en que bucket estaba cada archivo (el publico o el privado)
+export const deleteFromBucket = async (bucket: string, objectName: string): Promise<void> => {
+
+    await getClient().send(new DeleteObjectCommand({ Bucket: bucket, Key: objectName }));
+
+};
+
+export default { uploadObject, deleteObject, publicUrl, keyFromUrl, uploadPrivate, readPrivate, deletePrivate, deleteFromBucket };

@@ -10,7 +10,7 @@ Antes de arrancar, copia la plantilla de variables de entorno. Sin `JWT_SECRET` 
 no arranca:
 
 ```
-cp .env.example .env
+cp env.example .env
 ```
 
 ## Ejecutar
@@ -162,7 +162,7 @@ Rutinas ya hechas que un usuario copia a las suyas para no montarlas ejercicio a
 2. `POST /auth/reset-password` con el token y la contraseña nueva. Se gasta el token y se cierran todas las sesiones del usuario.
 
 - En la base solo se guarda el **hash** del token (`passwordResetTokenHash`) y su caducidad, nunca el token.
-- El correo se envía por SMTP si `SMTP_HOST` está en el `.env` (ver `.env.example`). Si no: **en desarrollo el correo se escribe en la consola de la API**, así se prueba sin servidor de correo; **en producción no se envía** y se avisa en el log (el correo no se escribe porque el enlace da acceso a la cuenta).
+- El correo se envía por SMTP si `SMTP_HOST` está en el `.env` (ver `env.example`). Si no: **en desarrollo el correo se escribe en la consola de la API**, así se prueba sin servidor de correo; **en producción no se envía** y se avisa en el log (el correo no se escribe porque el enlace da acceso a la cuenta).
 - Un token que no vale responde 400 y no 401, porque los clientes entienden un 401 como "tu sesión ya no vale".
 - Los dos endpoints tienen el límite de intentos del login, para que nadie los use para llenar de correos a otra persona. El contador es por IP: no hay todavía un límite por email.
 - Al desplegar hay que poner `WEB_URL` (la web de producción) y los datos del servidor de correo.
@@ -193,11 +193,11 @@ socket.on('connect_error', (error) => console.log('No se pudo conectar:', error.
 `POST /users/me/meals/estimate` usa dos servicios externos: **Helmcode** (el modelo Gemma, que entiende la descripción) y
 **USDA FoodData Central** (de donde salen las calorías). Para probarlo en tu ordenador después de un `git pull`:
 
-1. Si tu `.env` es antiguo, vuelve a copiar `.env.example` (o añade las variables que te falten).
+1. Si tu `.env` es antiguo, vuelve a copiar `env.example` (o añade las variables que te falten).
 2. **USDA no necesita nada**: si `USDA_FDC_API_KEY` está vacía, en local se usa `DEMO_KEY`, la clave pública de prueba
    (unas 30 peticiones por hora; cada estimación hace hasta 8). Si te quedas corto, pide una clave gratis en <https://api.data.gov/signup/>.
 3. **Helmcode sí necesita la clave del equipo**: pídela por privado y pega en tu `.env` la línea `HELMCODE_API_KEY=...`.
-   **Nunca** la pongas en `.env.example`, en un commit, en la web ni en la app: el repo es público y la robarían.
+   **Nunca** la pongas en `env.example`, en un commit, en la web ni en la app: el repo es público y la robarían.
 4. `npm run dev`. Si falta la clave, la consola lo avisa al arrancar y la estimación responde 503 (el catálogo manual sigue funcionando).
 
 La web y la app ya apuntan a `http://localhost:1337` en local, así que no hay que tocar nada más: en **Comidas**, escribe
@@ -210,6 +210,19 @@ está en la carpeta [`storage/`](storage/README.md). Es un proyecto aparte, con 
 En su README está cómo arrancarlo, cómo lo usa la API, cómo meterlo en el compose del VPS y cómo hacer la copia de seguridad.
 
 Las **fotos de los entrenamientos** (`/users/me/sessions/:sessionId/photos`) van a otro bucket, `S3_PRIVATE_BUCKET` (por defecto `user-photos`), que **no** debe estar en `STORAGE_PUBLIC_BUCKETS`: no tienen dirección pública y solo se leen a través de la API, con la sesión de su dueño o, si la foto es `FRIENDS`, con la de una amiga (`/users/me/friends/:friendId/sessions`). Si el bucket no existe, la API lo crea al subir la primera foto. Al subirlas se les quitan la ubicación y el resto de metadatos, sin recomprimir la imagen.
+
+Las **fotos de progreso** (`/users/me/progress-photos`) van al mismo bucket privado, `S3_PRIVATE_BUCKET`, y tampoco tienen dirección pública:
+
+- `POST`: sube una foto JPG o PNG de hasta 10 MB. Se le quitan la ubicación y el resto de metadatos, igual que a las de los entrenamientos.
+- `GET`: lista mis fotos, la más reciente primero.
+- `GET /:photoId`: devuelve solo la imagen, y únicamente con la sesión de su dueño.
+- `DELETE /:photoId`: la borra.
+
+Se borran con la cuenta (`DELETE /users/me` y el borrado definitivo de un admin, `DELETE /users/:userId/hard` o `DELETE /users/hard`). En `GET /users/me/export` salen solo como metadatos (`_id`, `date`, `contentType` y `createdAt`): ni la imagen, ni la clave del fichero, ni ninguna URL.
+
+### Borrados pendientes
+
+Si el servidor de ficheros falla al borrar una cuenta (`DELETE /users/me` o el borrado definitivo de un admin, `DELETE /users/:userId/hard` o `DELETE /users/hard`), el borrado de la cuenta termina igual: 204 en `DELETE /users/me` y `DELETE /users/:userId/hard`, y 200 con el número de borrados en `DELETE /users/hard`. Los ficheros que no se pudieron borrar (avatar, fotos de entrenamientos y fotos de progreso) quedan apuntados en una cola de reintentos en MongoDB (colección de borrados pendientes) y la API los vuelve a intentar al arrancar y cada `PENDING_DELETION_RETRY_SECONDS` segundos (por defecto `3600`; con `0`, solo al arrancar; un valor inválido o negativo vuelve a `3600` y uno de más de 7 días se queda en `604800`). Un fichero que ya no existe cuenta como borrado.
 
 ## Importar el catálogo de ejercicios
 
