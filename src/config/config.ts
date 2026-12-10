@@ -9,7 +9,7 @@ const required = (name: string) => {
     const value = process.env[name];
 
     if (!value) {
-        throw new Error(`Falta la variable ${name} en el .env (cópiala de .env.example)`);
+        throw new Error(`Falta la variable ${name} en el .env (cópiala de env.example)`);
     }
 
     return value;
@@ -84,7 +84,7 @@ const CATALOG_SYNC_HOURS = rawHours > 0 ? Math.min(Math.max(rawHours, 1 / 60), 2
 const rawDelay = process.env.CATALOG_SYNC_START_DELAY_SECONDS?.trim();
 const CATALOG_SYNC_START_DELAY_SECONDS = rawDelay && Number(rawDelay) >= 0 ? Math.min(Number(rawDelay), 86_400) : 60;
 
-// En produccion los secretos tienen que ser largos. Los de ejemplo del .env.example sirven
+// En produccion los secretos tienen que ser largos. Los de ejemplo del env.example sirven
 // para clase, pero con ellos cualquiera podria firmar tokens falsos. Si son cortos, el
 // servidor no arranca y dice cual hay que cambiar.
 const MIN_SECRET_LENGTH = 32;

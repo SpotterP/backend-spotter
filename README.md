@@ -10,7 +10,7 @@ Antes de arrancar, copia la plantilla de variables de entorno. Sin `JWT_SECRET` 
 no arranca:
 
 ```
-cp .env.example .env
+cp env.example .env
 ```
 
 ## Ejecutar
@@ -162,7 +162,7 @@ Rutinas ya hechas que un usuario copia a las suyas para no montarlas ejercicio a
 2. `POST /auth/reset-password` con el token y la contraseña nueva. Se gasta el token y se cierran todas las sesiones del usuario.
 
 - En la base solo se guarda el **hash** del token (`passwordResetTokenHash`) y su caducidad, nunca el token.
-- El correo se envía por SMTP si `SMTP_HOST` está en el `.env` (ver `.env.example`). Si no: **en desarrollo el correo se escribe en la consola de la API**, así se prueba sin servidor de correo; **en producción no se envía** y se avisa en el log (el correo no se escribe porque el enlace da acceso a la cuenta).
+- El correo se envía por SMTP si `SMTP_HOST` está en el `.env` (ver `env.example`). Si no: **en desarrollo el correo se escribe en la consola de la API**, así se prueba sin servidor de correo; **en producción no se envía** y se avisa en el log (el correo no se escribe porque el enlace da acceso a la cuenta).
 - Un token que no vale responde 400 y no 401, porque los clientes entienden un 401 como "tu sesión ya no vale".
 - Los dos endpoints tienen el límite de intentos del login, para que nadie los use para llenar de correos a otra persona. El contador es por IP: no hay todavía un límite por email.
 - Al desplegar hay que poner `WEB_URL` (la web de producción) y los datos del servidor de correo.
@@ -193,11 +193,11 @@ socket.on('connect_error', (error) => console.log('No se pudo conectar:', error.
 `POST /users/me/meals/estimate` usa dos servicios externos: **Helmcode** (el modelo Gemma, que entiende la descripción) y
 **USDA FoodData Central** (de donde salen las calorías). Para probarlo en tu ordenador después de un `git pull`:
 
-1. Si tu `.env` es antiguo, vuelve a copiar `.env.example` (o añade las variables que te falten).
+1. Si tu `.env` es antiguo, vuelve a copiar `env.example` (o añade las variables que te falten).
 2. **USDA no necesita nada**: si `USDA_FDC_API_KEY` está vacía, en local se usa `DEMO_KEY`, la clave pública de prueba
    (unas 30 peticiones por hora; cada estimación hace hasta 8). Si te quedas corto, pide una clave gratis en <https://api.data.gov/signup/>.
 3. **Helmcode sí necesita la clave del equipo**: pídela por privado y pega en tu `.env` la línea `HELMCODE_API_KEY=...`.
-   **Nunca** la pongas en `.env.example`, en un commit, en la web ni en la app: el repo es público y la robarían.
+   **Nunca** la pongas en `env.example`, en un commit, en la web ni en la app: el repo es público y la robarían.
 4. `npm run dev`. Si falta la clave, la consola lo avisa al arrancar y la estimación responde 503 (el catálogo manual sigue funcionando).
 
 La web y la app ya apuntan a `http://localhost:1337` en local, así que no hay que tocar nada más: en **Comidas**, escribe
