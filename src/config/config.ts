@@ -125,8 +125,15 @@ const MEAL_AI_GLOBAL_RATE_LIMIT_WINDOW_MINUTES = process.env.MEAL_AI_GLOBAL_RATE
 
 const HELMCODE_API_KEY = process.env.HELMCODE_API_KEY;
 const HELMCODE_BASE_URL = (process.env.HELMCODE_BASE_URL || 'https://api.helmcode.com/v1').replace(/\/+$/, '');
-const HELMCODE_MODEL = process.env.HELMCODE_MODEL || 'gemma4';
+const HELMCODE_MODEL = process.env.HELMCODE_MODEL || 'qwen4-35b-a3b';
 const HELMCODE_TIMEOUT_MS = process.env.HELMCODE_TIMEOUT_MS ? Number(process.env.HELMCODE_TIMEOUT_MS) : 15000;
+// Whisper transcribe el audio a texto. Tiene su propio tiempo maximo porque un audio largo tarda mas.
+const HELMCODE_WHISPER_MODEL = process.env.HELMCODE_WHISPER_MODEL || 'whisper';
+const HELMCODE_WHISPER_TIMEOUT_MS = process.env.HELMCODE_WHISPER_TIMEOUT_MS ? Number(process.env.HELMCODE_WHISPER_TIMEOUT_MS) : 30000;
+// Limites de la estimacion por audio: tope de fichero, longitud del texto y numero de alimentos (un dia entero)
+const MEAL_AUDIO_MAX_BYTES = process.env.MEAL_AUDIO_MAX_BYTES ? Number(process.env.MEAL_AUDIO_MAX_BYTES) : 15 * 1024 * 1024;
+const MEAL_AUDIO_MAX_DESCRIPTION = process.env.MEAL_AUDIO_MAX_DESCRIPTION ? Number(process.env.MEAL_AUDIO_MAX_DESCRIPTION) : 2000;
+const MEAL_AUDIO_MAX_ITEMS = process.env.MEAL_AUDIO_MAX_ITEMS ? Number(process.env.MEAL_AUDIO_MAX_ITEMS) : 16;
 // USDA: en local, si no hay clave, se usa DEMO_KEY, la clave pública de prueba de api.data.gov
 // (no es secreta, pero tiene pocas peticiones por hora). Así la estimación funciona al hacer pull.
 // En producción no: allí hace falta una clave propia.
@@ -193,8 +200,13 @@ export const config = {
         baseUrl: HELMCODE_BASE_URL,
         model: HELMCODE_MODEL,
         timeoutMs: HELMCODE_TIMEOUT_MS,
+        whisperModel: HELMCODE_WHISPER_MODEL,
+        whisperTimeoutMs: HELMCODE_WHISPER_TIMEOUT_MS,
         maxDescription: MEAL_AI_MAX_DESCRIPTION,
-        maxConcurrency: MEAL_AI_MAX_CONCURRENCY
+        maxConcurrency: MEAL_AI_MAX_CONCURRENCY,
+        maxAudioBytes: MEAL_AUDIO_MAX_BYTES,
+        maxAudioDescription: MEAL_AUDIO_MAX_DESCRIPTION,
+        maxAudioItems: MEAL_AUDIO_MAX_ITEMS
     },
     nutritionData: {
         apiKey: USDA_FDC_API_KEY,
