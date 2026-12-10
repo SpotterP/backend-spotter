@@ -201,7 +201,15 @@ const importFile = Joi.object({
                         Joi.string().pattern(OBJECT_ID),
                         Joi.object({ _id: Joi.string().pattern(OBJECT_ID).required() }).unknown(true)
                     ).required(),
-                    sets: Joi.array().items(Joi.object({ reps: Joi.number().integer().min(1).required(), weight: Joi.number().min(0).required(), type: Joi.string().valid(...SET_TYPES) }).unknown(true)),
+                    sets: Joi.array().items(
+                        Joi.object({
+                            reps: Joi.number().integer().min(1).required(),
+                            weight: Joi.number().min(0).required(),
+                            rpe: Joi.number().integer().min(1).max(10),
+                            note: Joi.string().trim().max(200),
+                            type: Joi.string().valid(...SET_TYPES)
+                        }).unknown(true)
+                    ),
                     supersetGroup
                 }).unknown(true)
             )
@@ -475,6 +483,10 @@ export const Schemas = {
                         .items(Joi.object({
                             reps: Joi.number().integer().min(1).required().example(10),
                             weight: Joi.number().min(0).required().example(60),
+                            // El RPE se puede omitir; si se indica va de 1 a 10
+                            rpe: Joi.number().integer().min(1).max(10).example(8),
+                            // Nota de texto breve opcional para una serie
+                            note: Joi.string().trim().max(200).example('Me costó estabilizarme'),
                             // Opcional: sin tipo es NORMAL
                             type: Joi.string().valid(...SET_TYPES).example('WARMUP')
                         }))

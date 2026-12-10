@@ -13,6 +13,12 @@ export interface ISessionSet {
 
     weight: number;
 
+    // RPE opcional (1-10): el esfuerzo que sintió la persona en esta serie
+    rpe?: number;
+
+    // Nota de texto opcional de esta serie; no se guarda audio
+    note?: string;
+
     // Los entrenamientos antiguos no lo tienen y se leen como normales
     type?: SetType;
 
@@ -157,6 +163,8 @@ const WorkoutSessionSchema: Schema = new Schema(
                         _id: false,
                         reps: { type: Number, required: true, min: 1 },
                         weight: { type: Number, required: true, min: 0 },
+                        rpe: { type: Number, min: 1, max: 10, validate: Number.isInteger },
+                        note: { type: String, trim: true, maxlength: 200 },
                         type: { type: String, enum: SET_TYPES, default: 'NORMAL' }
                     }
                 ],

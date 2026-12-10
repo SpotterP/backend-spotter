@@ -25,7 +25,7 @@ export interface ImportedSession {
     note?: string;
     rating?: number;
     soreness?: { category: ExerciseCategory; level: number }[];
-    exercises?: { exercise: string | { _id: string }; sets?: { reps: number; weight: number; type?: SetType }[]; supersetGroup?: number }[];
+    exercises?: { exercise: string | { _id: string }; sets?: { reps: number; weight: number; rpe?: number; note?: string; type?: SetType }[]; supersetGroup?: number }[];
 }
 
 export interface ImportedProfile {
@@ -163,7 +163,7 @@ export const importMyData = async (file: ImportFile, userId: string): Promise<Im
             soreness: session.soreness ?? [],
             exercises: (session.exercises ?? []).map((item) => ({
                 exercise: exerciseIdOf(item.exercise),
-                sets: (item.sets ?? []).map((set) => ({ reps: set.reps, weight: set.weight, type: set.type })),
+                sets: (item.sets ?? []).map((set) => ({ reps: set.reps, weight: set.weight, rpe: set.rpe, note: set.note, type: set.type })),
                 supersetGroup: item.supersetGroup
             }))
         });
