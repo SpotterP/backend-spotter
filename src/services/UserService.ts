@@ -3,6 +3,7 @@ import { HydratedDocument } from 'mongoose';
 import BodyMeasurement from '../models/BodyMeasurement';
 import BodyWeight from '../models/BodyWeight';
 import Friendship from '../models/Friendship';
+import HeartRate from '../models/HeartRate';
 import Meal from '../models/Meal';
 import User, { freeUsername, IUser, IUserModel } from '../models/User';
 import Workout from '../models/Workout';
@@ -230,6 +231,7 @@ const purgeUserData = async (userId: string, avatarUrl?: string | null): Promise
         WorkoutSession.deleteMany({ user: userId }),
         BodyWeight.deleteMany({ owner: userId }),
         BodyMeasurement.deleteMany({ owner: userId }),
+        HeartRate.deleteMany({ owner: userId }),
         Meal.deleteMany({ user: userId }),
         Friendship.deleteMany({ $or: [{ requester: userId }, { recipient: userId }] })
     ]);

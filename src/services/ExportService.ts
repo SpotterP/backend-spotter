@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import BodyMeasurement from '../models/BodyMeasurement';
 import BodyWeight from '../models/BodyWeight';
+import HeartRate from '../models/HeartRate';
 import User from '../models/User';
 import Workout from '../models/Workout';
 import WorkoutSession from '../models/WorkoutSession';
@@ -12,7 +13,7 @@ export const exportMyData = async (userId: string) => {
 
     const owner = new mongoose.Types.ObjectId(userId);
 
-    const [profile, routines, sessions, bodyWeights, bodyMeasurements, progressPhotos] = await Promise.all([
+    const [profile, routines, sessions, bodyWeights, bodyMeasurements, progressPhotos, heartRates] = await Promise.all([
         // El perfil, sin los campos que no son suyos: contraseña, versión de los tokens
         // y el hash de recuperación quedan fuera del archivo
         User.findById(owner).select('-password -tokenVersion -passwordResetTokenHash -passwordResetExpires'),
@@ -31,10 +32,13 @@ export const exportMyData = async (userId: string) => {
 
         // Sus fotos de progreso, de la mas reciente a la mas vieja: solo sus datos (id, dia, tipo y fecha),
         // sin la imagen ni la clave del archivo, igual que en la lista de GET /users/me/progress-photos
-        ProgressPhotoService.listPhotos(userId)
+        ProgressPhotoService.listPhotos(userId),
+
+        // Sus pulsaciones, de la mas reciente a la mas antigua
+        HeartRate.find({ owner, isDeleted: false }).sort({ date: -1, createdAt: -1 })
     ]);
 
-    return { profile, routines, sessions, bodyWeights, bodyMeasurements, progressPhotos };
+    return { profile, routines, sessions, bodyWeights, bodyMeasurements, progressPhotos, heartRates };
 
 };
 

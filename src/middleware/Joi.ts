@@ -417,6 +417,14 @@ export const Schemas = {
         })
     },
 
+    // Pulsaciones: entero de 30 a 220
+    heartRate: {
+        create: Joi.object({
+            bpm: Joi.number().integer().min(30).max(220).required().example(62),
+            date: Joi.string().custom(validDay).example('2026-12-10')
+        })
+    },
+
     // Validaciones de las medidas corporales que apunta el usuario
     bodyMeasurement: {
         create: Joi.object({

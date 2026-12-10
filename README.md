@@ -141,6 +141,12 @@ Rutinas ya hechas que un usuario copia a las suyas para no montarlas ejercicio a
 - `points`: **un punto por entrenamiento**, del más antiguo al más reciente, `{ date, sets, maxWeight, volume }` (la fecha es la de inicio del entrenamiento). Si el ejercicio sale dos veces en un mismo entrenamiento, se juntan en un punto. Un entrenamiento donde salió sin ninguna serie no cuenta.
 - Solo cuentan los entrenamientos del propio usuario. Los pesos con decimales se redondean a 2 decimales al sumar.
 
+## Pulsaciones
+
+- `POST /users/me/heart-rate` con `{ bpm, date? }`: `bpm` entero de 30 a 220. Sin `date`, es hoy.
+- `GET /users/me/heart-rate`: de la más reciente a la más antigua. `DELETE /users/me/heart-rate/:heartRateId`: borra una propia.
+- Solo se guarda el número y el día. Salen en la descarga de datos (JSON) y se borran al eliminar la cuenta.
+
 ## Seguridad
 
 - **Límite de intentos:** `POST /auth/login`, `/auth/admin/login` y `/auth/register` aceptan 10 peticiones por IP cada 15 minutos
