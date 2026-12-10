@@ -5,6 +5,7 @@ import { Schemas, ValidateId, ValidateJoi, ValidateQuery } from '../middleware/J
 import { RequireRole } from '../middleware/RequireRole';
 import { MealAiGlobalLimiter, MealAiUserLimiter } from '../middleware/RateLimit';
 import { uploadMealAudio } from '../middleware/UploadMealAudio';
+import { uploadMealPhoto } from '../middleware/UploadMealPhoto';
 
 // Rutas de las comidas que apunta el propio usuario. Se montan en /users/me/meals (ver server.ts),
 // antes que /users para que "me" no se confunda con un :userId.
@@ -69,6 +70,38 @@ router.post('/estimate', MealAiGlobalLimiter, MealAiUserLimiter, ValidateJoi(Sch
  *       503: { description: El proveedor no está disponible }
  */
 router.post('/estimate-audio', MealAiGlobalLimiter, MealAiUserLimiter, uploadMealAudio, controller.estimateMealAudio);
+
+/**
+ * @openapi
+ * /users/me/meals/estimate-photo:
+ *   post:
+ *     tags: [My meals]
+ *     summary: Estima las calorías de una comida con una foto
+ *     description: >
+ *       Recibe una foto (multipart/form-data, campo `photo`). Qwen 4 reconoce los alimentos de la imagen
+ *       y se buscan sus calorías en USDA FoodData Central. Cada alimento se reparte entre desayuno,
+ *       comida, cena y snack (si no queda claro, snack). La foto no se guarda. La propuesta se confirma
+ *       con POST /users/me/meals/batch, una llamada por comida.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         multipart/form-data:
+ *           schema:
+ *             type: object
+ *             required: [photo]
+ *             properties:
+ *               photo:
+ *                 type: string
+ *                 format: binary
+ *                 description: Foto de la comida (jpg, png o webp) de hasta 10 MB
+ *     responses:
+ *       200: { description: Descripción de la foto, alimentos agrupados por comida, totales del día y un token temporal por alimento }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       422: { description: Falta la foto, el formato no vale, se pasa de tamaño o no se reconoce comida }
+ *       429: { description: Límite de estimaciones alcanzado }
+ *       503: { description: El proveedor no está disponible }
+ */
+router.post('/estimate-photo', MealAiGlobalLimiter, MealAiUserLimiter, uploadMealPhoto, controller.estimateMealPhoto);
 
 /**
  * @openapi

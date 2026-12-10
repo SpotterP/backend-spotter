@@ -134,6 +134,9 @@ const HELMCODE_WHISPER_TIMEOUT_MS = process.env.HELMCODE_WHISPER_TIMEOUT_MS ? Nu
 const MEAL_AUDIO_MAX_BYTES = process.env.MEAL_AUDIO_MAX_BYTES ? Number(process.env.MEAL_AUDIO_MAX_BYTES) : 15 * 1024 * 1024;
 const MEAL_AUDIO_MAX_DESCRIPTION = process.env.MEAL_AUDIO_MAX_DESCRIPTION ? Number(process.env.MEAL_AUDIO_MAX_DESCRIPTION) : 2000;
 const MEAL_AUDIO_MAX_ITEMS = process.env.MEAL_AUDIO_MAX_ITEMS ? Number(process.env.MEAL_AUDIO_MAX_ITEMS) : 16;
+// Limites de la estimacion por foto: tope del fichero y numero de alimentos reconocidos en la imagen.
+const MEAL_PHOTO_MAX_BYTES = process.env.MEAL_PHOTO_MAX_BYTES ? Number(process.env.MEAL_PHOTO_MAX_BYTES) : 10 * 1024 * 1024;
+const MEAL_PHOTO_MAX_ITEMS = process.env.MEAL_PHOTO_MAX_ITEMS ? Number(process.env.MEAL_PHOTO_MAX_ITEMS) : 8;
 // USDA: en local, si no hay clave, se usa DEMO_KEY, la clave pública de prueba de api.data.gov
 // (no es secreta, pero tiene pocas peticiones por hora). Así la estimación funciona al hacer pull.
 // En producción no: allí hace falta una clave propia.
@@ -206,7 +209,9 @@ export const config = {
         maxConcurrency: MEAL_AI_MAX_CONCURRENCY,
         maxAudioBytes: MEAL_AUDIO_MAX_BYTES,
         maxAudioDescription: MEAL_AUDIO_MAX_DESCRIPTION,
-        maxAudioItems: MEAL_AUDIO_MAX_ITEMS
+        maxAudioItems: MEAL_AUDIO_MAX_ITEMS,
+        maxPhotoBytes: MEAL_PHOTO_MAX_BYTES,
+        maxPhotoItems: MEAL_PHOTO_MAX_ITEMS
     },
     nutritionData: {
         apiKey: USDA_FDC_API_KEY,
