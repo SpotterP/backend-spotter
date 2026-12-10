@@ -293,7 +293,7 @@ export type ProgressSummary = {
     // El mejor peso de cada ejercicio, con la fecha en que lo levanto
     records: { exercise: { _id: string; name: string }; weight: number; date: Date }[];
     // Lo levantado cada semana (lunes a domingo, en UTC), de la mas antigua a la mas reciente
-    weeks: { weekStart: string; volume: number }[];
+    weeks: { weekStart: string; volume: number; durationMinutes: number; repetitions: number }[];
 };
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -353,7 +353,7 @@ export const getSummary = async (userId: string, today: Date = new Date()): Prom
     const weeklyGoal = user?.weeklyGoal ?? 3;
 
     const days = new Set<string>();
-    const weeks = new Map<string, number>();
+    const weeks = new Map<string, { volume: number; durationMinutes: number; repetitions: number }>();
     // Cuantos entrenamientos ha hecho cada semana
     const sessionsByWeek = new Map<string, number>();
     const records = new Map<string, ProgressSummary['records'][number]>();
@@ -364,13 +364,15 @@ export const getSummary = async (userId: string, today: Date = new Date()): Prom
 
         const week = mondayOf(session.startedAt);
         sessionsByWeek.set(week, (sessionsByWeek.get(week) ?? 0) + 1);
+        const totals = weeks.get(week) ?? { volume: 0, durationMinutes: 0, repetitions: 0 };
+        totals.durationMinutes += Math.max(0, session.finishedAt.getTime() - session.startedAt.getTime()) / 60000;
 
         for (const item of session.exercises) {
 
             // El volumen cuenta todas las series, tambien las de ejercicios que luego se borraron del catalogo
             const working = item.sets.filter(isWorkingSet);
-            const volume = working.reduce((sum, set) => sum + set.reps * set.weight, 0);
-            weeks.set(week, (weeks.get(week) ?? 0) + volume);
+            totals.volume += working.reduce((sum, set) => sum + set.reps * set.weight, 0);
+            totals.repetitions += working.reduce((sum, set) => sum + set.reps, 0);
 
             // Los ejercicios borrados del catalogo no salen en los records
             const exercise = item.exercise as unknown as { _id: string; name: string; isDeleted: boolean } | null;
@@ -387,6 +389,8 @@ export const getSummary = async (userId: string, today: Date = new Date()): Prom
 
         }
 
+        weeks.set(week, totals);
+
     }
 
     return {
@@ -396,7 +400,25 @@ export const getSummary = async (userId: string, today: Date = new Date()): Prom
         weeklyGoal,
         // Del peso mas alto al mas bajo
         records: [...records.values()].sort((a, b) => b.weight - a.weight),
-        weeks: [...weeks.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([weekStart, volume]) => ({ weekStart, volume: round(volume) }))
+        weeks: sessions.length === 0 ? [] : (() => {
+            const firstWeek = new Date(`${mondayOf(sessions[0].startedAt)}T00:00:00.000Z`);
+            const lastSessionWeek = mondayOf(sessions[sessions.length - 1].startedAt);
+            const lastWeek = mondayOf(today) > lastSessionWeek ? mondayOf(today) : lastSessionWeek;
+            const completeWeeks: ProgressSummary['weeks'] = [];
+
+            for (let week = firstWeek; week.toISOString().slice(0, 10) <= lastWeek; week = new Date(week.getTime() + 7 * DAY)) {
+                const weekStart = week.toISOString().slice(0, 10);
+                const totals = weeks.get(weekStart) ?? { volume: 0, durationMinutes: 0, repetitions: 0 };
+                completeWeeks.push({
+                    weekStart,
+                    volume: round(totals.volume),
+                    durationMinutes: Math.round(totals.durationMinutes * 10) / 10,
+                    repetitions: totals.repetitions
+                });
+            }
+
+            return completeWeeks;
+        })()
     };
 
 };

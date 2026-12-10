@@ -46,8 +46,8 @@ const createUser = async (name: string) => {
 };
 
 // Guarda un entrenamiento de un usuario en la fecha exacta que se le da
-const train = async (user: Json, startedAt: string, exercises: Json[]) => {
-    const finishedAt = new Date(new Date(startedAt).getTime() + 3600000).toISOString();
+const train = async (user: Json, startedAt: string, exercises: Json[], durationMinutes = 60) => {
+    const finishedAt = new Date(new Date(startedAt).getTime() + durationMinutes * 60000).toISOString();
     const reply = await call(server.baseUrl, 'POST', '/users/me/sessions', user.token, { startedAt, finishedAt, exercises });
 
     assert.equal(reply.status, 201, `no se pudo guardar el entrenamiento: ${JSON.stringify(reply.body)}`);
@@ -100,7 +100,7 @@ describe('resumen del progreso', () => {
             // Hoy, ayer y anteayer: tres dias seguidos. Sentadilla 80 kg y despues 85 kg
             await train(ana, daysAgo(2), [{ exercise: sentadilla, sets: [{ reps: 10, weight: 80 }] }]);
             await train(ana, daysAgo(1), [{ exercise: remo, sets: [{ reps: 10, weight: 30 }] }]);
-            await train(ana, daysAgo(0), [{ exercise: sentadilla, sets: [{ reps: 5, weight: 85 }] }]);
+            await train(ana, daysAgo(0), [{ exercise: sentadilla, sets: [{ reps: 5, weight: 85 }, { reps: 20, weight: 30, type: 'WARMUP' }] }], 90);
             // Una semana de hace dos meses: 4 series de 10 con 60 kg
             await train(ana, '2026-10-06T18:00:00+02:00', [{ exercise: sentadilla, sets: Array.from({ length: 4 }, () => ({ reps: 10, weight: 60 })) }]);
             // Otro usuario entrena fuerte: no tiene que contar en el resumen de Ana
@@ -127,12 +127,24 @@ describe('resumen del progreso', () => {
             const { weeks } = (await summary(ana)).body.summary;
 
             // La semana del lunes 5 de octubre de 2026: 4 series de 10 x 60 kg
-            assert.deepEqual(weeks[0], { weekStart: '2026-10-05', volume: 2400 });
+            assert.deepEqual(weeks[0], { weekStart: '2026-10-05', volume: 2400, durationMinutes: 60, repetitions: 40 });
             // Las semanas van de la mas antigua a la mas reciente y siempre empiezan en lunes
             assert.deepEqual(weeks.map((w: Json) => w.weekStart), [...weeks.map((w: Json) => w.weekStart)].sort());
             assert.ok(weeks.every((w: Json) => new Date(`${w.weekStart}T00:00:00Z`).getUTCDay() === 1));
             // Las tres sesiones de esta semana (o de la anterior) suman 800 + 300 + 425
             assert.equal(weeks.slice(1).reduce((sum: number, w: Json) => sum + w.volume, 0), 1525);
+        });
+
+        it('suma minutos y repeticiones efectivas e incluye semanas vacias', async () => {
+            const { weeks } = (await summary(ana)).body.summary;
+            const currentMonday = new Date();
+            currentMonday.setUTCHours(0, 0, 0, 0);
+            currentMonday.setUTCDate(currentMonday.getUTCDate() - ((currentMonday.getUTCDay() + 6) % 7));
+            const thisWeek = weeks.find((week: Json) => week.weekStart === currentMonday.toISOString().slice(0, 10));
+
+            assert.equal(thisWeek.durationMinutes, 210);
+            assert.equal(thisWeek.repetitions, 25);
+            assert.ok(weeks.slice(1, -1).some((week: Json) => week.durationMinutes === 0 && week.repetitions === 0));
         });
 
         it('solo cuentan los entrenamientos del propio usuario', async () => {

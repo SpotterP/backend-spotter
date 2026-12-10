@@ -200,13 +200,14 @@ router.get('/muscles', ValidateQuery(Schemas.query.muscles), controller.readMusc
  * /users/me/progress/summary:
  *   get:
  *     tags: [My progress]
- *     summary: Muestra mi racha, mis récords y mi volumen por semana
+ *     summary: Muestra mi racha, mis récords y mis datos por semana
  *     description: >
  *       Resumen del usuario de la sesión con sus entrenamientos (los de otros usuarios no cuentan). `streak` son los
  *       días seguidos con al menos un entrenamiento hasta hoy (en UTC); si hoy todavía no ha entrenado pero entrenó
  *       ayer, la racha sigue viva. `records` tiene el mejor peso de cada ejercicio con la fecha en que lo levantó
- *       (con el mismo peso, la más antigua), del peso más alto al más bajo. `weeks` tiene lo levantado cada semana
- *       (repeticiones x peso de todas las series, de lunes a domingo en UTC), de la más antigua a la más reciente;
+ *       (con el mismo peso, la más antigua), del peso más alto al más bajo. `weeks` resume cada semana (de lunes a
+ *       domingo en UTC) con el volumen (repeticiones x peso), minutos de entrenamiento y repeticiones de series
+ *       efectivas. Incluye semanas vacías entre el primer entrenamiento y la semana actual con valores cero;
  *       `weekStart` es el lunes. `weeklyStreak` son las semanas seguidas (de lunes a domingo, en UTC) en las que ha
  *       hecho al menos `weeklyGoal` entrenamientos; la semana en curso cuenta si ya ha cumplido, pero no rompe la
  *       racha mientras no acabe. `weekSessions` son los entrenamientos de la semana en curso. `weeklyGoal` es el
@@ -246,6 +247,8 @@ router.get('/muscles', ValidateQuery(Schemas.query.muscles), controller.readMusc
  *                         properties:
  *                           weekStart: { type: string, format: date, example: '2026-11-30' }
  *                           volume: { type: number, example: 2400 }
+ *                           durationMinutes: { type: number, example: 150 }
+ *                           repetitions: { type: integer, example: 100 }
  *       401: { $ref: '#/components/responses/Unauthorized' }
  *       403: { $ref: '#/components/responses/Forbidden' }
  */
