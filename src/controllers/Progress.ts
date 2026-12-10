@@ -20,7 +20,7 @@ const readProgress = async (req: Request, res: Response, next: NextFunction) => 
 const readExerciseStats = async (req: Request<{ exerciseId: string }>, res: Response, next: NextFunction) => {
     try {
         // Esta ruta es solo para USER, asi que ve solo los ejercicios activos (isAdmin: false)
-        const exercise = await ExerciseService.getExerciseById(req.params.exerciseId, false);
+        const exercise = await ExerciseService.getExerciseById(req.params.exerciseId, false, req.user!.id);
 
         if (!exercise) {
             return res.status(404).json({ message: 'not found' });

@@ -30,7 +30,7 @@ export const createSession = async (data: NewSession, userId: string): Promise<S
     if (data.workout) {
         await assertWorkoutOfUser(data.workout, userId);
     }
-    await assertExercisesExist((data.exercises ?? []).map(({ exercise }) => exercise));
+    await assertExercisesExist((data.exercises ?? []).map(({ exercise }) => exercise), userId);
 
     const session = new WorkoutSession({
         ...data,
