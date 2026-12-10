@@ -336,6 +336,15 @@ export const Schemas = {
 
     // Validaciones relacionadas con los ejercicios
     exercise: {
+        myCreate: Joi.object({
+            name: Joi.string().trim().min(1).max(100).required().example('Extensión de tríceps en polea'),
+            nameEn: Joi.string().trim().max(100),
+            category: Joi.string().valid(...EXERCISE_CATEGORIES).required().example('ARMS'),
+            muscle: Joi.string().trim().max(100),
+            equipment: Joi.string().trim().max(100),
+            instructions: Joi.array().items(Joi.string().trim().max(500)).max(20),
+            mediaUrl: Joi.string().uri({ scheme: ['http', 'https'] }).allow(null)
+        }),
         // Esquema que se utiliza cuando queremos crear un ejercicio
         create: Joi.object<IExercise>({
             // El nombre es obligatorio y debe ser un texto

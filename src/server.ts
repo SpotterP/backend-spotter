@@ -18,6 +18,7 @@ import exerciseRoutes from './routes/Exercise';
 import workoutRoutes from './routes/Workout';
 import workoutTemplateRoutes from './routes/WorkoutTemplate';
 import myWorkoutRoutes from './routes/MyWorkouts';
+import myExerciseRoutes from './routes/MyExercises';
 import sessionRoutes from './routes/Session';
 import achievementRoutes from './routes/Achievement';
 import progressRoutes from './routes/Progress';
@@ -105,6 +106,7 @@ const StartServer = () => {
     // en src/routes/Users.ts, porque aquí el montaje es el mismo para todas las rutas del router.
     // Las rutinas del propio usuario van ANTES que /users: asi "me" no se confunde con un :userId.
     router.use('/users/me/workouts', VerifyToken, myWorkoutRoutes);
+    router.use('/users/me/exercises', VerifyToken, myExerciseRoutes);
     router.use('/users/me/sessions', VerifyToken, sessionRoutes);
     router.use('/users/me/progress', VerifyToken, progressRoutes);
     router.use('/users/me/achievements', VerifyToken, achievementRoutes);

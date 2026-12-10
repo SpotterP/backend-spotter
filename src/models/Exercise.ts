@@ -62,6 +62,9 @@ export interface IExercise {
     // Marca si el ejercicio esta borrado. Los ejercicios borrados no se eliminan fisicamente de la base de datos
     isDeleted: boolean;
 
+    // null para catálogo compartido; ObjectId para un ejercicio privado
+    owner?: mongoose.Types.ObjectId | null;
+
     deletedAt?: Date;
 
 }
@@ -109,6 +112,8 @@ const ExerciseSchema: Schema = new Schema(
         mediaType: { type: String, enum: MEDIA_TYPES, default: null },
 
         isDeleted: { type: Boolean, default: false },
+
+        owner: { type: Schema.Types.ObjectId, ref: 'User', default: null },
 
         deletedAt: { type: Date, default: null }
 

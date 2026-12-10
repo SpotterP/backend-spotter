@@ -1,11 +1,11 @@
-import { HydratedDocument } from 'mongoose';
+import mongoose, { HydratedDocument } from 'mongoose';
 import Exercise, { ExerciseCategory, IExercise } from '../models/Exercise';
 import Workout from '../models/Workout';
 import * as StorageService from './StorageService';
 import { buildPageInfo, buildSort, escapeRegex, getSkip } from '../utils/pagination';
 
 // Datos necesarios para crear un ejercicio.
-export type NewExercise = Pick<IExercise, 'name' | 'category' | 'met'> & Partial<Pick<IExercise, 'nameEn'>>;
+export type NewExercise = Pick<IExercise, 'name' | 'category'> & Partial<Pick<IExercise, 'nameEn' | 'muscle' | 'equipment' | 'instructions' | 'mediaUrl'>>;
 
 // Datos que se pueden actualizar de un ejercicio
 export type UpdateExerciseInput = Partial<Pick<IExercise, 'name' | 'nameEn' | 'category' | 'met'>>;
@@ -26,14 +26,23 @@ export const createExercise = (data: NewExercise): Promise<ExerciseDocument> => 
 
 };
 
+// Los ejercicios personales siempre quedan asociados a la cuenta autenticada.
+export const createMyExercise = (data: NewExercise, ownerId: string): Promise<ExerciseDocument> =>
+    new Exercise({ ...data, owner: new mongoose.Types.ObjectId(ownerId), source: 'manual' }).save();
+
+export const listMyExercises = (ownerId: string) =>
+    Exercise.find({ owner: ownerId, isDeleted: false }).sort({ name: 1 });
+
 // Funcion que busca un ejercicio por su ID en la base de datos.
 // El ADMIN consulta todos los ejercicios, tambien los que estan borrados logicamente.
 // Cualquier otra sesion solo ve los activos: si el ejercicio esta borrado se comporta
 // como si no existiera y el controlador responde 404.
-export const getExerciseById = (exerciseId: string, isAdmin: boolean): Promise<ExerciseDocument | null> => {
+export const getExerciseById = (exerciseId: string, isAdmin: boolean, userId?: string): Promise<ExerciseDocument | null> => {
 
     // Con el rol ADMIN buscamos por ID a secas; el resto exige ademas isDeleted: false
-    return isAdmin ? Exercise.findById(exerciseId) : Exercise.findOne({ _id: exerciseId, isDeleted: false });
+    return isAdmin
+        ? Exercise.findById(exerciseId)
+        : Exercise.findOne({ _id: exerciseId, isDeleted: false, $or: [{ owner: null }, ...(userId ? [{ owner: userId }] : [])] });
 
 };
 
@@ -100,10 +109,13 @@ export type ListExercisesInput = { page: number; limit: number; search?: string;
 
 // Devuelve una pagina de ejercicios, filtrada por categoria y/o por texto en el nombre (en espanol, ingles o catalan).
 // El ADMIN ve todos los ejercicios; cualquier otra sesion solo los activos (isDeleted: false).
-export const listExercises = async ({ page, limit, search, category, sort, order }: ListExercisesInput, isAdmin: boolean) => {
+export const listExercises = async ({ page, limit, search, category, sort, order }: ListExercisesInput, isAdmin: boolean, userId?: string) => {
 
     // El ADMIN consulta todo, asi que su filtro empieza vacio; el resto empieza solo con los activos
-    const filter: Record<string, unknown> = isAdmin ? {} : { isDeleted: false };
+    const filter: Record<string, unknown> = isAdmin ? {} : {
+        isDeleted: false,
+        $or: [{ owner: null }, ...(userId ? [{ owner: userId }] : [])]
+    };
 
     // Filtro exacto por categoria, si se ha pedido
     if (category) {
@@ -239,6 +251,10 @@ export const removeExerciseMedia = async (exerciseId: string): Promise<HydratedD
 export default {
 
     createExercise,
+
+    createMyExercise,
+
+    listMyExercises,
 
     setExerciseMedia,
 

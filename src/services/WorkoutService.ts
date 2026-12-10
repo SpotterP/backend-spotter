@@ -28,7 +28,7 @@ export const createWorkout = async (data: NewWorkout, ownerId: string): Promise<
 
     // El dueño y los ejercicios tienen que existir; si no, 404
     await assertUserExists(ownerId);
-    await assertExercisesExist((data.exercises ?? []).map(({ exercise }) => exercise));
+    await assertExercisesExist((data.exercises ?? []).map(({ exercise }) => exercise), ownerId);
 
     const workout = new Workout({
         ...data,
@@ -36,7 +36,10 @@ export const createWorkout = async (data: NewWorkout, ownerId: string): Promise<
         exercises: toWorkoutExercises(data.exercises ?? [])
     });
 
-    return workout.save();
+    await workout.save();
+    await workout.populate('exercises.exercise');
+
+    return workout;
 
 };
 
@@ -96,7 +99,7 @@ export const hardDeleteWorkout = (workoutId: string): Promise<WorkoutDocument | 
 export const updateWorkout = async (workoutId: string, data: UpdateWorkoutInput, ownerId?: string): Promise<WorkoutDocument | null> => {
 
     // Los ejercicios y el nuevo dueño (si se envia) tienen que existir; si no, 404
-    await assertExercisesExist((data.exercises ?? []).map(({ exercise }) => exercise));
+    await assertExercisesExist((data.exercises ?? []).map(({ exercise }) => exercise), ownerId);
     if (data.owner) {
         await assertUserExists(data.owner);
     }

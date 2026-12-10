@@ -42,7 +42,7 @@ const readExercise = async (req: Request<{ exerciseId: string }>, res: Response,
         const isAdmin = req.user?.role === 'ADMIN';
 
         // Buscamos el ejercicio usando el servicio
-        const exercise = await ExerciseService.getExerciseById(exerciseId, isAdmin);
+        const exercise = await ExerciseService.getExerciseById(exerciseId, isAdmin, req.user?.id);
 
         // Comprobamos si hemos encontrado el ejercicio
         if (exercise) {
@@ -89,7 +89,7 @@ const listExercises = async (req: Request, res: Response, next: NextFunction) =>
         const isAdmin = req.user?.role === 'ADMIN';
 
         // ValidateQuery ya ha comprobado y convertido los parametros de la URL
-        const result = await ExerciseService.listExercises(res.locals.query, isAdmin);
+        const result = await ExerciseService.listExercises(res.locals.query, isAdmin, req.user?.id);
 
         // Devolvemos la pagina de ejercicios junto con los datos de paginacion
         res.status(200).json(result);
