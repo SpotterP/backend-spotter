@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 
-import swaggerDocument from '../src/config/swagger';
 import { startTestServer, TestServer } from './helper/server';
 
-// Comprueba que la especificacion de Swagger no tiene referencias rotas ni omisiones
-// en los codigos de estado documentados respecto a las rutas reales.
+// Comprueba que la especificacion de Swagger que sirve la API por HTTP no tiene referencias rotas
+// ni omisiones en los codigos de estado documentados respecto a las rutas reales.
 
 type OpenApiDoc = {
     components?: {
@@ -15,11 +14,27 @@ type OpenApiDoc = {
     paths: Record<string, Record<string, { responses?: Record<string, Record<string, unknown>> }>>;
 };
 
-const doc = swaggerDocument as unknown as OpenApiDoc;
 let server: TestServer;
+let doc: OpenApiDoc;
+
+// Extrae el objeto swaggerDoc del script de arranque de swagger-ui-express
+const loadServedSpec = async (baseUrl: string): Promise<OpenApiDoc> => {
+    const response = await fetch(`${baseUrl}/api-docs/swagger-ui-init.js`);
+    assert.equal(response.status, 200);
+
+    const script = await response.text();
+    const match = script.match(/(?:var|let) options = (\{[\s\S]*?\});\s*\n\s*url = options\.swaggerUrl/);
+    assert.ok(match, 'No se encontro el bloque options en swagger-ui-init.js');
+
+    const options = JSON.parse(match[1]) as { swaggerDoc?: OpenApiDoc };
+    assert.ok(options.swaggerDoc, 'Falta swaggerDoc en swagger-ui-init.js');
+
+    return options.swaggerDoc;
+};
 
 before(async () => {
     server = await startTestServer();
+    doc = await loadServedSpec(server.baseUrl);
 });
 
 after(async () => {
@@ -34,6 +49,7 @@ describe('Documentación Swagger (OpenAPI)', () => {
         assert.equal(response.status, 200);
         assert.match(html, /swagger-ui/i);
     });
+
     it('todas las referencias $ref de paths existen en components', () => {
         const schemas = new Set(Object.keys(doc.components?.schemas ?? {}));
         const responses = new Set(Object.keys(doc.components?.responses ?? {}));
