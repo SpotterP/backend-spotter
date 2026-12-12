@@ -15,7 +15,7 @@
         "import-exercises": "tsx src/import-exercises.ts",
         "migrate-roles": "tsx src/migrate-roles.ts",
         "lint": "oxlint src",
-        "test": "node --import tsx --test test/*.test.ts",
+        "test": "node --import tsx --test --test-concurrency=4 test/*.test.ts",
         "lint:fix": "oxlint src --fix",
         "prepare": "git config core.hooksPath .githooks || true"
     },
