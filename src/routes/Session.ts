@@ -190,6 +190,7 @@ router.get('/:sessionId', ValidateId('sessionId'), controller.readSession);
  *               type: object
  *               properties:
  *                 photo: { $ref: '#/components/schemas/SessionPhoto' }
+ *       400: { $ref: '#/components/responses/BadRequest' }
  *       401: { $ref: '#/components/responses/Unauthorized' }
  *       403: { $ref: '#/components/responses/Forbidden' }
  *       404: { $ref: '#/components/responses/NotFound' }
@@ -215,7 +216,9 @@ router.get('/:sessionId', ValidateId('sessionId'), controller.readSession);
  *         content:
  *           image/jpeg: { schema: { type: string, format: binary } }
  *           image/png: { schema: { type: string, format: binary } }
+ *       400: { $ref: '#/components/responses/BadRequest' }
  *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
  *       404: { $ref: '#/components/responses/NotFound' }
  *   patch:
  *     tags: [My sessions]
@@ -234,7 +237,9 @@ router.get('/:sessionId', ValidateId('sessionId'), controller.readSession);
  *               type: object
  *               properties:
  *                 photo: { $ref: '#/components/schemas/SessionPhoto' }
+ *       400: { $ref: '#/components/responses/BadRequest' }
  *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
  *       404: { $ref: '#/components/responses/NotFound' }
  *       422: { $ref: '#/components/responses/Unprocessable' }
  *   delete:
@@ -242,7 +247,9 @@ router.get('/:sessionId', ValidateId('sessionId'), controller.readSession);
  *     summary: Borra una foto mía
  *     responses:
  *       204: { description: La foto y su archivo se han borrado }
+ *       400: { $ref: '#/components/responses/BadRequest' }
  *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
  *       404: { $ref: '#/components/responses/NotFound' }
  */
 const photoIds = [ValidateId('sessionId'), ValidateId('photoId')];

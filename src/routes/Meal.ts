@@ -33,6 +33,7 @@ router.use(RequireRole('USER'));
  *     responses:
  *       200: { description: Alimentos aproximados, gramos y calorías basadas en referencias USDA; cada referencia incluye su fuente y un token temporal de confirmación }
  *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
  *       422: { $ref: '#/components/responses/Unprocessable' }
  *       429: { description: Límite de estimaciones alcanzado }
  *       503: { description: El proveedor no está disponible }
@@ -65,6 +66,7 @@ router.post('/estimate', MealAiGlobalLimiter, MealAiUserLimiter, ValidateJoi(Sch
  *     responses:
  *       200: { description: Texto entendido, alimentos agrupados por comida, totales del día y un token temporal por alimento }
  *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
  *       422: { description: Falta el audio, el formato no vale, se pasa de tamaño o no se ha entendido }
  *       429: { description: Límite de estimaciones alcanzado }
  *       503: { description: El proveedor no está disponible }
@@ -97,6 +99,7 @@ router.post('/estimate-audio', MealAiGlobalLimiter, MealAiUserLimiter, uploadMea
  *     responses:
  *       200: { description: Descripción de la foto, alimentos agrupados por comida, totales del día y un token temporal por alimento }
  *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
  *       422: { description: Falta la foto, el formato no vale, se pasa de tamaño o no se reconoce comida }
  *       429: { description: Límite de estimaciones alcanzado }
  *       503: { description: El proveedor no está disponible }
@@ -134,6 +137,7 @@ router.post('/estimate-photo', MealAiGlobalLimiter, MealAiUserLimiter, uploadMea
  *     responses:
  *       201: { description: Comidas guardadas y total de calorías }
  *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
  *       404: { $ref: '#/components/responses/NotFound' }
  *       422: { $ref: '#/components/responses/Unprocessable' }
  */
