@@ -15,6 +15,7 @@ router.use(RequireRole('USER'));
  *     responses:
  *       200: { description: Ejercicios propios de la cuenta }
  *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
  */
 router.get('/', controller.listMyExercises);
 
@@ -32,7 +33,9 @@ router.get('/', controller.listMyExercises);
  *     responses:
  *       201: { description: Ejercicio guardado }
  *       401: { $ref: '#/components/responses/Unauthorized' }
- *       422: { $ref: '#/components/responses/ValidationError' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       409: { $ref: '#/components/responses/Conflict' }
+ *       422: { $ref: '#/components/responses/Unprocessable' }
  */
 router.post('/', ValidateJoi(Schemas.exercise.myCreate), controller.createMyExercise);
 

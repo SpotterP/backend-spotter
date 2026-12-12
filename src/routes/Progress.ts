@@ -24,6 +24,7 @@ router.use(RequireRole('USER'));
  *     responses:
  *       200: { description: Rangos y motivos por los que no se pudo calcular alguno }
  *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
  */
 router.get('/muscle-ranks', controller.readMuscleRanks);
 

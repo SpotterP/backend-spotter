@@ -321,6 +321,12 @@ router.get('/me', controller.readMe);
  *                 message: { type: string }
  *                 code: { type: string, enum: [WRONG_PASSWORD] }
  *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ *       409:
+ *         description: No se puede borrar la única cuenta de administrador
+ *         content:
+ *           application/json:
+ *             example: { message: No puedes borrar la única cuenta de administrador }
  *       422: { $ref: '#/components/responses/Unprocessable' }
  */
 // Tambien antes de /:userId, para que "me" nunca se tome por un id

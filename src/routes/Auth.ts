@@ -94,7 +94,11 @@ export = router;
  *       401: { $ref: '#/components/responses/BadCredentials' }
  *       422: { $ref: '#/components/responses/Unprocessable' }
  *       429: { $ref: '#/components/responses/TooManyRequests' }
- *       503: { $ref: '#/components/responses/ServerError' }
+ *       503:
+ *         description: Entrar con Google no está configurado (falta GOOGLE_CLIENT_ID)
+ *         content:
+ *           application/json:
+ *             example: { message: Entrar con Google no está configurado }
  *
  * /auth/admin/login:
  *   post:
