@@ -9,7 +9,7 @@ import Workout from '../models/Workout';
 const notFound = (message: string) => Object.assign(new Error(message), { status: 404 });
 
 // Todos los ejercicios de la lista tienen que existir en el catalogo
-export const assertExercisesExist = async (exerciseIds: string[]) => {
+export const assertExercisesExist = async (exerciseIds: string[], userId?: string) => {
     // Quitamos los repetidos para poder contarlos
     const ids = [...new Set(exerciseIds)];
 
@@ -17,7 +17,10 @@ export const assertExercisesExist = async (exerciseIds: string[]) => {
         return;
     }
 
-    const found = await Exercise.countDocuments({ _id: { $in: ids } });
+    const filter = userId
+        ? { _id: { $in: ids }, $or: [{ owner: null }, { owner: userId }] }
+        : { _id: { $in: ids }, owner: null };
+    const found = await Exercise.countDocuments(filter);
 
     if (found !== ids.length) {
         throw notFound('El ejercicio no existe');

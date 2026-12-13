@@ -10,7 +10,7 @@ Antes de arrancar, copia la plantilla de variables de entorno. Sin `JWT_SECRET` 
 no arranca:
 
 ```
-cp .env.example .env
+cp env.example .env
 ```
 
 ## Ejecutar
@@ -59,17 +59,22 @@ Todo salvo `/auth/*`, `/ping` y `/api-docs` pide el token en la cabecera `Author
 | Método | Ruta | Quién puede | Qué hace |
 |---|---|---|---|
 | POST | `/auth/register` | cualquiera | Crea un usuario `USER`: 201 `{ user }`, sin token |
-| POST | `/auth/login` | cualquiera | Devuelve `{ token, refreshToken, user }` o 401 |
+| POST | `/auth/login` | cualquiera | Devuelve `{ token, user }` y el refresh token en la cookie HttpOnly `refreshToken`, o 401. La app (`X-Client: mobile`) lo recibe como `refreshToken` en el cuerpo |
 | POST | `/auth/admin/login` | solo `ADMIN` | Login del backoffice: 200 igual que `/auth/login`, 401 si las credenciales no son correctas, 403 si el usuario no es `ADMIN` |
-| POST | `/auth/refresh` | su refresh token | Devuelve un `{ token }` nuevo o 401 |
+| POST | `/auth/forgot-password` | cualquiera | Pide el correo para recuperar la contraseña con `{ email }`: **204 exista el email o no** (no revela qué emails están registrados). Con límite de intentos |
+| POST | `/auth/reset-password` | cualquiera | Elige la contraseña nueva con `{ token, newPassword }` (8 caracteres o más): 204. Token no válido, ya usado o caducado: **400** con `code: INVALID_RESET_TOKEN`. Cierra todas las sesiones. Con límite de intentos |
+| POST | `/auth/refresh` | su refresh token | Devuelve un `{ token }` nuevo o 401. Un navegador manda la cookie (sin cuerpo); la app, `{ refreshToken }` con `X-Client: mobile` |
 | GET | `/users` | cualquier sesión | Lista de usuarios: solo `_id` y `name`. Un `ADMIN` ve todos; el resto, solo los activos |
 | POST | `/users` | `ADMIN` | Crea un usuario: 201 `{ user }` |
+| GET | `/users/me` | cualquier sesión | Mi perfil: `{ user }` con `_id`, `name`, `email` y `role` |
+| PUT | `/users/me` | cualquier sesión | Edita mi nombre y/o mi email (al menos uno): 200 `{ user }`. El rol no se puede cambiar (422) y un email repetido da 409 |
+| PUT | `/users/me/password` | cualquier sesión | Cambia mi contraseña con `{ currentPassword, newPassword }` (8 caracteres o más): 204. Si la actual no es correcta, **400** con `code: WRONG_PASSWORD` (no es un 401, para que los clientes no cierren la sesión). Cierra todas las sesiones: hay que volver a entrar. Con límite de intentos |
 | GET | `/users/:userId` | `ADMIN` | Devuelve `{ user }` o 404 |
 | PUT | `/users/:userId` | `ADMIN` | Actualiza el usuario; devuelve `{ user }` y 404 si no existe |
 | DELETE | `/users/:userId` | `ADMIN` | Borrado lógico (`isDeleted`): 204 o 404. Un admin no puede borrarse a sí mismo |
 | PATCH | `/users/:userId/restore` | `ADMIN` | Recupera el usuario borrado (`isDeleted: false`): 200 o 404; 409 si ya hay otro activo con el mismo nombre/email |
 | DELETE | `/users/:userId/hard` | `ADMIN` | Borrado definitivo de la base de datos: 204 o 404 |
-| GET | `/exercises` | cualquier sesión | Lista paginada de ejercicios, con buscador y filtro por categoría. Un `ADMIN` ve todos; el resto, solo los activos |
+| GET | `/exercises` | cualquier sesión | Lista paginada de ejercicios, con buscador (por el nombre en español, inglés o catalán) y filtro por categoría. Un `ADMIN` ve todos; el resto, solo los activos |
 | POST | `/exercises` | `ADMIN` | Crea un ejercicio: 201 `{ exercise }` |
 | GET | `/exercises/:exerciseId` | cualquier sesión | Devuelve `{ exercise }` o 404. Si el ejercicio está borrado, 404 para quien no es `ADMIN` |
 | PUT | `/exercises/:exerciseId` | `ADMIN` | Actualiza el ejercicio; devuelve `{ exercise }` y 404 si no existe o está borrado |
@@ -83,6 +88,10 @@ Todo salvo `/auth/*`, `/ping` y `/api-docs` pide el token en la cabecera `Author
 | DELETE | `/workouts/:workoutId` | `ADMIN` | Borrado lógico (`isDeleted`): 204 o 404 |
 | PATCH | `/workouts/:workoutId/restore` | `ADMIN` | Recupera la rutina borrado (`isDeleted: false`): 200 o 404; 409 si ya hay otro activo con el mismo nombre/email |
 | DELETE | `/workouts/:workoutId/hard` | `ADMIN` | Borrado definitivo de la base de datos: 204 o 404 |
+| GET | `/users/me/progress` | `USER` | Resumen de mis entrenamientos: cuántos, los días entrenados y los ejercicios más hechos |
+| GET | `/users/me/progress/exercises/:exerciseId` | `USER` | Mis récords y mi evolución en un ejercicio (ver "Estadísticas por ejercicio"). 404 si el ejercicio no existe o está borrado; 200 con todo a 0 si nunca lo he hecho |
+| GET | `/workout-templates` | cualquier sesión | Las plantillas de rutina (full body, empuje, tirón, pierna), por nombre, con sus ejercicios completos y sus series y repeticiones |
+| POST | `/workout-templates/:templateId/copy` | `USER` | Copia una plantilla a mis rutinas: 201 `{ workout }` con una rutina nueva que es mía. 404 si la plantilla no existe o está borrada |
 | GET | `/ping` | cualquiera | Healthcheck: `{ hello: 'world' }` |
 
 ### Quién ve qué
@@ -113,6 +122,57 @@ Los cuerpos que se envían:
   `/users/me/workouts/:workoutId`. Cada usuario solo ve y toca las suyas; una rutina de otro responde 404.
 - **Usuarios**: `name`, `email`, `password` (8 caracteres como mínimo) y `role` (`ADMIN` o `USER`).
 
+## Plantillas de rutina
+
+Rutinas ya hechas que un usuario copia a las suyas para no montarlas ejercicio a ejercicio. Las carga el seed (`templatesSeed` en `src/seed-data.ts`: Full body, Empuje, Tirón y Pierna); todavía no hay rutas para crearlas ni editarlas.
+
+- `GET /workout-templates` las lista, ordenadas por nombre. Los ejercicios que ya no están en el catálogo no salen.
+- `POST /workout-templates/:templateId/copy` crea una rutina **del usuario** con el nombre, la descripción y los ejercicios (con sus series y repeticiones) de la plantilla, y **sin días**. Si el usuario ya tiene una rutina activa con ese nombre, la copia se llama `Full body (2)`, `Full body (3)`... y no hay error de nombre repetido; si borra la rutina, el nombre vuelve a quedar libre.
+- La copia es independiente: editarla no toca la plantilla ni las copias de otros.
+- `npm run seed` crea las plantillas **aunque la base ya tenga datos**, siempre que no haya ninguna: así una base antigua las recibe sin tener que borrarla con `--reset`. `--reset` también borra las plantillas y las vuelve a crear.
+
+## Estadísticas por ejercicio
+
+`GET /users/me/progress/exercises/:exerciseId` calcula, con los entrenamientos guardados del usuario (no hace falta ningún modelo nuevo), su récord y su evolución en un ejercicio del catálogo. Responde `{ stats }` con:
+
+- `maxWeight`: el peso más alto que ha levantado (0 si nunca lo ha hecho).
+- `bestSet`: la serie con más peso `{ reps, weight, date }`. Con el mismo peso gana la de más repeticiones, y si siguen empatadas, la más antigua. `null` si nunca lo ha hecho.
+- `totalVolume`: la suma de repeticiones × peso de todas sus series. `totalSets` y `sessions` (en cuántos entrenamientos lo ha hecho).
+- `points`: **un punto por entrenamiento**, del más antiguo al más reciente, `{ date, sets, maxWeight, volume }` (la fecha es la de inicio del entrenamiento). Si el ejercicio sale dos veces en un mismo entrenamiento, se juntan en un punto. Un entrenamiento donde salió sin ninguna serie no cuenta.
+- Solo cuentan los entrenamientos del propio usuario. Los pesos con decimales se redondean a 2 decimales al sumar.
+
+## Pulsaciones
+
+- `POST /users/me/heart-rate` con `{ bpm, date? }`: `bpm` entero de 30 a 220. Sin `date`, es hoy.
+- `GET /users/me/heart-rate`: de la más reciente a la más antigua. `DELETE /users/me/heart-rate/:heartRateId`: borra una propia.
+- Solo se guarda el número y el día. Salen en la descarga de datos (JSON) y se borran al eliminar la cuenta.
+
+## Seguridad
+
+- **Límite de intentos:** `POST /auth/login`, `/auth/admin/login` y `/auth/register` aceptan 10 peticiones por IP cada 15 minutos
+  (`AUTH_RATE_LIMIT_MAX` y `AUTH_RATE_LIMIT_WINDOW_MINUTES`). `/auth/refresh` acepta 6 veces más, porque se llama solo cada vez que caduca el token
+  y varias personas pueden compartir IP. Al pasarse, la API responde `429` con `{ message, code: 'TOO_MANY_REQUESTS' }` y la cabecera
+  `Retry-After` (segundos que faltan). Los contadores están en memoria: se reinician al reiniciar la API.
+- **Entrenamientos compartidos:** `GET /shared/sessions/:token` es la única ruta pública de la API: solo lectura, sin email ni datos del perfil.
+  Acepta 60 peticiones por IP cada 15 minutos (`SHARED_RATE_LIMIT_MAX` y `SHARED_RATE_LIMIT_WINDOW_MINUTES`) y responde `429` al pasarse.
+  El enlace se crea y se quita con `POST` y `DELETE /users/me/sessions/:sessionId/share`.
+- **Proxy:** detrás de Caddy hay que poner `TRUST_PROXY=1`; si no, todas las peticiones parecen venir de la IP del proxy y el límite las cuenta juntas.
+- **Cabeceras:** [helmet](https://helmetjs.github.io/) añade las cabeceras de seguridad y quita `X-Powered-By`.
+- **CORS:** `CORS_ORIGIN` es una lista de orígenes separados por comas (por defecto `http://localhost:5173,http://localhost:4200`). Solo esos orígenes pueden llamar a la API y enviar cookies (`Access-Control-Allow-Credentials: true`). Con `*` se acepta cualquier origen pero sin credenciales, y en producción la API arranca avisando en el log.
+- **Refresh token en cookie:** a un navegador el refresh token le llega en una cookie `HttpOnly`, `SameSite=Strict`, `Path=/auth` (y `Secure` en producción), así que un script de la página no puede leerlo. El cliente web tiene que enviar credenciales (`withCredentials` / `credentials: 'include'`) y su origen estar en `CORS_ORIGIN`. La app móvil no usa cookies: envía `X-Client: mobile` y sigue recibiendo y enviando el refresh token en el cuerpo.
+- **Secretos:** con `NODE_ENV=production`, `JWT_SECRET` y `JWT_REFRESH_SECRET` tienen que tener al menos 32 caracteres; si no, la API no arranca y dice cuál cambiar.
+
+## Recuperar la contraseña
+
+1. `POST /auth/forgot-password` con el email. Si es de un usuario activo, se le envía un correo con un **enlace** (`WEB_URL/restablecer?token=...`) y el mismo **código** para pegarlo en la app. Caducan en 1 hora y son de un solo uso. Pedir otro correo anula el anterior.
+2. `POST /auth/reset-password` con el token y la contraseña nueva. Se gasta el token y se cierran todas las sesiones del usuario.
+
+- En la base solo se guarda el **hash** del token (`passwordResetTokenHash`) y su caducidad, nunca el token.
+- El correo se envía por SMTP si `SMTP_HOST` está en el `.env` (ver `env.example`). Si no: **en desarrollo el correo se escribe en la consola de la API**, así se prueba sin servidor de correo; **en producción no se envía** y se avisa en el log (el correo no se escribe porque el enlace da acceso a la cuenta).
+- Un token que no vale responde 400 y no 401, porque los clientes entienden un 401 como "tu sesión ya no vale".
+- Los dos endpoints tienen el límite de intentos del login, para que nadie los use para llenar de correos a otra persona. El contador es por IP: no hay todavía un límite por email.
+- Al desplegar hay que poner `WEB_URL` (la web de producción) y los datos del servidor de correo.
+
 ## Tiempo real (Socket.IO)
 
 La API avisa en tiempo real cuando un usuario guarda un entrenamiento. Socket.IO va sobre el mismo servidor y el mismo puerto que la API.
@@ -134,6 +194,71 @@ socket.on('session:created', (session) => console.log('Entrenamiento nuevo', ses
 socket.on('connect_error', (error) => console.log('No se pudo conectar:', error.message));
 ```
 
+## Estimar comidas con IA en local
+
+`POST /users/me/meals/estimate` usa dos servicios externos: **Helmcode** (el modelo Qwen 4, `qwen4-35b-a3b`, que entiende la descripción) y
+**USDA FoodData Central** (de donde salen las calorías). Para probarlo en tu ordenador después de un `git pull`:
+
+1. Si tu `.env` es antiguo, vuelve a copiar `env.example` (o añade las variables que te falten).
+2. **USDA no necesita nada**: si `USDA_FDC_API_KEY` está vacía, en local se usa `DEMO_KEY`, la clave pública de prueba
+   (unas 30 peticiones por hora; cada estimación hace hasta 8). Si te quedas corto, pide una clave gratis en <https://api.data.gov/signup/>.
+3. **Helmcode sí necesita la clave del equipo**: pídela por privado y pega en tu `.env` la línea `HELMCODE_API_KEY=...`.
+   **Nunca** la pongas en `env.example`, en un commit, en la web ni en la app: el repo es público y la robarían.
+4. `npm run dev`. Si falta la clave, la consola lo avisa al arrancar y la estimación responde 503 (el catálogo manual sigue funcionando).
+
+La web y la app ya apuntan a `http://localhost:1337` en local, así que no hay que tocar nada más: en **Comidas**, escribe
+`200 g de pasta cocida con salsa de tomate`, pulsa **Estimar calorías**, revisa los gramos y confirma.
+
+`POST /users/me/meals/estimate-audio` hace lo mismo a partir de una nota de voz (multipart/form-data, campo `audio`).
+Helmcode la transcribe con Whisper y reparte cada alimento entre desayuno, comida, cena y snack. No guarda nada: igual que
+el texto, la propuesta se confirma luego con `POST /users/me/meals/batch`, una llamada por comida. El audio no se almacena.
+
+## Servidor de ficheros (fotos y GIFs)
+
+Las fotos y los GIFs de los ejercicios no van en MongoDB: van a un servidor de ficheros propio, compatible con S3 (como MinIO), que
+está en la carpeta [`storage/`](storage/README.md). Es un proyecto aparte, con su propio `package.json` y su propia imagen de Docker.
+En su README está cómo arrancarlo, cómo lo usa la API, cómo meterlo en el compose del VPS y cómo hacer la copia de seguridad.
+
+Las **fotos de los entrenamientos** (`/users/me/sessions/:sessionId/photos`) van a otro bucket, `S3_PRIVATE_BUCKET` (por defecto `user-photos`), que **no** debe estar en `STORAGE_PUBLIC_BUCKETS`: no tienen dirección pública y solo se leen a través de la API, con la sesión de su dueño o, si la foto es `FRIENDS`, con la de una amiga (`/users/me/friends/:friendId/sessions`). Si el bucket no existe, la API lo crea al subir la primera foto. Al subirlas se les quitan la ubicación y el resto de metadatos, sin recomprimir la imagen.
+
+Las **fotos de progreso** (`/users/me/progress-photos`) van al mismo bucket privado, `S3_PRIVATE_BUCKET`, y tampoco tienen dirección pública:
+
+- `POST`: sube una foto JPG o PNG de hasta 10 MB. Se le quitan la ubicación y el resto de metadatos, igual que a las de los entrenamientos.
+- `GET`: lista mis fotos, la más reciente primero.
+- `GET /:photoId`: devuelve solo la imagen, y únicamente con la sesión de su dueño.
+- `DELETE /:photoId`: la borra.
+
+Se borran con la cuenta (`DELETE /users/me` y el borrado definitivo de un admin, `DELETE /users/:userId/hard` o `DELETE /users/hard`). En `GET /users/me/export` salen solo como metadatos (`_id`, `date`, `contentType` y `createdAt`): ni la imagen, ni la clave del fichero, ni ninguna URL.
+
+### Borrados pendientes
+
+Si el servidor de ficheros falla al borrar una cuenta (`DELETE /users/me` o el borrado definitivo de un admin, `DELETE /users/:userId/hard` o `DELETE /users/hard`), el borrado de la cuenta termina igual: 204 en `DELETE /users/me` y `DELETE /users/:userId/hard`, y 200 con el número de borrados en `DELETE /users/hard`. Los ficheros que no se pudieron borrar (avatar, fotos de entrenamientos y fotos de progreso) quedan apuntados en una cola de reintentos en MongoDB (colección de borrados pendientes) y la API los vuelve a intentar al arrancar y cada `PENDING_DELETION_RETRY_SECONDS` segundos (por defecto `3600`; con `0`, solo al arrancar; un valor inválido o negativo vuelve a `3600` y uno de más de 7 días se queda en `604800`). Un fichero que ya no existe cuenta como borrado.
+
+## Importar el catálogo de ejercicios
+
+`npm run import-exercises` trae los ~1300 ejercicios del repo público [ExerciseGymGifsDB](https://github.com/JahelCuadrado/ExerciseGymGifsDB):
+nombre e instrucciones en español e inglés, músculo, equipo y el GIF, que se **copia a nuestro servidor de ficheros** (nunca se usa su CDN).
+
+- `npm run import-exercises -- --dry-run` solo cuenta lo que haría, sin escribir ni descargar nada.
+- Se puede repetir: cada ejercicio se identifica por su `externalId`, así que no duplica ni vuelve a subir lo que ya está.
+- No pisa lo que se corrige a mano: el nombre, el nombre en inglés y la categoría se fijan al crear; una imagen cambiada desde el backoffice (`mediaCustom`) no se toca; un ejercicio borrado no resucita. Los ejercicios creados a mano no se tocan.
+- Si el nombre en español choca con otro (el catálogo repite 44), se le añade el nombre en inglés entre paréntesis.
+- Si un GIF falla, el ejercicio se crea sin imagen, el comando sigue y termina con código 1; la siguiente pasada reintenta solo esa imagen.
+- Si un ejercicio `gymgifsdb` ya no está en el catálogo, se marca como borrado (borrado lógico, nunca físico). Los ejercicios manuales no se tocan. **Freno:** si el catálogo viene vacío o se fueran a borrar más de la mitad de los ejercicios `gymgifsdb` activos, no se borra nada y el resumen trae un fallo con `id: "*"` (el comando termina con código 1). El resumen incluye `removed`.
+- **Catalán** (`nameCa` e `instructionsCa`): el repo de origen solo trae español e inglés, así que el importador traduce del español al catalán con la IA que el backend ya usa (`HELMCODE_API_KEY`, `HELMCODE_BASE_URL`, `HELMCODE_MODEL`). Traduce las cadenas únicas de todo el catálogo en lotes de ~40 (las instrucciones se repiten mucho), con un reintento por lote; una pasada sin cambios no llama a la IA. Sin `HELMCODE_API_KEY` no se llama a nadie, se avisa una vez y los ejercicios se quedan sin catalán (los clientes muestran el español; no es un error). Si un lote falla, ese ejercicio queda sin catalán, sale en `failed` (código 1) y la siguiente pasada lo reintenta. Un `nameCa` corregido por un ADMIN desde el backoffice no se pisa, y `--dry-run` no llama a la IA: cuenta en `toTranslate` las cadenas por traducir. El resumen incluye `translated` y `toTranslate`.
+- **Correcciones a mano del catalán**: se escriben en [`src/data/catalan-overrides.ts`](src/data/catalan-overrides.ts), por `externalId` (`{ name?, instructions? }`). Lo que esté ahí **gana siempre** sobre la IA y sobre lo guardado, en cada pasada. Es TypeScript (no JSON) porque el build de producción solo copia lo compilado. `CATALOG_OVERRIDES_FILE` apunta a otro módulo `.ts`/`.js` con el mismo export `catalanOverrides` (pensado para tests).
+- Variables opcionales: `CATALOG_TRANSLATE_TIMEOUT_MS` (tiempo máximo por petición de traducción, por defecto 60000), `CATALOG_REF` (tag del catálogo, por defecto `v1.2.0`), `CATALOG_BASE_URL` y `CATALOG_CONCURRENCY` (por defecto 6).
+
+### Sincronización automática
+
+Para que Spotter se ponga al día solo cuando el catálogo añade o quita ejercicios, el servidor de la API puede ejecutar la misma importación periódicamente (Mongo está en una red privada, por eso no es un cron externo). Está **desactivada por defecto**:
+
+- `CATALOG_SYNC_HOURS=168` la activa cada 168 horas (semanal); admite decimales y se limita entre 1 minuto y 1 año. Sin la variable (o con 0) no hace nada.
+- `CATALOG_SYNC_START_DELAY_SECONDS` (por defecto 60): espera antes de la primera pasada, contada desde que el servidor escucha.
+- Nunca hay dos pasadas a la vez: si una sigue en marcha, la siguiente se salta con un aviso. Un error en una pasada se registra y no afecta al servidor ni a las siguientes.
+- Solo toca ejercicios `gymgifsdb` y aplica el mismo freno de seguridad que el comando.
+- En producción hay que poner la variable (`CATALOG_SYNC_HOURS`) en el compose del backend.
+
 ## Estructura del proyecto
 
 ```
@@ -149,11 +274,11 @@ src/
   library/
     Logging.ts       Mensajes de consola con fecha y color (info, warning, error)
   routes/          El mapa de URLs: qué petición va a qué controlador
-    Auth.ts, Users.ts, Exercise.ts, Workout.ts
+    Auth.ts, Users.ts, Exercise.ts, Workout.ts, WorkoutTemplate.ts
   controllers/     Leen la petición (req), llaman al servicio y eligen la respuesta (res)
     Auth.ts, Users.ts, Exercise.ts, Workout.ts
   services/        Leen y escriben en la base de datos a través de los modelos. No saben que existe HTTP
-    AuthService.ts, UserService.ts, ExerciseService.ts, WorkoutService.ts
+    AuthService.ts, UserService.ts, ExerciseService.ts, WorkoutService.ts, MailService.ts (envío de correo)
   models/          Esquemas de Mongoose: qué campos tiene cada documento y de qué tipo
     User.ts, Exercise.ts, Workout.ts
   middleware/      Lo que se ejecuta entre la ruta y el controlador
@@ -162,6 +287,7 @@ src/
     Joi.ts           Guardas: validan el body (422) y el id de la URL (400)
     SocketAuth.ts    Comprueba el token en la conexion de Socket.IO y la rechaza si no vale
     Cors.ts          Cabeceras de CORS, configuradas con CORS_ORIGIN
+    RateLimit.ts     Límite de intentos por IP en login, registro, refresh y recuperar contraseña (429)
     Logger.ts        Escribe en consola cada petición y su código de respuesta
     ErrorHandler.ts  Convierte cualquier error en su código: 400, 401, 404, 409, 422 o 500
   types/           Tipos compartidos: el payload de los tokens, y req.user de Express

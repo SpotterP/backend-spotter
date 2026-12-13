@@ -15,6 +15,9 @@ import mongoose from 'mongoose';
 export interface TestServer {
     baseUrl: string;
     mongoUrl: string;
+    // Todo lo que la API ha escrito en la consola hasta ahora. Sin servidor de correo, el correo de
+    // recuperar la contraseña sale ahi, y los tests lo leen para sacar el enlace
+    output: () => string;
     // Cierra el servidor y el Mongo. Se llama siempre, aunque un test falle
     close: () => Promise<void>;
 }
@@ -63,7 +66,8 @@ const waitForPing = async (baseUrl: string, child: ChildProcess, output: () => s
     throw new Error(`La API no respondio en 30 segundos:\n${output()}`);
 };
 
-export const startTestServer = async (): Promise<TestServer> => {
+// Variables de entorno extra para un test concreto (por ejemplo, un limite de intentos pequeño)
+export const startTestServer = async (extraEnv: Record<string, string> = {}): Promise<TestServer> => {
     const mongo = await MongoMemoryServer.create();
     const port = await freePort();
     const baseUrl = `http://127.0.0.1:${port}`;
@@ -80,7 +84,17 @@ export const startTestServer = async (): Promise<TestServer> => {
             MONGO_URL: mongoUrl,
             // Secretos de juguete: los tokens que se firman con ellos no valen fuera de estos tests
             JWT_SECRET: 'test-access-secret',
-            JWT_REFRESH_SECRET: 'test-refresh-secret'
+            JWT_REFRESH_SECRET: 'test-refresh-secret',
+            // Limite muy alto para que los tests que entran muchas veces no se topen con el 429
+            AUTH_RATE_LIMIT_MAX: '1000',
+            // Servidor de ficheros de juguete: los tests que suben archivos pasan su propio doble
+            // por extraEnv, y los demás solo necesitan que la API arranque
+            S3_ENDPOINT: 'http://127.0.0.1:1',
+            S3_PUBLIC_URL: 'http://127.0.0.1:1',
+            S3_BUCKET: 'exercise-media',
+            S3_KEY: 'test-key',
+            S3_SECRET: 'test-secret',
+            ...extraEnv
         },
         stdio: ['ignore', 'pipe', 'pipe']
     });
@@ -105,7 +119,7 @@ export const startTestServer = async (): Promise<TestServer> => {
         throw error;
     }
 
-    return { baseUrl, mongoUrl, close };
+    return { baseUrl, mongoUrl, output: () => output, close };
 };
 
 // Cambia el rol de un usuario ya creado. No hay forma de hacerlo por HTTP a proposito (nadie se
@@ -120,6 +134,72 @@ export const setUserRole = async (mongoUrl: string, email: string, role: 'ADMIN'
         if (result.matchedCount !== 1) {
             throw new Error(`No hay ningun usuario con el email ${email}`);
         }
+    } finally {
+        await connection.close();
+    }
+};
+
+// Lee un usuario tal cual esta en la base (con la contraseña y los campos ocultos), para comprobar
+// lo que no se ve por HTTP, por ejemplo que el token de recuperar la contraseña se guarda con hash.
+export const readRawUser = async (mongoUrl: string, email: string) => {
+    const connection = await mongoose.createConnection(mongoUrl).asPromise();
+
+    try {
+        return await connection.collection('users').findOne({ email });
+    } finally {
+        await connection.close();
+    }
+};
+
+// Cambia campos de un usuario ya creado, por la puerta de atras (por ejemplo, dejar un token
+// caducado sin esperar una hora, o marcar un usuario como borrado)
+export const updateRawUser = async (mongoUrl: string, email: string, changes: Record<string, unknown>) => {
+    const connection = await mongoose.createConnection(mongoUrl).asPromise();
+
+    try {
+        const result = await connection.collection('users').updateOne({ email }, { $set: changes });
+
+        if (result.matchedCount !== 1) {
+            throw new Error(`No hay ningun usuario con el email ${email}`);
+        }
+    } finally {
+        await connection.close();
+    }
+};
+
+// Inserta un documento tal cual en una coleccion, por la puerta de atras (por ejemplo una plantilla de rutina,
+// que no tiene ruta para crearla: las carga el seed)
+export const insertRawDocument = async (mongoUrl: string, collection: string, document: Record<string, unknown>) => {
+    const connection = await mongoose.createConnection(mongoUrl).asPromise();
+
+    try {
+        const result = await connection.collection(collection).insertOne(document);
+
+        return String(result.insertedId);
+    } finally {
+        await connection.close();
+    }
+};
+
+// Lee los documentos de una coleccion tal y como estan en la base, por la puerta de atras.
+// Sirve para ver lo que la API guarda y no enseña por HTTP (por ejemplo, la cola de borrados pendientes).
+export const findRawDocuments = async (mongoUrl: string, collection: string, filter: Record<string, unknown> = {}) => {
+    const connection = await mongoose.createConnection(mongoUrl).asPromise();
+
+    try {
+        return await connection.collection(collection).find(filter).toArray();
+    } finally {
+        await connection.close();
+    }
+};
+
+// Cuenta los documentos de una coleccion tal y como estan en la base, por la puerta de atras.
+// Sirve para comprobar lo que una respuesta 4xx promete y no se ve por HTTP: que el dato no se guardo.
+export const countRawDocuments = async (mongoUrl: string, collection: string, filter: Record<string, unknown> = {}) => {
+    const connection = await mongoose.createConnection(mongoUrl).asPromise();
+
+    try {
+        return await connection.collection(collection).countDocuments(filter);
     } finally {
         await connection.close();
     }

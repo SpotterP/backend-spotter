@@ -1,0 +1,33 @@
+# Servidor de ficheros de Spotter, solo. Para levantarlo:
+#   cp .env.example .env   (y cambia la contraseña)
+#   docker compose up -d --build
+# Cómo meterlo en el compose del VPS, junto a la API: ver README.md.
+
+services:
+  storage:
+    build: .
+    image: ${STORAGE_IMAGE:-spotter-storage:local}
+    container_name: spotter-storage
+    restart: unless-stopped
+    environment:
+      # Sin usuario o contraseña, docker compose ni siquiera arranca y dice qué falta
+      STORAGE_ROOT_USER: ${STORAGE_ROOT_USER:?Falta STORAGE_ROOT_USER en el .env del servidor de ficheros}
+      STORAGE_ROOT_PASSWORD: ${STORAGE_ROOT_PASSWORD:?Falta STORAGE_ROOT_PASSWORD en el .env del servidor de ficheros}
+      STORAGE_BUCKETS: ${STORAGE_BUCKETS:-exercise-media}
+      STORAGE_PUBLIC_BUCKETS: ${STORAGE_PUBLIC_BUCKETS:-exercise-media}
+      STORAGE_MAX_OBJECT_SIZE_MB: ${STORAGE_MAX_OBJECT_SIZE_MB:-50}
+      STORAGE_REGION: ${STORAGE_REGION:-us-east-1}
+    ports:
+      - "${STORAGE_PORT:-9000}:9000"
+    volumes:
+      - storage-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+volumes:
+  storage-data:
+    name: spotter-storage-data

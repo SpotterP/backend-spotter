@@ -1,13 +1,14 @@
-import { HydratedDocument } from 'mongoose';
+import mongoose, { HydratedDocument } from 'mongoose';
 import Exercise, { ExerciseCategory, IExercise } from '../models/Exercise';
 import Workout from '../models/Workout';
+import * as StorageService from './StorageService';
 import { buildPageInfo, buildSort, escapeRegex, getSkip } from '../utils/pagination';
 
 // Datos necesarios para crear un ejercicio.
-export type NewExercise = Pick<IExercise, 'name' | 'category'>;
+export type NewExercise = Pick<IExercise, 'name' | 'category'> & Partial<Pick<IExercise, 'nameEn' | 'muscle' | 'equipment' | 'instructions' | 'mediaUrl'>>;
 
 // Datos que se pueden actualizar de un ejercicio
-export type UpdateExerciseInput = Partial<Pick<IExercise, 'name' | 'category'>>;
+export type UpdateExerciseInput = Partial<Pick<IExercise, 'name' | 'nameEn' | 'category' | 'met'>>;
 
 // Tipo de un documento de ejercicio ya cargado por Mongoose
 type ExerciseDocument = HydratedDocument<IExercise>;
@@ -25,14 +26,23 @@ export const createExercise = (data: NewExercise): Promise<ExerciseDocument> => 
 
 };
 
+// Los ejercicios personales siempre quedan asociados a la cuenta autenticada.
+export const createMyExercise = (data: NewExercise, ownerId: string): Promise<ExerciseDocument> =>
+    new Exercise({ ...data, owner: new mongoose.Types.ObjectId(ownerId), source: 'manual' }).save();
+
+export const listMyExercises = (ownerId: string) =>
+    Exercise.find({ owner: ownerId, isDeleted: false }).sort({ name: 1 });
+
 // Funcion que busca un ejercicio por su ID en la base de datos.
 // El ADMIN consulta todos los ejercicios, tambien los que estan borrados logicamente.
 // Cualquier otra sesion solo ve los activos: si el ejercicio esta borrado se comporta
 // como si no existiera y el controlador responde 404.
-export const getExerciseById = (exerciseId: string, isAdmin: boolean): Promise<ExerciseDocument | null> => {
+export const getExerciseById = (exerciseId: string, isAdmin: boolean, userId?: string): Promise<ExerciseDocument | null> => {
 
     // Con el rol ADMIN buscamos por ID a secas; el resto exige ademas isDeleted: false
-    return isAdmin ? Exercise.findById(exerciseId) : Exercise.findOne({ _id: exerciseId, isDeleted: false });
+    return isAdmin
+        ? Exercise.findById(exerciseId)
+        : Exercise.findOne({ _id: exerciseId, isDeleted: false, $or: [{ owner: null }, ...(userId ? [{ owner: userId }] : [])] });
 
 };
 
@@ -97,21 +107,27 @@ export const updateExercise = (exerciseId: string, data: UpdateExerciseInput): P
 // (sort es la columna por la que ordenar y order el sentido: asc o desc)
 export type ListExercisesInput = { page: number; limit: number; search?: string; category?: ExerciseCategory; sort?: string; order?: 'asc' | 'desc' };
 
-// Devuelve una pagina de ejercicios, filtrada por categoria y/o por texto en el nombre.
+// Devuelve una pagina de ejercicios, filtrada por categoria y/o por texto en el nombre (en espanol, ingles o catalan).
 // El ADMIN ve todos los ejercicios; cualquier otra sesion solo los activos (isDeleted: false).
-export const listExercises = async ({ page, limit, search, category, sort, order }: ListExercisesInput, isAdmin: boolean) => {
+export const listExercises = async ({ page, limit, search, category, sort, order }: ListExercisesInput, isAdmin: boolean, userId?: string) => {
 
     // El ADMIN consulta todo, asi que su filtro empieza vacio; el resto empieza solo con los activos
-    const filter: Record<string, unknown> = isAdmin ? {} : { isDeleted: false };
+    const filter: Record<string, unknown> = isAdmin ? {} : {
+        isDeleted: false,
+        $or: [{ owner: null }, ...(userId ? [{ owner: userId }] : [])]
+    };
 
     // Filtro exacto por categoria, si se ha pedido
     if (category) {
         filter.category = category;
     }
 
-    // Buscador: el nombre contiene el texto, sin distinguir mayusculas ('i')
+    // Buscador: el texto esta en el nombre en espanol, en ingles o en catalan, sin distinguir mayusculas ('i').
+    // Asi el cliente encuentra el ejercicio por el nombre que esta viendo, sea cual sea su idioma
     if (search) {
-        filter.name = new RegExp(escapeRegex(search), 'i');
+        const text = new RegExp(escapeRegex(search), 'i');
+
+        filter.$or = [{ name: text }, { nameEn: text }, { nameCa: text }];
     }
 
     // Pedimos la pagina y el total a la vez, usando el MISMO filtro en las dos consultas
@@ -135,9 +151,116 @@ export const restoreExercise = (exerciseId: string): Promise<ExerciseDocument | 
 };
 
 // Exportamos todas las funciones para poder utilizarlas desde el controlador
+// Extension del archivo segun el tipo, para que la direccion publica diga lo que es
+export const MEDIA_EXTENSIONS: Record<string, string> = {
+    'image/jpeg': 'jpg',
+    'image/png': 'png',
+    'image/gif': 'gif',
+    'image/webp': 'webp'
+};
+
+// Sube la imagen de un ejercicio al servidor de ficheros y deja la direccion en el ejercicio.
+// Devuelve null si el ejercicio no existe o esta borrado, y el controlador responde 404.
+// La clave lleva el id y la fecha, para que dos subidas del mismo ejercicio no se pisen a medias.
+export const setExerciseMedia = async (
+    exerciseId: string,
+    file: { buffer: Buffer; mimetype: string }
+): Promise<HydratedDocument<IExercise> | null> => {
+
+    const exercise = await Exercise.findOne({ _id: exerciseId, isDeleted: false });
+
+    if (!exercise) {
+
+        return null;
+    }
+
+    const extension = MEDIA_EXTENSIONS[file.mimetype] ?? 'bin';
+    const key = `exercise-${exerciseId}-${Date.now()}.${extension}`;
+
+    exercise.mediaUrl = await StorageService.uploadObject(key, file.buffer, file.mimetype);
+    exercise.mediaType = file.mimetype === 'image/gif' ? 'GIF' : 'IMAGE';
+    exercise.mediaCustom = true;
+
+    return exercise.save();
+
+};
+
+// Cambia la imagen de un ejercicio: sube la nueva, guarda su direccion y borra del servidor de
+// ficheros la anterior, para no dejar archivos que ya nadie usa. Devuelve null si el ejercicio no existe.
+export const replaceExerciseMedia = async (
+    exerciseId: string,
+    file: { buffer: Buffer; mimetype: string }
+): Promise<HydratedDocument<IExercise> | null> => {
+
+    const exercise = await Exercise.findOne({ _id: exerciseId, isDeleted: false });
+
+    if (!exercise) {
+
+        return null;
+    }
+
+    const anterior = exercise.mediaUrl;
+    const extension = MEDIA_EXTENSIONS[file.mimetype] ?? 'bin';
+    const key = `exercise-${exerciseId}-${Date.now()}.${extension}`;
+
+    exercise.mediaUrl = await StorageService.uploadObject(key, file.buffer, file.mimetype);
+    exercise.mediaType = file.mimetype === 'image/gif' ? 'GIF' : 'IMAGE';
+    exercise.mediaCustom = true;
+
+    const guardado = await exercise.save();
+
+    // La vieja se borra despues de guardar la nueva: si algo falla antes, el ejercicio sigue con
+    // una imagen que existe, en vez de quedarse sin ninguna
+    if (anterior) {
+
+        await StorageService.deleteObject(StorageService.keyFromUrl(anterior));
+    }
+
+    return guardado;
+
+};
+
+// Quita la imagen de un ejercicio: la borra del servidor de ficheros y deja el ejercicio sin ella.
+// El ejercicio no se toca mas que esos dos campos. Devuelve null si el ejercicio no existe.
+export const removeExerciseMedia = async (exerciseId: string): Promise<HydratedDocument<IExercise> | null> => {
+
+    const exercise = await Exercise.findOne({ _id: exerciseId, isDeleted: false });
+
+    if (!exercise) {
+
+        return null;
+    }
+
+    const anterior = exercise.mediaUrl;
+
+    exercise.mediaUrl = null;
+    exercise.mediaType = null;
+    exercise.mediaCustom = true;
+
+    const guardado = await exercise.save();
+
+    if (anterior) {
+
+        await StorageService.deleteObject(StorageService.keyFromUrl(anterior));
+    }
+
+    return guardado;
+
+};
+
 export default {
 
     createExercise,
+
+    createMyExercise,
+
+    listMyExercises,
+
+    setExerciseMedia,
+
+    replaceExerciseMedia,
+
+    removeExerciseMedia,
 
     getExerciseById,
 

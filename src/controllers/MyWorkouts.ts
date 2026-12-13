@@ -1,4 +1,5 @@
 import { NextFunction, Request, Response } from 'express';
+import SessionService from '../services/SessionService';
 import WorkoutService from '../services/WorkoutService';
 
 // Controladores de las rutinas del propio usuario (/users/me/workouts).
@@ -70,4 +71,15 @@ const deleteMyWorkout = async (req: Request<{ workoutId: string }>, res: Respons
     }
 };
 
-export default { listMyWorkouts, createMyWorkout, readMyWorkout, updateMyWorkout, deleteMyWorkout };
+// Devuelve el historial de una rutina: los entrenamientos que el usuario hizo con ella (el mas nuevo primero)
+// Si la rutina no es suya, el servicio lanza un 404 y lo recoge el ErrorHandler
+const readMyWorkoutHistory = async (req: Request<{ workoutId: string }>, res: Response, next: NextFunction) => {
+    try {
+        const sessions = await SessionService.listWorkoutHistory(req.user!.id, req.params.workoutId);
+        res.status(200).json({ sessions });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export default { listMyWorkouts, createMyWorkout, readMyWorkout, updateMyWorkout, deleteMyWorkout, readMyWorkoutHistory };

@@ -19,6 +19,8 @@ const post = async (baseUrl: string, route: string, body: Json, token?: string):
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
+            // La app movil no tiene cookies: recibe y envia el refresh token por el cuerpo
+            'X-Client': 'mobile',
             ...(token ? { Authorization: `Bearer ${token}` } : {})
         },
         body: JSON.stringify(body)

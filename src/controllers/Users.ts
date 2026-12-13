@@ -1,4 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
+import ExportService from '../services/ExportService';
+import ImportService from '../services/ImportService';
 import UserService from '../services/UserService';
 
 // Devuelve los datos básicos de los usuarios (id y nombre) con paginación y buscador,
@@ -35,6 +37,41 @@ const createUser = async (req: Request, res: Response, next: NextFunction) => {
 
 // Función para ver el perfil del usuario de la sesión (GET /users/me)
 // El id sale del token (req.user), no de la URL, asi que cada usuario solo ve el suyo
+// Descarga todo lo que la app sabe del usuario en un archivo, para que se lo pueda llevar
+const exportMyData = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const data = await ExportService.exportMyData(req.user!.id);
+
+        // El CSV lleva solo los entrenamientos, una fila por serie; el JSON lleva todo
+        if (res.locals.query?.format === 'csv') {
+
+            res.setHeader('Content-Disposition', 'attachment; filename="spotter-datos.csv"');
+            res.type('text/csv');
+
+            res.status(200).send(ExportService.sessionsToCsv(data.sessions));
+
+            return;
+        }
+
+        // Se descarga como archivo, no se abre en el navegador
+        res.setHeader('Content-Disposition', 'attachment; filename="spotter-datos.json"');
+        res.status(200).json(data);
+    } catch (error) {
+        next(error);
+    }
+};
+
+// Guarda en la cuenta del usuario lo que trae el archivo del export (POST /users/me/import)
+const importMyData = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const result = await ImportService.importMyData(req.body, req.user!.id);
+
+        res.status(200).json(result);
+    } catch (error) {
+        next(error);
+    }
+};
+
 const readMe = async (req: Request, res: Response, next: NextFunction) => {
     try {
         const user = await UserService.getMe(req.user!.id);
@@ -45,6 +82,73 @@ const readMe = async (req: Request, res: Response, next: NextFunction) => {
         } else {
             // El usuario del token ya no existe (por ejemplo, lo han borrado)
             res.status(404).json({ message: 'not found' });
+        }
+    } catch (error) {
+        next(error);
+    }
+};
+
+// Función para que el usuario edite su propio perfil (PUT /users/me): nombre y/o email.
+// El id sale del token, asi que solo se puede editar el perfil propio
+const updateMe = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const user = await UserService.updateMe(req.user!.id, req.body);
+
+        if (user) {
+            res.status(200).json({ user });
+        } else {
+            res.status(404).json({ message: 'not found' });
+        }
+    } catch (error) {
+        // Si el email ya existe, el ErrorHandler responde 409
+        next(error);
+    }
+};
+
+// Función para que el usuario suba su foto de perfil (PUT /users/me/avatar).
+// El middleware de subida ya ha comprobado el archivo: llega en req.file
+const uploadMyAvatar = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const user = await UserService.setMyAvatar(req.user!.id, req.file!);
+
+        if (user) {
+            res.status(200).json({ user });
+        } else {
+            res.status(404).json({ message: 'not found' });
+        }
+    } catch (error) {
+        next(error);
+    }
+};
+
+// Función para que el usuario quite su foto de perfil (DELETE /users/me/avatar). Responde 204 sin cuerpo
+const removeMyAvatar = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const found = await UserService.removeMyAvatar(req.user!.id);
+
+        if (found) {
+            res.status(204).send();
+        } else {
+            res.status(404).json({ message: 'not found' });
+        }
+    } catch (error) {
+        next(error);
+    }
+};
+
+// Función para que el usuario cambie su propia contraseña (PUT /users/me/password)
+const changeMyPassword = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const result = await UserService.changePassword(req.user!.id, req.body.currentPassword, req.body.newPassword);
+
+        if (result === null) {
+            res.status(404).json({ message: 'not found' });
+        } else if (result === 'WRONG_PASSWORD') {
+            // Es un 400 y no un 401: los clientes entienden un 401 como "tu sesion ya no vale" y cerrarian la sesion
+            res.status(400).json({ message: 'La contraseña actual no es correcta', code: 'WRONG_PASSWORD' });
+        } else {
+            // 204: se ha cambiado y no hay nada que devolver
+            res.status(204).send();
         }
     } catch (error) {
         next(error);
@@ -185,4 +289,15 @@ const restoreUser = async (req: Request<{ userId: string }>, res: Response, next
 };
 
 // Exportamos todas las funciones para poder utilizarlas desde las rutas
-export default { listUsers, readMe, createUser, readUser, updateUser, softDeleteUser, restoreUser, hardDeleteUser, softDeleteManyUsers, hardDeleteManyUsers };
+// Borra la cuenta del usuario de la sesión. Pide la contraseña actual como confirmación
+const deleteMyAccount = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        await UserService.deleteMyAccount(req.user!.id, req.body.password);
+
+        res.status(204).send();
+    } catch (error) {
+        next(error);
+    }
+};
+
+export default { listUsers, readMe, exportMyData, importMyData, deleteMyAccount, updateMe, uploadMyAvatar, removeMyAvatar, changeMyPassword, createUser, readUser, updateUser, softDeleteUser, restoreUser, hardDeleteUser, softDeleteManyUsers, hardDeleteManyUsers };

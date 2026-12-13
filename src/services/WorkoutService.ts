@@ -5,7 +5,7 @@ import { assertExercisesExist, assertUserExists } from '../utils/references';
 
 // Un ejercicio de la rutina tal y como llega en el cuerpo de la peticion: el id del ejercicio
 // del catalogo (texto) y sus series y repeticiones.
-export type WorkoutExerciseInput = { exercise: string; sets: number; reps: number };
+export type WorkoutExerciseInput = { exercise: string; sets: number; reps: number; supersetGroup?: number };
 
 // Datos necesarios para crear una rutina. Solo el nombre es obligatorio; los dias y los ejercicios
 // pueden estar vacios. El dueño no viene en el cuerpo: lo pone el controlador a partir del token.
@@ -19,7 +19,7 @@ export type UpdateWorkoutInput = Partial<Pick<IWorkout, 'name' | 'description' |
 type WorkoutDocument = HydratedDocument<IWorkout>;
 // Convierte los ejercicios del cuerpo (ids como texto) a ObjectId, conservando el orden.
 const toWorkoutExercises = (exercises: WorkoutExerciseInput[]) =>
-    exercises.map(({ exercise, sets, reps }) => ({ exercise: new mongoose.Types.ObjectId(exercise), sets, reps }));
+    exercises.map(({ exercise, sets, reps, supersetGroup }) => ({ exercise: new mongoose.Types.ObjectId(exercise), sets, reps, supersetGroup }));
 
 // Funcion que se encarga de crear una rutina en la base de datos para un dueño.
 // Si el nombre ya existe entre las rutinas no borradas de ese usuario, MongoDB devuelve
@@ -28,7 +28,7 @@ export const createWorkout = async (data: NewWorkout, ownerId: string): Promise<
 
     // El dueño y los ejercicios tienen que existir; si no, 404
     await assertUserExists(ownerId);
-    await assertExercisesExist((data.exercises ?? []).map(({ exercise }) => exercise));
+    await assertExercisesExist((data.exercises ?? []).map(({ exercise }) => exercise), ownerId);
 
     const workout = new Workout({
         ...data,
@@ -36,7 +36,10 @@ export const createWorkout = async (data: NewWorkout, ownerId: string): Promise<
         exercises: toWorkoutExercises(data.exercises ?? [])
     });
 
-    return workout.save();
+    await workout.save();
+    await workout.populate('exercises.exercise');
+
+    return workout;
 
 };
 
@@ -96,7 +99,7 @@ export const hardDeleteWorkout = (workoutId: string): Promise<WorkoutDocument | 
 export const updateWorkout = async (workoutId: string, data: UpdateWorkoutInput, ownerId?: string): Promise<WorkoutDocument | null> => {
 
     // Los ejercicios y el nuevo dueño (si se envia) tienen que existir; si no, 404
-    await assertExercisesExist((data.exercises ?? []).map(({ exercise }) => exercise));
+    await assertExercisesExist((data.exercises ?? []).map(({ exercise }) => exercise), ownerId);
     if (data.owner) {
         await assertUserExists(data.owner);
     }

@@ -1,4 +1,10 @@
 import mongoose, { Document, Schema } from 'mongoose';
+import { EXERCISE_CATEGORIES, ExerciseCategory } from './Exercise';
+
+// Tipos de serie: normal (por defecto), calentamiento, al fallo y dropset
+export const SET_TYPES = ['NORMAL', 'WARMUP', 'FAILURE', 'DROPSET'] as const;
+
+export type SetType = (typeof SET_TYPES)[number];
 
 // Una serie que ha hecho el usuario: cuantas repeticiones y con cuanto peso (en kg)
 export interface ISessionSet {
@@ -7,7 +13,19 @@ export interface ISessionSet {
 
     weight: number;
 
+    // RPE opcional (1-10): el esfuerzo que sintió la persona en esta serie
+    rpe?: number;
+
+    // Nota de texto opcional de esta serie; no se guarda audio
+    note?: string;
+
+    // Los entrenamientos antiguos no lo tienen y se leen como normales
+    type?: SetType;
+
 }
+
+// El calentamiento no cuenta para records, logros, volumen ni mejores pesos
+export const isWorkingSet = (set: { type?: string }) => set.type !== 'WARMUP';
 
 // Un ejercicio del entrenamiento con las series que se han hecho
 export interface ISessionExercise {
@@ -16,7 +34,57 @@ export interface ISessionExercise {
 
     sets: ISessionSet[];
 
+    // Opcional: los ejercicios con el mismo numero se hicieron en superserie
+    supersetGroup?: number;
+
 }
+
+// Una molestia muscular: el grupo (una categoria de ejercicio) y cuanto duele, de 1 (poco) a 5 (mucho)
+export interface ISoreness {
+
+    category: ExerciseCategory;
+
+    level: number;
+
+}
+
+// Quien puede ver una foto: solo su dueño (por defecto) o tambien sus amigas
+export const PHOTO_VISIBILITIES = ['ONLY_ME', 'FRIENDS'] as const;
+
+export type PhotoVisibility = (typeof PHOTO_VISIBILITIES)[number];
+
+export const MAX_SESSION_PHOTOS = 5;
+
+// Una foto del entrenamiento. El archivo esta en el servidor de ficheros, con el nombre `key`
+export interface ISessionPhoto {
+
+    _id: mongoose.Types.ObjectId;
+
+    key: string;
+
+    contentType: string;
+
+    visibility: PhotoVisibility;
+
+    createdAt: Date;
+
+}
+
+// El nombre del archivo es cosa del servidor: nunca sale en las respuestas
+const hideKey = (_doc: unknown, ret: Record<string, unknown>) => {
+    delete ret.key;
+    return ret;
+};
+
+const PhotoSchema = new Schema(
+    {
+        key: { type: String, required: true },
+        contentType: { type: String, required: true },
+        visibility: { type: String, enum: PHOTO_VISIBILITIES, default: 'ONLY_ME' },
+        createdAt: { type: Date, default: Date.now }
+    },
+    { toJSON: { transform: hideKey }, toObject: { transform: hideKey } }
+);
 
 // Definimos los datos que puede tener un entrenamiento realizado
 export interface IWorkoutSession {
@@ -32,6 +100,20 @@ export interface IWorkoutSession {
     finishedAt: Date;
 
     exercises: ISessionExercise[];
+
+    // Como se sintio el usuario al terminar: una nota y una valoracion de 1 a 5. Las dos son opcionales
+    note?: string;
+
+    rating?: number;
+
+    // Los grupos que le dolian al terminar. Solo salen los que tienen molestia: sin molestias va vacio
+    soreness: ISoreness[];
+
+    // Codigo del enlace publico del entrenamiento. Solo existe mientras el usuario lo comparte
+    shareToken?: string;
+
+    // Hasta 5 fotos. Los entrenamientos antiguos se leen con la lista vacia
+    photos: ISessionPhoto[];
 
 }
 
@@ -51,6 +133,26 @@ const WorkoutSessionSchema: Schema = new Schema(
 
         finishedAt: { type: Date, required: true },
 
+        // Sin required: los entrenamientos antiguos no las tienen
+        note: { type: String, trim: true, maxlength: 500 },
+
+        rating: { type: Number, min: 1, max: 5 },
+
+        // Los entrenamientos antiguos no lo tienen y se leen como una lista vacia. _id: false porque no necesita id propio
+        soreness: [
+            {
+                _id: false,
+                category: { type: String, enum: EXERCISE_CATEGORIES, required: true },
+                level: { type: Number, required: true, min: 1, max: 5, validate: Number.isInteger }
+            }
+        ],
+
+        // Sin required: solo lo tienen los entrenamientos compartidos. select: false para que no salga en
+        // las lecturas normales, ni en la exportacion. sparse porque la mayoria no lo tiene
+        shareToken: { type: String, unique: true, sparse: true, select: false },
+
+        photos: [PhotoSchema],
+
         // Cada ejercicio lleva sus series. _id: false porque no necesitan id propio
         exercises: [
             {
@@ -60,9 +162,13 @@ const WorkoutSessionSchema: Schema = new Schema(
                     {
                         _id: false,
                         reps: { type: Number, required: true, min: 1 },
-                        weight: { type: Number, required: true, min: 0 }
+                        weight: { type: Number, required: true, min: 0 },
+                        rpe: { type: Number, min: 1, max: 10, validate: Number.isInteger },
+                        note: { type: String, trim: true, maxlength: 200 },
+                        type: { type: String, enum: SET_TYPES, default: 'NORMAL' }
                     }
-                ]
+                ],
+                supersetGroup: { type: Number, min: 1 }
             }
         ]
 

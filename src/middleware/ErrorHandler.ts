@@ -86,12 +86,15 @@ export const ErrorHandler: ErrorRequestHandler = (error: DatabaseError, req, res
 
     // Si tenemos un codigo de error entre 400 y 499 usamos ese codigo
     // Si no hay ninguno valido devolvemos un 500 porque es un error interno
-    const status = error.status && error.status >= 400 && error.status < 500 ? error.status : 500;
+    const status = error.status && error.status >= 400 && error.status < 600 ? error.status : 500;
 
     // Devolvemos el mensaje del error al cliente
-    // Si es un error 500 mostramos un mensaje generico por seguridad
+    // Si es un error 500 mostramos un mensaje generico por seguridad.
+    // Si el error trae un codigo estable (por ejemplo WRONG_PASSWORD), viaja con el mensaje:
+    // el cliente decide con el, y el mensaje solo puede cambiar.
     return res.status(status).json({
-        message: status === 500 ? 'Internal server error' : error.message
+        message: status === 500 ? 'Internal server error' : error.message,
+        ...(typeof error.code === 'string' ? { code: error.code } : {})
     });
 };
 

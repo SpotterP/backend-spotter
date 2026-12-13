@@ -40,8 +40,9 @@ jobs:
 
   image:
     name: Build and push image
-    # La imagen solo se publica cuando algo entra en main, nunca desde un pull request.
-    if: github.event_name == 'push'
+    # La imagen solo se publica cuando algo entra en dev, nunca desde un pull request.
+    # Una rama de trabajo nunca debe sobrescribir la imagen compartida :dev.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
     needs: verify
     runs-on: ubuntu-latest
     permissions:

@@ -1,9 +1,14 @@
+import { createHash, randomBytes } from 'node:crypto';
+
+import { OAuth2Client } from 'google-auth-library';
 import jwt from 'jsonwebtoken';
 import { HydratedDocument } from 'mongoose';
 import { config } from '../config/config';
 import User, { IUser, IUserModel } from '../models/User';
 import type { AccessTokenPayload, RefreshTokenPayload } from '../types/auth';
+import Logging from '../library/Logging';
 import { verifyPassword } from '../utils/password';
+import { sendMail } from './MailService';
 
 // Firma el access token: el que se envia en cada peticion en la cabecera Authorization.
 // Dura poco (JWT_EXPIRES_IN, 15 minutos por defecto) para que, si alguien lo roba, le sirva poco tiempo.
@@ -50,6 +55,49 @@ export const login = async (email: string, password: string) => {
         token: signAccessToken(user),
         refreshToken: signRefreshToken(user),
         // toJSON() quita la contraseña del usuario antes de devolverlo
+        user: user.toJSON()
+    };
+};
+
+// Entrar con Google. Recibe el ID token que le da Google a la app y lo comprueba con la libreria de Google
+// (firma, caducidad y que sea para nuestro client ID). Devuelve la misma sesion que login().
+// Devuelve null si el token no vale o Google no dice que el email esta verificado (el controlador responde 401),
+// y 'NOT_CONFIGURED' si falta GOOGLE_CLIENT_ID en el .env (503).
+// Si ya hay un usuario con ese email, se entra en su cuenta; si no, se crea uno con el rol USER.
+export const googleLogin = async (idToken: string) => {
+    const clientId = config.google.clientId;
+
+    if (!clientId) {
+        return 'NOT_CONFIGURED' as const;
+    }
+
+    let payload;
+
+    try {
+        const ticket = await new OAuth2Client(clientId).verifyIdToken({ idToken, audience: clientId });
+        payload = ticket.getPayload();
+    } catch {
+        // Token falso, mal firmado, caducado o de otra aplicacion
+        return null;
+    }
+
+    // Sin email verificado no sabemos que sea de quien dice: no se crea ni se entra en nada
+    if (!payload?.email || !payload.email_verified) {
+        return null;
+    }
+
+    const email = payload.email.toLowerCase();
+    let user = await User.findOne({ email, isDeleted: false });
+
+    if (!user) {
+        // Una cuenta de Google no tiene contraseña. El modelo la exige, asi que se guarda una aleatoria
+        // que nadie conoce: con /auth/login no se puede entrar nunca. El rol es USER (el valor por defecto)
+        user = await User.create({ name: payload.name || email.split('@')[0], email, password: randomBytes(32).toString('hex') });
+    }
+
+    return {
+        token: signAccessToken(user),
+        refreshToken: signRefreshToken(user),
         user: user.toJSON()
     };
 };
@@ -106,4 +154,75 @@ export const logout = (userId: string): Promise<HydratedDocument<IUserModel> | n
 
 };
 
-export default { register, login, adminLogin, refresh, logout };
+// Cuanto dura el enlace de recuperar la contraseña
+const RESET_TOKEN_MINUTES = 60;
+
+// De un token solo se guarda su hash: si alguien lee la base de datos no puede usarlo.
+// No hace falta un hash lento como el de las contraseñas: el token es aleatorio y largo
+const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
+
+// Recuperar la contraseña, paso 1: crea un token de un solo uso y lo envia por correo.
+// Si el email no es de ningun usuario activo no hace nada, y quien llama no puede saberlo (el
+// controlador responde igual): asi nadie descubre que emails estan registrados.
+// El correo no se espera: un fallo del servidor de correo no se nota desde fuera, y la respuesta
+// tarda parecido exista el email o no.
+// Pedir otro enlace anula el anterior (solo hay uno activo por usuario).
+export const forgotPassword = async (email: string): Promise<void> => {
+    const user = await User.findOne({ email: email.toLowerCase(), isDeleted: false });
+
+    if (!user) {
+        return;
+    }
+
+    const token = randomBytes(32).toString('hex');
+
+    user.passwordResetTokenHash = hashToken(token);
+    user.passwordResetExpires = new Date(Date.now() + RESET_TOKEN_MINUTES * 60 * 1000);
+    await user.save();
+
+    const link = `${config.mail.webUrl}/restablecer?token=${token}`;
+
+    void sendMail({
+        to: user.email,
+        subject: 'Restablece tu contraseña de Spotter',
+        text: [
+            `Hola ${user.name},`,
+            '',
+            `Has pedido restablecer tu contraseña de Spotter. Abre este enlace en los próximos ${RESET_TOKEN_MINUTES} minutos:`,
+            '',
+            link,
+            '',
+            'Si lo haces desde la app, copia este código y pégalo en "Restablecer contraseña":',
+            '',
+            token,
+            '',
+            'Si no has sido tú, ignora este correo: tu contraseña no cambia.'
+        ].join('\n')
+    }).catch((error) => Logging.error(error));
+};
+
+// Recuperar la contraseña, paso 2: con el token del correo se elige una contraseña nueva.
+// Devuelve null si el token no existe, ya se uso o ha caducado (el controlador responde 400).
+// El token se gasta al usarlo, y se cierran todas las sesiones del usuario (sube la version de
+// tokens): si alguien habia entrado con la contraseña vieja, queda fuera.
+export const resetPassword = async (token: string, newPassword: string): Promise<HydratedDocument<IUserModel> | null> => {
+    const user = await User.findOne({
+        passwordResetTokenHash: hashToken(token),
+        passwordResetExpires: { $gt: new Date() },
+        isDeleted: false
+    });
+
+    if (!user) {
+        return null;
+    }
+
+    // El hook pre('save') del modelo cifra la contraseña nueva
+    user.password = newPassword;
+    user.tokenVersion = (user.tokenVersion ?? 0) + 1;
+    user.passwordResetTokenHash = undefined;
+    user.passwordResetExpires = undefined;
+
+    return user.save();
+};
+
+export default { register, login, googleLogin, adminLogin, refresh, logout, forgotPassword, resetPassword };

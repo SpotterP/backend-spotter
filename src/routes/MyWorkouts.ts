@@ -131,4 +131,37 @@ router.put('/:workoutId', ValidateId('workoutId'), ValidateJoi(Schemas.workout.u
  */
 router.delete('/:workoutId', ValidateId('workoutId'), controller.deleteMyWorkout);
 
+/**
+ * @openapi
+ * /users/me/workouts/{workoutId}/history:
+ *   get:
+ *     tags: [My workouts]
+ *     summary: Historial de una rutina (la última vez)
+ *     description: >
+ *       Los entrenamientos que el usuario ha hecho con esa rutina, del más nuevo al más antiguo.
+ *       Cada uno trae su fecha y las series (repeticiones y peso) de cada ejercicio. Si nunca la ha hecho,
+ *       la lista sale vacía. Si la rutina es de otro usuario, está borrada o no existe, responde 404.
+ *     parameters:
+ *       - in: path
+ *         name: workoutId
+ *         required: true
+ *         schema: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+ *     responses:
+ *       200:
+ *         description: Entrenamientos de esa rutina
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 sessions:
+ *                   type: array
+ *                   items: { $ref: '#/components/schemas/Session' }
+ *       400: { $ref: '#/components/responses/BadRequest' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ */
+router.get('/:workoutId/history', ValidateId('workoutId'), controller.readMyWorkoutHistory);
+
 export = router;

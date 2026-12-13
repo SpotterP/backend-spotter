@@ -2,6 +2,8 @@ import express from 'express';
 import controller from '../controllers/Users';
 
 import { Schemas, ValidateId, ValidateJoi, ValidateQuery } from '../middleware/Joi';
+import { AuthLimiter } from '../middleware/RateLimit';
+import { uploadAvatar } from '../middleware/UploadAvatar';
 import { RequireRole } from '../middleware/RequireRole';
 
 // Agrupa las rutas relacionadas con los usuarios.
@@ -173,6 +175,91 @@ router.delete('/hard', RequireRole('ADMIN'), ValidateJoi(Schemas.bulkDelete), co
 
 /**
  * @openapi
+ * /users/me/export:
+ *   get:
+ *     tags: [Users]
+ *     summary: Descarga todos mis datos
+ *     description: >
+ *       Devuelve un archivo con el perfil, las rutinas, los entrenamientos y los pesos del usuario de la
+ *       sesión, para que se los pueda llevar. Solo trae sus datos y nunca la contraseña ni los tokens.
+ *       Las fotos de progreso salen solo con sus datos (id, día, tipo y fecha de subida), de la más reciente a la
+ *       más antigua: ni la imagen, ni la clave del archivo, ni una dirección. Al importar el archivo se ignoran.
+ *       Con `format=json` (lo que viene por defecto) llega todo; con `format=csv` llega una tabla de los
+ *       entrenamientos, con una fila por serie: fecha, ejercicio, repeticiones y peso. Un `format` que no
+ *       exista responde 422.
+ *     parameters:
+ *       - { in: query, name: format, schema: { type: string, enum: [json, csv], default: json } }
+ *     responses:
+ *       200:
+ *         description: El archivo con mis datos
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 profile: { type: object }
+ *                 routines: { type: array, items: { $ref: '#/components/schemas/Workout' } }
+ *                 sessions: { type: array, items: { $ref: '#/components/schemas/Session' } }
+ *                 bodyWeights: { type: array, items: { $ref: '#/components/schemas/BodyWeight' } }
+ *                 bodyMeasurements: { type: array, items: { $ref: '#/components/schemas/BodyMeasurement' } }
+ *                 progressPhotos: { type: array, items: { $ref: '#/components/schemas/ProgressPhoto' } }
+ *                 heartRates: { type: array, items: { $ref: '#/components/schemas/HeartRate' } }
+ *           text/csv:
+ *             schema: { type: string }
+ *             example: |
+ *               fecha,ejercicio,repeticiones,peso
+ *               2026-11-21,Sentadilla,10,60
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       422: { $ref: '#/components/responses/Unprocessable' }
+ */
+// Va antes de /me y de /:userId: "me" y "me/export" nunca se toman por un id
+router.get('/me/export', ValidateQuery(Schemas.query.export), controller.exportMyData);
+
+/**
+ * @openapi
+ * /users/me/import:
+ *   post:
+ *     tags: [Users]
+ *     summary: Importa mis datos desde el archivo del export
+ *     description: >
+ *       Lee el archivo que se descargó con `GET /users/me/export` y lo guarda en la cuenta del usuario de la
+ *       sesión. Todo se guarda a su nombre: el perfil, el id y el dueño que traiga el archivo se ignoran, y
+ *       su nombre, su email y su rol no cambian. Una rutina cuyo nombre ya tiene se importa como
+ *       "Pierna (2)" y la suya no se toca. Los entrenamientos y los pesos que ya tiene no se repiten: un
+ *       entrenamiento es el mismo si empezó y acabó en las mismas fechas, un peso si es del mismo día con los
+ *       mismos kilos y unas medidas si son del mismo día con los mismos centímetros. Si el archivo no es de Spotter o nombra un ejercicio que no existe
+ *       responde 422 con el motivo y no se importa nada.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [routines]
+ *             properties:
+ *               routines: { type: array, items: { $ref: '#/components/schemas/Workout' } }
+ *               sessions: { type: array, items: { $ref: '#/components/schemas/Session' } }
+ *               bodyWeights: { type: array, items: { $ref: '#/components/schemas/BodyWeight' } }
+ *               bodyMeasurements: { type: array, items: { $ref: '#/components/schemas/BodyMeasurement' } }
+ *     responses:
+ *       200:
+ *         description: Cuántas cosas nuevas se han guardado
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 routines: { type: integer, example: 1 }
+ *                 sessions: { type: integer, example: 1 }
+ *                 bodyWeights: { type: integer, example: 1 }
+ *                 bodyMeasurements: { type: integer, example: 1 }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       422: { $ref: '#/components/responses/Unprocessable' }
+ */
+router.post('/me/import', ValidateJoi(Schemas.importFile), controller.importMyData);
+
+/**
+ * @openapi
  * /users/me:
  *   get:
  *     tags: [Users]
@@ -195,12 +282,182 @@ router.delete('/hard', RequireRole('ADMIN'), ValidateJoi(Schemas.bulkDelete), co
  *                     name: { type: string, example: Marta }
  *                     email: { type: string, example: marta@example.com }
  *                     role: { type: string, enum: [ADMIN, USER], example: USER }
+ *                     calorieGoal: { type: integer, example: 2500, description: 'Objetivo de calorías al día. No sale si no se ha puesto' }
+ *                     weeklyGoal: { type: integer, example: 3, description: 'Objetivo de entrenos por semana, de 1 a 7. Vale 3 si no se cambia' }
+ *                     avatarUrl: { type: string, nullable: true, example: 'http://localhost:9000/exercise-media/avatar-6ab3f2fe9c500204a7d5f8a1-1764000000000.jpg', description: 'Foto de perfil. Es null si no se ha subido' }
  *       401: { $ref: '#/components/responses/Unauthorized' }
  *       404: { $ref: '#/components/responses/NotFound' }
  */
 
 // Perfil del usuario de la sesion. Tiene que ir ANTES de /:userId, porque si no "me" se tomaria como un id
 router.get('/me', controller.readMe);
+
+/**
+ * @openapi
+ * /users/me:
+ *   delete:
+ *     tags: [Users]
+ *     summary: Borra mi cuenta
+ *     description: >
+ *       Borra la cuenta del usuario de la sesión después de comprobar su contraseña. La cuenta queda
+ *       marcada como borrada y se eliminan sus rutinas, entrenamientos, pesos, comidas, amistades y foto.
+ *       También se vacían sus datos personales (nombre, email, contraseña, peso y objetivo de calorías),
+ *       su email queda libre para registrarse otra vez y la sesión deja de valer en todos los dispositivos.
+ *       Con la contraseña equivocada responde 400 con `code: WRONG_PASSWORD` y no borra nada.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema: { $ref: '#/components/schemas/DeleteMeInput' }
+ *     responses:
+ *       204: { description: La cuenta se ha borrado }
+ *       400:
+ *         description: La contraseña no es correcta
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 message: { type: string }
+ *                 code: { type: string, enum: [WRONG_PASSWORD] }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ *       409:
+ *         description: No se puede borrar la única cuenta de administrador
+ *         content:
+ *           application/json:
+ *             example: { message: No puedes borrar la única cuenta de administrador }
+ *       422: { $ref: '#/components/responses/Unprocessable' }
+ */
+// Tambien antes de /:userId, para que "me" nunca se tome por un id
+router.delete('/me', ValidateJoi(Schemas.user.deleteMe), controller.deleteMyAccount);
+
+/**
+ * @openapi
+ * /users/me:
+ *   put:
+ *     tags: [Users]
+ *     summary: Edita mi perfil
+ *     description: >
+ *       El usuario de la sesión cambia su nombre, su email, su peso y/o su objetivo de calorías al día (al menos uno). El rol no se puede cambiar:
+ *       si se envía, la API responde 422. El usuario sale del token, así que cada uno solo edita el suyo.
+ *       Lo puede usar cualquier usuario con token.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema: { $ref: '#/components/schemas/UpdateMeInput' }
+ *     responses:
+ *       200:
+ *         description: Mi perfil ya actualizado
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 user:
+ *                   type: object
+ *                   properties:
+ *                     _id: { type: string, example: 6ab3f2fe9c500204a7d5f8a1 }
+ *                     name: { type: string, example: Marta }
+ *                     email: { type: string, example: marta@example.com }
+ *                     role: { type: string, enum: [ADMIN, USER], example: USER }
+ *                     calorieGoal: { type: integer, example: 2500, description: 'Objetivo de calorías al día. No sale si no se ha puesto' }
+ *                     weeklyGoal: { type: integer, example: 3, description: 'Objetivo de entrenos por semana, de 1 a 7. Vale 3 si no se cambia' }
+ *                     avatarUrl: { type: string, nullable: true, example: 'http://localhost:9000/exercise-media/avatar-6ab3f2fe9c500204a7d5f8a1-1764000000000.jpg', description: 'Foto de perfil. Es null si no se ha subido' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ *       409: { $ref: '#/components/responses/Conflict' }
+ *       422: { $ref: '#/components/responses/Unprocessable' }
+ */
+
+// Editar mi perfil. Tambien va ANTES de /:userId, porque ahi PUT es solo para ADMIN
+router.put('/me', ValidateJoi(Schemas.user.updateMe), controller.updateMe);
+
+/**
+ * @openapi
+ * /users/me/avatar:
+ *   put:
+ *     tags: [Users]
+ *     summary: Sube o cambia mi foto de perfil
+ *     description: >
+ *       Sube la foto del usuario de la sesión al servidor de imágenes y deja su dirección en el perfil
+ *       (`avatarUrl`). Si ya tenía foto, se sustituye y la anterior se borra. Se aceptan JPEG, PNG y WebP de
+ *       hasta 2 MB; cualquier otra cosa (un PDF, un GIF, una imagen más grande o un formulario sin archivo)
+ *       responde 422 y no guarda nada.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         multipart/form-data:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               file:
+ *                 type: string
+ *                 format: binary
+ *     responses:
+ *       200:
+ *         description: El perfil con su nueva foto
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 user:
+ *                   type: object
+ *                   properties:
+ *                     _id: { type: string, example: 6ab3f2fe9c500204a7d5f8a1 }
+ *                     name: { type: string, example: Marta }
+ *                     email: { type: string, example: marta@example.com }
+ *                     role: { type: string, enum: [ADMIN, USER], example: USER }
+ *                     avatarUrl: { type: string, example: 'http://localhost:9000/exercise-media/avatar-6ab3f2fe9c500204a7d5f8a1-1764000000000.jpg' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ *       422: { $ref: '#/components/responses/Unprocessable' }
+ *   delete:
+ *     tags: [Users]
+ *     summary: Quita mi foto de perfil
+ *     description: >
+ *       Borra la foto del usuario de la sesión del servidor de imágenes y deja el perfil sin ella
+ *       (`avatarUrl` pasa a null). Si no tenía foto, responde 204 igual.
+ *     responses:
+ *       204:
+ *         description: Foto quitada. Sin cuerpo
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ */
+
+// Foto de perfil. Tambien antes de /:userId, para que "me" nunca se tome por un id
+router.put('/me/avatar', uploadAvatar, controller.uploadMyAvatar);
+router.delete('/me/avatar', controller.removeMyAvatar);
+
+/**
+ * @openapi
+ * /users/me/password:
+ *   put:
+ *     tags: [Users]
+ *     summary: Cambia mi contraseña
+ *     description: >
+ *       Hay que enviar la contraseña actual y la nueva (8 caracteres o más). Si la actual no es correcta responde
+ *       400 con code WRONG_PASSWORD (no es un 401, para que los clientes no lo tomen por una sesión caducada).
+ *       Al cambiarla se cierran todas las sesiones del usuario, también esta: hay que iniciar sesión con la contraseña nueva.
+ *       Tiene límite de intentos por IP, igual que el login.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema: { $ref: '#/components/schemas/ChangePasswordInput' }
+ *     responses:
+ *       204: { description: Contraseña cambiada }
+ *       400: { description: La contraseña actual no es correcta, content: { application/json: { example: { message: La contraseña actual no es correcta, code: WRONG_PASSWORD } } } }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ *       422: { $ref: '#/components/responses/Unprocessable' }
+ *       429: { $ref: '#/components/responses/TooManyRequests' }
+ */
+
+// Cambiar mi contraseña. Con limite de intentos: con un token robado se podria ir probando la contraseña actual
+router.put('/me/password', AuthLimiter, ValidateJoi(Schemas.user.changePassword), controller.changeMyPassword);
 
 /**
  * @openapi

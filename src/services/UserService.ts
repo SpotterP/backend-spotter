@@ -1,7 +1,22 @@
 import { HydratedDocument } from 'mongoose';
 
-import User, { IUser, IUserModel } from '../models/User';
+import BodyMeasurement from '../models/BodyMeasurement';
+import BodyWeight from '../models/BodyWeight';
+import Friendship from '../models/Friendship';
+import HeartRate from '../models/HeartRate';
+import Meal from '../models/Meal';
+import User, { freeUsername, IUser, IUserModel } from '../models/User';
+import Workout from '../models/Workout';
+import WorkoutSession from '../models/WorkoutSession';
+import { verifyPassword } from '../utils/password';
+import { MEDIA_EXTENSIONS } from './ExerciseService';
+import * as StorageService from './StorageService';
 import { buildPageInfo, buildSort, escapeRegex, getSkip } from '../utils/pagination';
+import SessionPhotoService from './SessionPhotoService';
+import ProgressPhotoService from './ProgressPhotoService';
+import { enqueue } from './PendingDeletionService';
+import Logging from '../library/Logging';
+import { config } from '../config/config';
 
 // Datos que hacen falta para crear un usuario.
 // El nombre, el email y la contraseña son obligatorios; el rol es opcional
@@ -24,6 +39,22 @@ export const createUser = (data: NewUser): Promise<HydratedDocument<IUserModel>>
 
 };
 
+// Pone nombre de usuario a las cuentas que se crearon antes de que existiera. Se llama al arrancar el servidor
+export const fillMissingUsernames = async (): Promise<number> => {
+
+    const users = await User.find({ username: { $exists: false }, isDeleted: false }).select('name');
+
+    for (const user of users) {
+
+        // updateOne y no save: asi un dato antiguo que hoy no pasaria la validacion no lo impide
+        await User.updateOne({ _id: user._id }, { username: await freeUsername(user.name) });
+
+    }
+
+    return users.length;
+
+};
+
 // Funcion que busca un usuario por su ID en la base de datos
 export const getUserById = (userId: string): Promise<HydratedDocument<IUserModel> | null> => {
 
@@ -37,7 +68,127 @@ export const getUserById = (userId: string): Promise<HydratedDocument<IUserModel
 export const getMe = (userId: string): Promise<HydratedDocument<IUserModel> | null> => {
 
     // El rol va en la respuesta para que la app no tenga que guardarlo del login ni suponerlo
-    return User.findOne({ _id: userId, isDeleted: false }).select('name email role');
+    return User.findOne({ _id: userId, isDeleted: false }).select('name email username role weightKg calorieGoal weeklyGoal avatarUrl');
+
+};
+
+// El usuario edita su propio perfil: nombre y/o email. El rol no se toca nunca por aqui.
+// Si el email ya lo usa otro usuario activo, MongoDB lanza un error 11000 y el ErrorHandler responde 409.
+// Devuelve el perfil ya actualizado (con la misma forma que getMe) o null si el usuario ya no existe.
+export const updateMe = async (userId: string, data: { name?: string; email?: string; username?: string; weightKg?: number; calorieGoal?: number; weeklyGoal?: number }): Promise<HydratedDocument<IUserModel> | null> => {
+
+    const user = await User.findOne({ _id: userId, isDeleted: false });
+
+    if (!user) {
+
+        return null;
+
+    }
+
+    // El nombre de usuario ocupado se avisa con su propio mensaje, para no confundirlo con el del email
+    if (data.username && (await User.exists({ _id: { $ne: userId }, username: data.username.toLowerCase().trim(), isDeleted: false }))) {
+
+        throw Object.assign(new Error('Ese nombre de usuario ya está cogido'), { status: 409 });
+
+    }
+
+    Object.assign(user, data);
+
+    await user.save();
+
+    return getMe(userId);
+
+};
+
+// El usuario sube su foto de perfil: se guarda en el servidor de ficheros y su direccion queda en el perfil.
+// Si ya tenia una foto, se borra la anterior despues de guardar la nueva, para no dejar archivos que nadie usa.
+// Devuelve el perfil ya actualizado (con la misma forma que getMe) o null si el usuario ya no existe.
+export const setMyAvatar = async (userId: string, file: { buffer: Buffer; mimetype: string }): Promise<HydratedDocument<IUserModel> | null> => {
+
+    const user = await User.findOne({ _id: userId, isDeleted: false });
+
+    if (!user) {
+
+        return null;
+
+    }
+
+    const anterior = user.avatarUrl;
+    const extension = MEDIA_EXTENSIONS[file.mimetype] ?? 'bin';
+    // La clave lleva el id y la fecha, para que dos subidas seguidas no se pisen a medias
+    const key = `avatar-${userId}-${Date.now()}.${extension}`;
+
+    user.avatarUrl = await StorageService.uploadObject(key, file.buffer, file.mimetype);
+
+    await user.save();
+
+    if (anterior) {
+
+        await StorageService.deleteObject(StorageService.keyFromUrl(anterior));
+
+    }
+
+    return getMe(userId);
+
+};
+
+// El usuario quita su foto de perfil: la borra del servidor de ficheros y deja el perfil sin ella.
+// Si no tenia foto no pasa nada. Devuelve false si el usuario ya no existe.
+export const removeMyAvatar = async (userId: string): Promise<boolean> => {
+
+    const user = await User.findOne({ _id: userId, isDeleted: false });
+
+    if (!user) {
+
+        return false;
+
+    }
+
+    const anterior = user.avatarUrl;
+
+    user.avatarUrl = null;
+
+    await user.save();
+
+    if (anterior) {
+
+        await StorageService.deleteObject(StorageService.keyFromUrl(anterior));
+
+    }
+
+    return true;
+
+};
+
+// El usuario cambia su propia contraseña. Hay que dar la actual: asi, si alguien se encuentra la
+// sesion abierta o roba el token, no puede cambiar la contraseña sin saberla.
+// Devuelve null si el usuario ya no existe y 'WRONG_PASSWORD' si la actual no es correcta.
+// Al cambiarla sube la version de tokens, asi que todas sus sesiones se cierran, tambien esta:
+// hay que volver a iniciar sesion con la contraseña nueva.
+export const changePassword = async (userId: string, currentPassword: string, newPassword: string) => {
+
+    // La contraseña tiene select: false en el modelo, asi que hay que pedirla a proposito
+    const user = await User.findOne({ _id: userId, isDeleted: false }).select('+password');
+
+    if (!user) {
+
+        return null;
+
+    }
+
+    if (!(await verifyPassword(currentPassword, user.password))) {
+
+        return 'WRONG_PASSWORD' as const;
+
+    }
+
+    // El hook pre('save') del modelo cifra la contraseña nueva
+    user.password = newPassword;
+    user.tokenVersion = (user.tokenVersion ?? 0) + 1;
+
+    await user.save();
+
+    return user;
 
 };
 
@@ -61,20 +212,96 @@ export const softDeleteManyUsers = async (ids: string[]): Promise<number> => {
 
 };
 
-// Borrado definitivo de varios usuarios a la vez.
+// Cascada: lo que era de un usuario se elimina de verdad. La usan el borrado de la propia cuenta y el
+// borrado definitivo de un ADMIN. No hay borrado logico para sus datos porque nadie los va a recuperar,
+// y asi no quedan rutinas, comidas, pesos, medidas ni fotos de una cuenta que ya no existe.
+// Las amistades se borran en las dos direcciones, asi desaparece tambien de la lista de sus amigos.
+// Lo de los demas usuarios no se toca: todas las consultas van filtradas por el dueño.
+// avatarUrl es la foto de perfil que tenia, leida antes de que el usuario cambie o desaparezca.
+const purgeUserData = async (userId: string, avatarUrl?: string | null): Promise<void> => {
+
+    // Las fotos de sus entrenamientos, antes de borrar los entrenamientos que dicen como se llaman
+    await SessionPhotoService.deleteAllPhotos(userId);
+
+    // Sus fotos de progreso: los registros y los archivos del bucket privado
+    await ProgressPhotoService.deleteAllPhotos(userId);
+
+    await Promise.all([
+        Workout.deleteMany({ owner: userId }),
+        WorkoutSession.deleteMany({ user: userId }),
+        BodyWeight.deleteMany({ owner: userId }),
+        BodyMeasurement.deleteMany({ owner: userId }),
+        HeartRate.deleteMany({ owner: userId }),
+        Meal.deleteMany({ user: userId }),
+        Friendship.deleteMany({ $or: [{ requester: userId }, { recipient: userId }] })
+    ]);
+
+    // La foto se borra del servidor de ficheros. Si falla, no se deshace el borrado (la cuenta ya no existe):
+    // se apunta como borrado pendiente y se reintenta mas tarde
+    if (avatarUrl) {
+
+        let objectName: string;
+
+        try {
+
+            objectName = StorageService.keyFromUrl(avatarUrl);
+
+        } catch (error) {
+
+            // Una avatarUrl ilegible no dice que fichero borrar: no hay nada que apuntar y el borrado sigue
+            Logging.error(`No se pudo calcular el fichero de la foto de perfil de la cuenta ${userId}, no se borra: ${error}`);
+
+            return;
+
+        }
+
+        try {
+
+            await StorageService.deleteObject(objectName);
+
+        } catch (error) {
+
+            await enqueue(config.storage.bucket, objectName, error);
+
+        }
+
+    }
+
+};
+
+// Borrado definitivo de varios usuarios a la vez, con todos sus datos y fotos. Devuelve cuantos se han borrado.
+// Los ids que no existen no se tocan.
 export const hardDeleteManyUsers = async (ids: string[]): Promise<number> => {
 
-    const result = await User.deleteMany({ _id: { $in: ids } });
+    // Se leen antes de borrarlos: hace falta saber quienes existen y cual era su foto de perfil
+    const users = await User.find({ _id: { $in: ids } }).select('avatarUrl');
+
+    const result = await User.deleteMany({ _id: { $in: users.map((user) => user._id) } });
+
+    for (const user of users) {
+
+        await purgeUserData(String(user._id), user.avatarUrl);
+
+    }
 
     return result.deletedCount;
 
 };
 
-// Borrado definitivo: el usuario desaparece de la base de datos para siempre.
+// Borrado definitivo: el usuario desaparece de la base de datos para siempre, con todos sus datos y fotos.
 // Funciona tambien con usuarios ya borrados logicamente. Devuelve null si no existe.
-export const hardDeleteUser = (userId: string): Promise<HydratedDocument<IUserModel> | null> => {
+export const hardDeleteUser = async (userId: string): Promise<HydratedDocument<IUserModel> | null> => {
 
-    return User.findByIdAndDelete(userId);
+    // El documento borrado trae todavia la direccion de su foto de perfil
+    const user = await User.findByIdAndDelete(userId);
+
+    if (user) {
+
+        await purgeUserData(userId, user.avatarUrl);
+
+    }
+
+    return user;
 
 };
 
@@ -152,6 +379,59 @@ export const restoreUser = (userId: string): Promise<HydratedDocument<IUserModel
 };
 
 // Exportamos todas las funciones para poder utilizarlas desde el controlador
+// Borra la cuenta del propio usuario después de comprobar su contraseña. El usuario se marca como
+// borrado (isDeleted + deletedAt) y sube tokenVersion, asi que el token deja de valer de inmediato y
+// el login responde 401 porque los usuarios borrados quedan fuera. La cuenta se puede deshacer desde
+// la base, pero sus datos no: la cascada que los elimina de verdad la hace el llamador (tarjeta MD-04).
+export const deleteMyAccount = async (userId: string, password: string): Promise<void> => {
+
+    const user = await User.findOne({ _id: userId, isDeleted: false }).select('+password');
+
+    if (!user) {
+
+        throw Object.assign(new Error('Not found'), { status: 404 });
+    }
+
+    // La contraseña se compara con verifyPassword: nunca a mano, y siempre en tiempo constante
+    if (!(await verifyPassword(password, user.password))) {
+
+        throw Object.assign(new Error('La contraseña no es correcta'), { status: 400, code: 'WRONG_PASSWORD' });
+    }
+
+    // La aplicacion no puede quedarse sin administradores: si es el ultimo que queda, no se borra.
+    // Se cuentan los activos, porque los borrados ya no pueden entrar.
+    if (user.role === 'ADMIN' && (await User.countDocuments({ role: 'ADMIN', isDeleted: false })) <= 1) {
+
+        throw Object.assign(new Error('No puedes borrar la única cuenta de administrador'), { status: 409 });
+    }
+
+    const foto = user.avatarUrl;
+
+    // La cuenta queda marcada como borrada, y el salto de version de los tokens hace que la sesion
+    // abierta en cualquier dispositivo deje de valer en el acto. Ademas se vacian sus datos personales:
+    // el email pasa a uno inventado (asi el suyo queda libre para registrarse otra vez) y la contraseña
+    // a un valor que nunca coincide con ninguna. Se usa updateOne para saltarse el hook que cifra.
+    await User.updateOne(
+        { _id: userId, isDeleted: false },
+        {
+            $set: {
+                isDeleted: true,
+                deletedAt: new Date(),
+                name: 'Usuario borrado',
+                email: `borrado-${userId}@borrado.invalid`,
+                password: '!',
+                avatarUrl: null
+            },
+            $unset: { weightKg: '', calorieGoal: '', weeklyGoal: '', passwordResetTokenHash: '', passwordResetExpires: '' },
+            $inc: { tokenVersion: 1 }
+        }
+    );
+
+    // Cascada: lo que era suyo se elimina de verdad, fotos incluidas
+    await purgeUserData(userId, foto);
+
+};
+
 export default {
 
     createUser,
@@ -159,6 +439,16 @@ export default {
     getUserById,
 
     getMe,
+
+    updateMe,
+
+    setMyAvatar,
+
+    removeMyAvatar,
+
+    changePassword,
+
+    deleteMyAccount,
 
     updateUser,
 

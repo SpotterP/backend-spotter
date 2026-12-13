@@ -11,12 +11,24 @@ import { config } from './config';
 // peticiones, así que no se pueden quedar desfasados.
 const { swagger: registerInput } = j2s(Schemas.auth.register);
 const { swagger: loginInput } = j2s(Schemas.auth.login);
+const { swagger: googleLoginInput } = j2s(Schemas.auth.google);
 const { swagger: refreshInput } = j2s(Schemas.auth.refresh);
+const { swagger: forgotPasswordInput } = j2s(Schemas.auth.forgotPassword);
+const { swagger: resetPasswordInput } = j2s(Schemas.auth.resetPassword);
 const { swagger: userInput } = j2s(Schemas.user.create);
+const { swagger: updateMeInput } = j2s(Schemas.user.updateMe);
+const { swagger: changePasswordInput } = j2s(Schemas.user.changePassword);
+const { swagger: deleteMeInput } = j2s(Schemas.user.deleteMe);
 const { swagger: exerciseInput } = j2s(Schemas.exercise.create);
 const { swagger: workoutInput } = j2s(Schemas.workout.create);
 const { swagger: workoutAdminInput } = j2s(Schemas.workout.adminCreate);
 const { swagger: sessionInput } = j2s(Schemas.session.create);
+const { swagger: mealInput } = j2s(Schemas.meal.create);
+const { swagger: bodyWeightInput } = j2s(Schemas.bodyWeight.create);
+const { swagger: heartRateInput } = j2s(Schemas.heartRate.create);
+const { swagger: bodyMeasurementInput } = j2s(Schemas.bodyMeasurement.create);
+const { swagger: sessionPhotoUpdate } = j2s(Schemas.sessionPhoto.update);
+const { swagger: friendInput } = j2s(Schemas.friend.create);
 
 // Lo que devuelve la API no es igual a lo que se envía: lleva el _id, las fechas que
 // pone MongoDB y las marcas del borrado lógico, que no se envían nunca en el body.
@@ -34,7 +46,25 @@ const { password: _password, ...userFields } = userInput.properties;
 
 const userSchema = { type: 'object', properties: { ...storedFields, ...userFields } };
 
-const exerciseSchema = { type: 'object', properties: { ...storedFields, ...exerciseInput.properties } };
+const exerciseSchema = {
+    type: 'object',
+    properties: {
+        ...storedFields,
+        ...exerciseInput.properties,
+        // La imagen es opcional: un ejercicio sin ella lleva los dos campos en null
+        mediaUrl: { type: 'string', nullable: true, example: 'http://localhost:9000/exercise-media/sentadilla-bulgara.gif' },
+        mediaType: { type: 'string', enum: ['IMAGE', 'GIF'], nullable: true, example: 'GIF' },
+        // Datos del catálogo importado: los escribe el importador, la API no los acepta
+        source: { type: 'string', enum: ['manual', 'gymgifsdb'], example: 'gymgifsdb' },
+        externalId: { type: 'string', nullable: true, example: 'biceps/barbell-curl' },
+        muscle: { type: 'string', nullable: true, example: 'biceps' },
+        equipment: { type: 'string', nullable: true, example: 'barbell' },
+        instructions: { type: 'array', items: { type: 'string' }, description: 'Pasos del ejercicio en español' },
+        instructionsEn: { type: 'array', items: { type: 'string' }, description: 'Pasos del ejercicio en inglés' },
+        instructionsCa: { type: 'array', items: { type: 'string' }, description: 'Pasos del ejercicio en catalán (los traduce el importador; la API no los acepta). Vacío si no se han traducido' },
+        mediaCustom: { type: 'boolean', description: 'true si un ADMIN puso, cambió o quitó la imagen a mano: el importador no la toca', example: false }
+    }
+};
 
 // Una rutina guardada lleva el dueño (owner) y cada ejercicio como { exercise: id, sets, reps }.
 const workoutSchema = {
@@ -55,7 +85,8 @@ const populatedWorkoutSchema = {
                 properties: {
                     exercise: exerciseSchema,
                     sets: { type: 'integer', example: 4 },
-                    reps: { type: 'integer', example: 10 }
+                    reps: { type: 'integer', example: 10 },
+                    supersetGroup: { type: 'integer', description: 'Opcional. Los ejercicios con el mismo numero forman una superserie (de 2 a 4)', example: 1 }
                 }
             }
         }
@@ -64,6 +95,27 @@ const populatedWorkoutSchema = {
 
 // Un entrenamiento guardado lleva el usuario, la rutina (si la hay) y las fechas. Al leerlo,
 // cada ejercicio sale entero (populate) con sus series.
+const sessionPhotoSchema = {
+    type: 'object',
+    properties: {
+        _id: { type: 'string', example: '6ab3f2fe9c500204a7d5f8d1' },
+        contentType: { type: 'string', example: 'image/jpeg' },
+        visibility: { type: 'string', enum: ['ONLY_ME', 'FRIENDS'], example: 'ONLY_ME' },
+        createdAt: { type: 'string', example: '2026-12-02T19:10:00.000Z' }
+    }
+};
+
+// Una foto de progreso: sin direccion publica ni clave del archivo, la imagen se pide aparte con la sesion
+const progressPhotoSchema = {
+    type: 'object',
+    properties: {
+        _id: { type: 'string', example: '6ab3f2fe9c500204a7d5f8e1' },
+        contentType: { type: 'string', enum: ['image/jpeg', 'image/png'], example: 'image/jpeg' },
+        date: { type: 'string', description: 'Día en que se subió (AAAA-MM-DD, UTC)', example: '2026-12-02' },
+        createdAt: { type: 'string', format: 'date-time', example: '2026-12-02T19:10:00.000Z' }
+    }
+};
+
 const sessionSchema = {
     type: 'object',
     properties: {
@@ -72,16 +124,99 @@ const sessionSchema = {
         updatedAt: storedFields.updatedAt,
         user: { type: 'string', example: '6ab3f2fe9c500204a7d5f8a2' },
         ...sessionInput.properties,
+        // Calorias estimadas (MET x peso x horas). Es null si el usuario no ha puesto su peso
+        caloriesBurned: { type: 'integer', nullable: true, example: 310 },
+        photos: { type: 'array', items: sessionPhotoSchema },
         exercises: {
             type: 'array',
             items: {
                 type: 'object',
                 properties: {
                     exercise: exerciseSchema,
-                    sets: { type: 'array', items: { type: 'object', properties: { reps: { type: 'integer', example: 10 }, weight: { type: 'number', example: 60 } } } }
+                    sets: {
+                        type: 'array',
+                        items: {
+                            type: 'object',
+                            properties: {
+                                reps: { type: 'integer', example: 10 },
+                                weight: { type: 'number', example: 60 },
+                                rpe: { type: 'integer', minimum: 1, maximum: 10, description: 'Opcional: esfuerzo percibido de esta serie', example: 8 },
+                                note: { type: 'string', maxLength: 200, description: 'Nota de texto opcional de esta serie', example: 'Me costó estabilizarme' },
+                                type: { type: 'string', enum: ['NORMAL', 'WARMUP', 'FAILURE', 'DROPSET'], description: 'Tipo de serie. El calentamiento no cuenta para records, logros ni volumen', example: 'NORMAL' },
+                                isRecord: { type: 'boolean', description: 'true si es un record personal: ninguna serie anterior de ese ejercicio tiene a la vez igual o mas peso e iguales o mas repeticiones', example: false }
+                            }
+                        }
+                    },
+                    supersetGroup: { type: 'integer', description: 'Opcional. Los ejercicios con el mismo numero se hicieron en superserie', example: 1 },
+                    // Calorias estimadas de este ejercicio. La suma de todos es el caloriesBurned del entrenamiento
+                    caloriesBurned: { type: 'integer', nullable: true, example: 186 }
                 }
             }
         }
+    }
+};
+
+const foodSchema = {
+    type: 'object',
+    properties: {
+        _id: storedFields._id,
+        createdAt: storedFields.createdAt,
+        updatedAt: storedFields.updatedAt,
+        name: { type: 'string', example: 'Pollo a la plancha' },
+        caloriesPer100g: { type: 'number', example: 165 }
+    }
+};
+
+// Una comida apuntada lleva el alimento completo y las calorias ya calculadas
+const mealSchema = {
+    type: 'object',
+    properties: {
+        _id: storedFields._id,
+        createdAt: storedFields.createdAt,
+        updatedAt: storedFields.updatedAt,
+        user: { type: 'string', example: '6ab3f2fe9c500204a7d5f8a2' },
+        food: { ...foodSchema, nullable: true },
+        foodName: { type: 'string', example: 'Pasta boloñesa' },
+        caloriesPer100g: { type: 'number', example: 165 },
+        source: { type: 'string', example: 'USDA FoodData Central (Foundation; 123456)' },
+        grams: { type: 'number', example: 150 },
+        date: { type: 'string', example: '2026-12-02' },
+        mealTime: { type: 'string', enum: ['desayuno', 'comida', 'cena', 'snack'], example: 'comida' },
+        calories: { type: 'integer', example: 248 }
+    }
+};
+
+// Un peso apuntado lleva el dueño y el dia del pesaje
+const bodyWeightSchema = {
+    type: 'object',
+    properties: {
+        _id: storedFields._id,
+        createdAt: storedFields.createdAt,
+        updatedAt: storedFields.updatedAt,
+        owner: { type: 'string', example: '6ab3f2fe9c500204a7d5f8a2' },
+        weightKg: { type: 'number', example: 78.5 },
+        date: { type: 'string', example: '2026-12-02' },
+        isDeleted: storedFields.isDeleted,
+        deletedAt: storedFields.deletedAt
+    }
+};
+
+// Unas medidas apuntadas: solo salen las que se rellenaron
+const bodyMeasurementSchema = {
+    type: 'object',
+    properties: {
+        _id: storedFields._id,
+        createdAt: storedFields.createdAt,
+        updatedAt: storedFields.updatedAt,
+        owner: { type: 'string', example: '6ab3f2fe9c500204a7d5f8a2' },
+        chestCm: { type: 'number', example: 98 },
+        waistCm: { type: 'number', example: 74.5 },
+        hipsCm: { type: 'number', example: 96 },
+        armCm: { type: 'number', example: 31 },
+        thighCm: { type: 'number', example: 55 },
+        date: { type: 'string', example: '2026-12-02' },
+        isDeleted: storedFields.isDeleted,
+        deletedAt: storedFields.deletedAt
     }
 };
 
@@ -164,6 +299,17 @@ const userExample = {
     deletedAt: null
 };
 
+const bodyWeightExample = {
+    _id: '6ab3f2fe9c500204a7d5f8c4',
+    owner: '6ab3f2fe9c500204a7d5f8a2',
+    weightKg: 78.5,
+    date: '2026-12-02',
+    createdAt: '2026-12-02T07:30:00.000Z',
+    updatedAt: '2026-12-02T07:30:00.000Z',
+    isDeleted: false,
+    deletedAt: null
+};
+
 const swaggerPath = (filePath: string) => filePath.replace(/\\/g, '/');
 
 const swaggerDocument = swaggerJsdoc({
@@ -182,7 +328,13 @@ const swaggerDocument = swaggerJsdoc({
             { name: 'Workouts', description: 'Rutinas, con los ejercicios que las forman' },
             { name: 'Users', description: 'Usuarios del backoffice' },
             { name: 'My progress', description: 'Progreso del propio usuario: entrenamientos, días y ejercicios' },
+            { name: 'My achievements', description: 'Logros del propio usuario por pesos clave en cada ejercicio' },
             { name: 'My sessions', description: 'Entrenamientos realizados por el propio usuario' },
+            { name: 'Foods', description: 'Catálogo de alimentos con sus calorías por 100 g' },
+            { name: 'My meals', description: 'Comidas que apunta el propio usuario, con sus calorías' },
+            { name: 'My body weight', description: 'Peso corporal que apunta el propio usuario' },
+            { name: 'My body measurements', description: 'Medidas corporales que apunta el propio usuario' },
+            { name: 'My progress photos', description: 'Fotos de progreso del propio usuario, privadas' },
             { name: 'My workouts', description: 'Rutinas del propio usuario: crea, ve y toca solo las suyas' }
         ],
         // Por defecto todas las rutas piden el token (el candado de Swagger).
@@ -197,8 +349,14 @@ const swaggerDocument = swaggerJsdoc({
             schemas: {
                 RegisterInput: registerInput,
                 LoginInput: loginInput,
+                GoogleLoginInput: googleLoginInput,
                 RefreshInput: refreshInput,
+                ForgotPasswordInput: forgotPasswordInput,
+                ResetPasswordInput: resetPasswordInput,
                 UserInput: userInput,
+                UpdateMeInput: updateMeInput,
+                ChangePasswordInput: changePasswordInput,
+                DeleteMeInput: deleteMeInput,
                 User: userSchema,
                 ExerciseInput: exerciseInput,
                 Exercise: exerciseSchema,
@@ -207,11 +365,33 @@ const swaggerDocument = swaggerJsdoc({
                 Workout: workoutSchema,
                 WorkoutPopulated: populatedWorkoutSchema,
                 SessionInput: sessionInput,
-                Session: sessionSchema
+                MealInput: mealInput,
+                Food: foodSchema,
+                Meal: mealSchema,
+                BodyWeightInput: bodyWeightInput,
+                FriendInput: friendInput,
+                BodyWeight: bodyWeightSchema,
+                HeartRateInput: heartRateInput,
+                HeartRate: {
+                    type: 'object',
+                    properties: {
+                        _id: storedFields._id,
+                        owner: { type: 'string', example: '6ab3f2fe9c500204a7d5f8a2' },
+                        bpm: { type: 'integer', example: 62 },
+                        date: { type: 'string', example: '2026-12-10' },
+                        createdAt: { type: 'string', format: 'date-time' }
+                    }
+                },
+                BodyMeasurementInput: bodyMeasurementInput,
+                BodyMeasurement: bodyMeasurementSchema,
+                Session: sessionSchema,
+                SessionPhoto: sessionPhotoSchema,
+                SessionPhotoUpdate: sessionPhotoUpdate,
+                ProgressPhoto: progressPhotoSchema
             },
             responses: {
                 LoginOk: okResponse(
-                    'Sesión iniciada: el access token, el refresh token y el usuario',
+                    'Sesión iniciada: el access token y el usuario. El refresh token va en la cookie HttpOnly refreshToken (en el cuerpo solo con X-Client: mobile)',
                     {
                         type: 'object',
                         properties: {
@@ -233,8 +413,14 @@ const swaggerDocument = swaggerJsdoc({
                     { workout: populatedWorkoutExample }
                 ),
                 BadRequest: errorResponse('El id de la URL no tiene forma de id de MongoDB', 'exerciseId no es un id válido'),
+                BodyWeightOne: okResponse(
+                    'El peso apuntado, con su día',
+                    { type: 'object', properties: { bodyWeight: bodyWeightSchema } },
+                    { bodyWeight: bodyWeightExample }
+                ),
                 NotFound: errorResponse('No existe ningún recurso con ese id', 'not found'),
                 Conflict: errorResponse('Ya existe otro recurso con ese email o ese nombre', 'name ya existe'),
+                TooManyRequests: errorResponse('Demasiados intentos desde la misma IP; la cabecera Retry-After dice cuántos segundos esperar', 'Demasiados intentos. Espera unos minutos y vuelve a probar'),
                 Unprocessable: errorResponse('El body no cumple el esquema', '"name" is required'),
                 ServerError: errorResponse('Error inesperado del servidor', 'Internal server error')
             }

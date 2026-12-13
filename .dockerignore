@@ -23,3 +23,6 @@ kanvas.json
 # Valores de entorno: nunca dentro de la imagen (el contenedor los recibe en ejecución)
 .env
 .env.*
+
+# Servidor de ficheros: tiene su propia imagen (storage/Dockerfile)
+storage

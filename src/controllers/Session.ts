@@ -1,4 +1,5 @@
 import { NextFunction, Request, Response } from 'express';
+import AchievementService from '../services/AchievementService';
 import SessionService from '../services/SessionService';
 import { emitToUser } from '../socket';
 
@@ -10,11 +11,17 @@ const createSession = async (req: Request, res: Response, next: NextFunction) =>
     try {
         const session = await SessionService.createSession(req.body, req.user!.id);
 
+        // Cada serie lleva isRecord: si bate la mejor marca que tenia el usuario en ese ejercicio
+        const [withRecords] = await SessionService.withRecords(req.user!.id, [session.toJSON()]);
+
+        // Los logros (pesos clave) que este entrenamiento acaba de conseguir
+        const newAchievements = await AchievementService.newAchievements(req.user!.id, session);
+
         // Avisamos en tiempo real a las conexiones abiertas de este usuario (Socket.IO)
-        emitToUser(req.user!.id, 'session:created', session);
+        emitToUser(req.user!.id, 'session:created', withRecords);
 
         // 201: se ha creado un recurso nuevo
-        res.status(201).json({ session });
+        res.status(201).json({ session: withRecords, newAchievements });
     } catch (error) {
         next(error);
     }
@@ -28,7 +35,21 @@ const listSessions = async (req: Request, res: Response, next: NextFunction) => 
 
         const result = await SessionService.listSessions(req.user!.id, page, limit);
 
-        res.status(200).json(result);
+        // Cada entrenamiento lleva sus calorias estimadas
+        const sessions = await SessionService.withRecords(req.user!.id, await SessionService.withCalories(req.user!.id, result.sessions));
+
+        res.status(200).json({ sessions, pagination: result.pagination });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// Los dias de un mes en los que el usuario ha entrenado (para marcarlos en el calendario)
+const listDays = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const days = await SessionService.listTrainedDays(req.user!.id, res.locals.query.month);
+
+        res.status(200).json({ days });
     } catch (error) {
         next(error);
     }
@@ -40,7 +61,10 @@ const readSession = async (req: Request<{ sessionId: string }>, res: Response, n
         const session = await SessionService.getSessionById(req.user!.id, req.params.sessionId);
 
         if (session) {
-            res.status(200).json({ session });
+            const [withCalories] = await SessionService.withCalories(req.user!.id, [session]);
+            const [withRecords] = await SessionService.withRecords(req.user!.id, [withCalories]);
+
+            res.status(200).json({ session: withRecords });
         } else {
             res.status(404).json({ message: 'not found' });
         }
@@ -49,4 +73,34 @@ const readSession = async (req: Request<{ sessionId: string }>, res: Response, n
     }
 };
 
-export default { createSession, listSessions, readSession };
+// Comparte un entrenamiento: devuelve el codigo y el enlace. Si no es del usuario o no existe, 404
+const shareSession = async (req: Request<{ sessionId: string }>, res: Response, next: NextFunction) => {
+    try {
+        const token = await SessionService.shareSession(req.user!.id, req.params.sessionId);
+
+        if (token) {
+            res.status(201).json({ token, url: `/shared/sessions/${token}` });
+        } else {
+            res.status(404).json({ message: 'not found' });
+        }
+    } catch (error) {
+        next(error);
+    }
+};
+
+// Deja de compartir un entrenamiento. 204 aunque no estuviera compartido; 404 si no es del usuario o no existe
+const unshareSession = async (req: Request<{ sessionId: string }>, res: Response, next: NextFunction) => {
+    try {
+        const found = await SessionService.unshareSession(req.user!.id, req.params.sessionId);
+
+        if (found) {
+            res.status(204).send();
+        } else {
+            res.status(404).json({ message: 'not found' });
+        }
+    } catch (error) {
+        next(error);
+    }
+};
+
+export default { createSession, listSessions, listDays, readSession, shareSession, unshareSession };
