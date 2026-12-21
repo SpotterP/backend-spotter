@@ -39,6 +39,14 @@ export interface IUser {
     // documentos que ya estaban en la base no tienen el campo y valen como version 0.
     tokenVersion?: number;
 
+    // Ultima vez que el usuario hizo algo con la sesion iniciada (ver VerifyToken). Con ella se cuenta
+    // quien esta conectado y se sabe cuando fue la ultima vez que estuvo. Opcional: nunca ha entrado = no existe.
+    lastSeenAt?: Date;
+
+    // Cuando cerro sesion por ultima vez. Mientras sea igual o posterior a lastSeenAt, el usuario no cuenta
+    // como conectado aunque su ultima actividad sea reciente. Al volver a entrar, lastSeenAt la supera.
+    loggedOutAt?: Date;
+
     // Recuperar la contraseña: del token que se envia por correo solo se guarda su hash (como con
     // las contraseñas, si alguien lee la base de datos no puede usarlo) y cuando caduca.
     // Son opcionales: solo existen mientras hay una recuperacion pedida y sin usar.
@@ -91,6 +99,10 @@ const UserSchema: Schema = new Schema(
         // de valer de inmediato (no hay que esperar a que caduquen).
         tokenVersion: { type: Number, default: 0 },
 
+        // Ultima actividad con sesion iniciada. La actualiza VerifyToken, como mucho una vez por minuto
+        lastSeenAt: { type: Date },
+        loggedOutAt: { type: Date },
+
         // Hash del token de recuperar la contraseña y su caducidad. No salen en las consultas
         // (select: false): para leerlos hay que pedirlos a proposito
         passwordResetTokenHash: { type: String, select: false },
@@ -116,6 +128,8 @@ const UserSchema: Schema = new Schema(
             transform: (document, result: Record<string, unknown>) => {
                 delete result.password;
                 delete result.tokenVersion;
+                delete result.lastSeenAt;
+                delete result.loggedOutAt;
                 delete result.passwordResetTokenHash;
                 delete result.passwordResetExpires;
 

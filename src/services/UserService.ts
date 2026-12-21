@@ -344,8 +344,8 @@ export const updateUser = (userId: string, data: UpdateUserInput): Promise<Hydra
 // (sort es la columna por la que ordenar y order el sentido: asc o desc)
 export type ListUsersInput = { page: number; limit: number; search?: string; sort?: string; order?: 'asc' | 'desc' };
 
-// Devuelve una pagina de usuarios: solo _id, name e isDeleted.
-// Solo lo llama un ADMIN, asi que el filtro no esconde los usuarios borrados logicamente.
+// Devuelve una pagina de usuarios: _id, name, isDeleted y la ultima conexion (lastSeenAt), con online si
+// ha estado activo en los ultimos minutos. Solo lo llama un ADMIN, asi que el filtro no esconde los usuarios borrados logicamente.
 // El buscador mira SOLO el nombre y la proyeccion no lleva el email, asi que este listado
 // no permite descubrir emails de otros (por eso tampoco hay filtro por rol).
 export const listUsers = async ({ page, limit, search, sort, order }: ListUsersInput) => {
@@ -361,11 +361,20 @@ export const listUsers = async ({ page, limit, search, sort, order }: ListUsersI
     // El nombre no es unico, asi que desempatamos con _id para que el orden sea estable entre paginas
     const [users, total] = await Promise.all([
         // Ordenamos por la columna pedida (por defecto el nombre)
-        User.find(filter).select('_id name isDeleted').sort(buildSort(sort, order, 'name')).skip(getSkip(page, limit)).limit(limit).lean(),
+        User.find(filter).select('_id name isDeleted lastSeenAt loggedOutAt').sort(buildSort(sort, order, 'name')).skip(getSkip(page, limit)).limit(limit).lean(),
         User.countDocuments(filter)
     ]);
 
-    return { users, pagination: buildPageInfo(page, limit, total) };
+    // Conectado = ha hecho algo con la sesion iniciada en los ultimos minutos (los mismos que cuenta /stats/online)
+    const since = Date.now() - config.stats.onlineMinutes * 60 * 1000;
+    const withStatus = users.map(({ loggedOutAt, ...user }) => ({
+        ...user,
+        lastSeenAt: user.lastSeenAt ?? null,
+        // Si cerro sesion, solo cuenta como conectado si ha vuelto a entrar despues
+        online: !!user.lastSeenAt && user.lastSeenAt.getTime() >= since && (!loggedOutAt || user.lastSeenAt > loggedOutAt)
+    }));
+
+    return { users: withStatus, pagination: buildPageInfo(page, limit, total) };
 
 };
 

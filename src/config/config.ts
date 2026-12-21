@@ -150,6 +150,9 @@ const MEAL_AI_MAX_CONCURRENCY = process.env.MEAL_AI_MAX_CONCURRENCY ? Number(pro
 const JWT_EXPIRES_IN = (process.env.JWT_EXPIRES_IN || '15m') as SignOptions['expiresIn'];
 const JWT_REFRESH_EXPIRES_IN = (process.env.JWT_REFRESH_EXPIRES_IN || '7d') as SignOptions['expiresIn'];
 
+// Cuantos minutos sin actividad hacen falta para dejar de contar a un usuario como conectado
+const ONLINE_MINUTES = Number(process.env.ONLINE_MINUTES) > 0 ? Number(process.env.ONLINE_MINUTES) : 5;
+
 // Direccion de la web a la que lleva el enlace del correo de recuperar la contraseña
 const WEB_URL = (process.env.WEB_URL || 'http://localhost:5173').replace(/\/+$/, '');
 
@@ -171,6 +174,9 @@ export const config = {
     },
     mongo: {
         url: MONGO_URL
+    },
+    stats: {
+        onlineMinutes: ONLINE_MINUTES
     },
     server: {
         port: SERVER_PORT,

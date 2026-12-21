@@ -150,7 +150,10 @@ export const refresh = async (refreshToken: string) => {
 // cerrar sesion en uno cierra la sesion en todos. Devuelve null si el usuario ya no existe.
 export const logout = (userId: string): Promise<HydratedDocument<IUserModel> | null> => {
 
-    return User.findOneAndUpdate({ _id: userId, isDeleted: false }, { $inc: { tokenVersion: 1 } }, { new: true });
+    // Ademas se apunta el cierre de sesion, para que deje de contar como conectado al momento (ver StatsService)
+    const now = new Date();
+
+    return User.findOneAndUpdate({ _id: userId, isDeleted: false }, { $inc: { tokenVersion: 1 }, lastSeenAt: now, loggedOutAt: now }, { new: true });
 
 };
 

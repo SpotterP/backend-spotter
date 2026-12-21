@@ -5,6 +5,9 @@ import { config } from '../config/config';
 import User from '../models/User';
 import type { AccessTokenPayload } from '../types/auth';
 
+// Cada cuanto se actualiza la ultima actividad del usuario (lastSeenAt)
+const SEEN_EVERY_MS = 60_000;
+
 // Middleware que comprueba que la peticion trae un access token valido.
 // Se pone delante de las rutas protegidas (ver server.ts).
 //
@@ -38,7 +41,7 @@ export const VerifyToken = async (req: Request, res: Response, next: NextFunctio
         // Buscamos solo lo que hace falta comprobar: la version de tokens y el rol.
         // El rol se lee de aqui, no del token, para que quitarselo a alguien tenga efecto en el
         // acto y no cuando caduque su access token (hasta 15 minutos despues).
-        const user = await User.findOne({ _id: payload.sub, isDeleted: false }).select('tokenVersion role');
+        const user = await User.findOne({ _id: payload.sub, isDeleted: false }).select('tokenVersion role lastSeenAt loggedOutAt');
 
         // La version del token tiene que ser la del usuario. Si no coincide es que cerro sesion
         // despues de firmarlo; si no hay usuario, es que ya no existe o esta borrado.
@@ -51,6 +54,14 @@ export const VerifyToken = async (req: Request, res: Response, next: NextFunctio
 
         // El rol sale de la base, no del token: el token solo dice quien eres, no lo que puedes hacer.
         req.user = { id: payload.sub, role: user.role };
+
+        // Se apunta que el usuario esta activo, como mucho una vez por minuto para no escribir en cada peticion.
+        // Se espera a que se guarde para que el contador de conectados ya lo cuente; si falla, la peticion sigue igual.
+        // Sin timestamps para no tocar updatedAt. Tambien se apunta si acaba de volver a entrar tras cerrar sesion.
+        const loggedOutSince = !!user.loggedOutAt && !!user.lastSeenAt && user.loggedOutAt >= user.lastSeenAt;
+        if (!user.lastSeenAt || loggedOutSince || Date.now() - user.lastSeenAt.getTime() > SEEN_EVERY_MS) {
+            await User.updateOne({ _id: user._id }, { lastSeenAt: new Date() }, { timestamps: false }).catch(() => undefined);
+        }
 
         next();
     } catch (error) {

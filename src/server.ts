@@ -29,6 +29,7 @@ import bodyMeasurementRoutes from './routes/BodyMeasurement';
 import heartRateRoutes from './routes/HeartRate';
 import friendRoutes from './routes/Friend';
 import progressPhotoRoutes from './routes/ProgressPhoto';
+import statsRoutes from './routes/Stats';
 
 import { fillMissingUsernames } from './services/UserService';
 import { startPendingDeletionRetries } from './services/PendingDeletionService';
@@ -120,6 +121,8 @@ const StartServer = () => {
     // Fotos de progreso: privadas, solo con la sesion de su dueña
     router.use('/users/me/progress-photos', VerifyToken, progressPhotoRoutes);
     router.use('/users', VerifyToken, userRoutes);
+    // Estadisticas de uso (visitantes conectados), que salen de Matomo
+    router.use('/stats', VerifyToken, statsRoutes);
 
     // La documentacion y el healthcheck son publicos
     router.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument));

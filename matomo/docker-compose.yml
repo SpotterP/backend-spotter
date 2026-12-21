@@ -1,0 +1,30 @@
+# Matomo en local para las estadísticas de uso.
+#   docker compose up -d
+# Matomo: http://localhost:8080
+
+services:
+  db:
+    image: mariadb:11
+    container_name: spotter-matomo-db
+    command: --max_allowed_packet=64MB
+    environment:
+      MARIADB_ROOT_PASSWORD: local-root-password
+      MARIADB_DATABASE: matomo
+      MARIADB_USER: matomo
+      MARIADB_PASSWORD: local-matomo-password
+    volumes:
+      - matomo-db:/var/lib/mysql
+
+  matomo:
+    image: matomo:5
+    container_name: spotter-matomo
+    depends_on:
+      - db
+    ports:
+      - "8080:80"
+    volumes:
+      - matomo-data:/var/www/html
+
+volumes:
+  matomo-db:
+  matomo-data:

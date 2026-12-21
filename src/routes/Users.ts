@@ -16,8 +16,8 @@ const router = express.Router();
  *     tags: [Users]
  *     summary: Lista los usuarios
  *     description: >
- *       Devuelve solo el id y el nombre de cada usuario, con paginación y buscador por nombre.
- *       Solo ADMIN, que es el único que puede ver también los usuarios borrados lógicamente;
+ *       Devuelve solo el id, el nombre y la actividad de cada usuario (si está conectado ahora y cuándo estuvo
+ *       por última vez), con paginación y buscador por nombre. Solo ADMIN, que es el único que puede ver también los usuarios borrados lógicamente;
  *       cualquier otro usuario recibe 403.
  *     parameters:
  *       - in: query
@@ -53,6 +53,8 @@ const router = express.Router();
  *                     properties:
  *                       _id: { type: string, example: 6ab3f2fe9c500204a7d5f8a1 }
  *                       name: { type: string, example: Admin }
+ *                       lastSeenAt: { type: string, format: date-time, nullable: true, description: Última actividad con la sesión iniciada. null si nunca ha entrado }
+ *                       online: { type: boolean, description: true si ha estado activo en los últimos 5 minutos }
  *                 pagination:
  *                   type: object
  *                   properties:
