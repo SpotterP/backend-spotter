@@ -38,8 +38,9 @@ router.use(RequireRole('USER'));
  *           application/json:
  *             schema:
  *               type: object
+ *               required: [session]
  *               properties:
- *                 session: { $ref: '#/components/schemas/Session' }
+ *                 session: { $ref: '#/components/schemas/SessionCreated' }
  *                 newAchievements:
  *                   type: array
  *                   items:
@@ -79,6 +80,7 @@ router.post('/', ValidateJoi(Schemas.session.create), controller.createSession);
  *           application/json:
  *             schema:
  *               type: object
+ *               required: [sessions, pagination]
  *               properties:
  *                 sessions:
  *                   type: array

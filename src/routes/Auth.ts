@@ -48,7 +48,7 @@ export = router;
  *         description: Usuario creado
  *         content:
  *           application/json:
- *             schema: { type: object, properties: { user: { $ref: '#/components/schemas/User' } } }
+ *             schema: { type: object, required: [user], properties: { user: { $ref: '#/components/schemas/User' } } }
  *       409: { $ref: '#/components/responses/Conflict' }
  *       422: { $ref: '#/components/responses/Unprocessable' }
  *       429: { $ref: '#/components/responses/TooManyRequests' }

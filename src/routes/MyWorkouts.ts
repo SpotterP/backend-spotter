@@ -25,6 +25,7 @@ router.use(RequireRole('USER'));
  *           application/json:
  *             schema:
  *               type: object
+ *               required: [workouts]
  *               properties:
  *                 workouts:
  *                   type: array
