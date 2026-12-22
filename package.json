@@ -16,6 +16,7 @@
         "migrate-roles": "tsx src/migrate-roles.ts",
         "lint": "oxlint src",
         "test": "node --import tsx --test --test-concurrency=4 test/*.test.ts",
+        "test:contract": "node --import tsx --test test/contract/*.test.ts",
         "lint:fix": "oxlint src --fix",
         "prepare": "git config core.hooksPath .githooks || true"
     },
@@ -51,6 +52,7 @@
         "@types/nodemailer": "^8.0.2",
         "@types/swagger-jsdoc": "^6.0.4",
         "@types/swagger-ui-express": "^4.1.8",
+        "ajv": "^8.20.0",
         "mongodb-memory-server": "^11.4.0",
         "oxlint": "^1.85.0",
         "tsx": "^4.23.15",
