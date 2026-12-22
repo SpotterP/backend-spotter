@@ -76,3 +76,63 @@ Aquest document és la bitàcola del projecte: serveix per registrar el que s'ha
 **Incoherències detectades:** Si tots els membres tenien volum `0`, dividir `0 / 0` generava `NaN` al `widthFactor` i fallava el pintat; a més, en prémer el botó d'actualitzar a `GroupScreen` entraven els membres nous però les gràfiques quedaven desactualitzades.
 
 **Solució/adaptació manual:** A `lib/screens/group_screen.dart` es va calcular `maxVal` amb `fold<double>(1, ...)` i `.clamp(0.0, 1.0)` per evitar divisions per zero, es va fer que tant el botó d'actualitzar com `_removeMember` cridin `_load()` i `_loadStats()`, i es va connectar l'accés a `GroupsScreen` des de `lib/widgets/profile_shortcuts.dart` i `lib/screens/profile_screen.dart`.
+
+---
+
+### Ús 7
+**Prompt literal:**
+"Com puc validar amb Joi el cos de les peticions per crear un grup (nom obligatori, data ISO opcional i id de rutina opcional), convidar per username i enviar un missatge de xat, i documentar les rutes amb Swagger?"
+
+**Resposta de la IA:** Va definir tres esquemes Joi amb `workout: Joi.string().optional()` i va afegir blocs `@openapi` a les rutes amb l'etiqueta `My groups` sense registrar-la a la configuració general d'OpenAPI.
+
+**Incoherències detectades:** Acceptar qualsevol string a `workout` feia que un identificador mal format arribés a Mongoose i provoqués un error `500` en lloc de `422`, i no declarar l'etiqueta nova a la configuració de Swagger feia fallar `swagger.test.ts`.
+
+**Solució/adaptació manual:** A `src/middleware/Joi.ts` es va crear `Schemas.group` validant `workout` amb `.pattern(OBJECT_ID)`, `name` amb `trim().max(60)`, `username` amb `max(21)` i `text` amb `trim().max(500)`; a `src/routes/Group.ts` es va afegir `ValidateId` als paràmetres de ruta i a `src/config/swagger.ts` es va registrar l'etiqueta `My groups`.
+
+---
+
+### Ús 8
+**Prompt literal:**
+"Com puc fer tests d'integració amb node:test i fetch per comprovar el flux complet d'un grup, els permisos del propietari i els codis d'error 400, 401, 404, 409 i 422?"
+
+**Resposta de la IA:** Va generar tests registrant usuaris amb correus fixos (`marta@example.com`) i esperant codi `403` quan un membre que no és propietari intenta convidar algú o esborrar el grup.
+
+**Incoherències detectades:** Els correus fixos xocaven entre diferents `it(...)` en reutilitzar la mateixa instància del servidor de test, i el projecte retorna `404` (filtrant per `{ _id: groupId, owner: ownerId }`) en comptes de `403` per no revelar si el recurs existeix.
+
+**Solució/adaptació manual:** Es va crear `test/groups.test.ts` amb 5 tests d'integració generant correus únics amb `Date.now()` a `createUser` i comprovant `404` per a no membres i no propietaris, `409` per invitacions repetides i `422` per autoconvidar-se, expulsar-se sent propietari o usar una rutina d'un altre usuari.
+
+---
+
+### Ús 9
+**Prompt literal:**
+"Com puc fer a React un formulari per crear un grup amb nom, data datetime-local opcional i un desplegable amb les meves rutines carregades de l'API?"
+
+**Resposta de la IA:** Va enviar directament els estats `date` i `workoutId` al cos del `POST` i va renderitzar sempre el `<select>` de rutines encara que la llista estigués buida.
+
+**Incoherències detectades:** Quan l'usuari deixava la data o la rutina en blanc s'enviava una cadena buida `""` que Joi rebutjava amb `422`, a un usuari sense rutines li apareixia un desplegable buit innecessari i a la llista de grups sortia `"1 miembros"` en plural.
+
+**Solució/adaptació manual:** A `src/pages/GroupsPage.tsx` es va convertir la data amb `date ? new Date(date).toISOString() : undefined` i `workoutId || undefined`, es va mostrar el desplegable només quan `workouts.length > 0`, es va escoltar `connectGroupInvitations` per refrescar invitacions en viu, es va distingir singular/plural amb `groups.oneMember` i es van afegir les rutes `/grupos` i `/grupos/:groupId` a `src/App.tsx` i `src/components/AppLayout.tsx`.
+
+---
+
+### Ús 10
+**Prompt literal:**
+"Com puc mostrar a React les gràfiques de volum per múscul i per membre amb barres CSS proporcionals i fer que el xat tingui scroll intern?"
+
+**Resposta de la IA:** Va calcular el percentatge dividint `muscle.volume / maxMuscle` amb `Math.max(...stats.muscles.map((m) => m.volume))` i va pintar directament `item.exercise.name` a la llista d'exercicis de la rutina del grup.
+
+**Incoherències detectades:** Si tots els volums eren `0` la divisió donava `NaN%` a l'amplada de la barra, i si el propietari havia esborrat un exercici del catàleg `item.exercise` arribava `null` i trencava el renderitzat.
+
+**Solució/adaptació manual:** Es van definir els tipus a `src/types.ts`, a `src/pages/GroupPage.tsx` es va reutilitzar `barPercent` (`src/pages/compareMath.ts`) amb `Math.max(0, ...)` i les classes `.compare__*`, es va controlar `item.exercise ? item.exercise.name : t('edit.missingName')` i es van afegir `.group-chat__list` (amb scroll vertical) i `.group-chat__field` a `src/styles/index.css`.
+
+---
+
+### Ús 11
+**Prompt literal:**
+"Com puc afegir un selector de data opcional amb showDatePicker i un DropdownButton de rutines per crear un grup a Flutter, i demanar confirmació amb AlertDialog abans d'esborrar-lo?"
+
+**Resposta de la IA:** Va enviar `date.toIso8601String()` sense passar-la a UTC, no mostrava cap avís si es premia "Crear" amb el nom buit i al `DropdownButton` posava només el nom de la rutina seleccionada.
+
+**Incoherències detectades:** Sense `.toUtc()` l'hora canviava segons el fus local, amb el camp de nom buit el botó semblava no fer res i, un cop triada una rutina (per exemple `"Pierna"`), ja no es veia a què corresponia aquell desplegable.
+
+**Solució/adaptació manual:** A `lib/services/group_service.dart` es va enviar `date.toUtc().toIso8601String()` i `workout` opcional, a `lib/screens/groups_screen.dart` es va mostrar l'error `'Escribe un nombre para el grupo'`, textos en castellà al `showDatePicker` i el prefix `'Rutina del grupo: ${workout.name}'` a cada opció, i a `lib/screens/group_screen.dart` es va comprovar `confirmed == true && mounted` després de `showDialog<bool>` abans d'esborrar.
