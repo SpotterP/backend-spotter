@@ -13,6 +13,8 @@ router.post('/register', AuthLimiter, ValidateJoi(Schemas.auth.register), contro
 router.post('/login', AuthLimiter, ValidateJoi(Schemas.auth.login), controller.login);
 // Entrar con Google: la app manda el ID token de Google y recibe la misma sesion que con /auth/login
 router.post('/google', AuthLimiter, ValidateJoi(Schemas.auth.google), controller.googleLogin);
+// Entrar con Keycloak (IAM): el cliente manda el access token de Keycloak y recibe la sesion de Spotter
+router.post('/keycloak', AuthLimiter, ValidateJoi(Schemas.auth.keycloak), controller.keycloakLogin);
 // El login del backoffice: el mismo cuerpo que /auth/login, pero solo entra un ADMIN
 router.post('/admin/login', AuthLimiter, ValidateJoi(Schemas.auth.login), controller.adminLogin);
 router.post('/refresh', RefreshLimiter, ValidateJoi(Schemas.auth.refresh), controller.refresh);
@@ -99,6 +101,32 @@ export = router;
  *         content:
  *           application/json:
  *             example: { message: Entrar con Google no está configurado }
+ *
+ * /auth/keycloak:
+ *   post:
+ *     tags: [Auth]
+ *     summary: Inicia sesion con Keycloak (IAM)
+ *     description: >
+ *       Recibe el access token que Keycloak da al cliente spotter-app y lo comprueba (firma, emisor, audiencia y
+ *       caducidad). Si ya hay un usuario con ese email entra en su cuenta; si no, lo crea. El rol se gestiona en
+ *       Keycloak: ADMIN si el token trae ese rol del realm y USER si no. Devuelve lo mismo que /auth/login.
+ *       Un token no valido o con el email sin verificar responde 401; sin KEYCLOAK_URL, o si Keycloak no responde, 503.
+ *     security: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema: { $ref: '#/components/schemas/KeycloakLoginInput' }
+ *     responses:
+ *       200: { $ref: '#/components/responses/LoginOk' }
+ *       401: { $ref: '#/components/responses/BadCredentials' }
+ *       422: { $ref: '#/components/responses/Unprocessable' }
+ *       429: { $ref: '#/components/responses/TooManyRequests' }
+ *       503:
+ *         description: Keycloak no está configurado o no responde
+ *         content:
+ *           application/json:
+ *             example: { message: El inicio de sesión con Keycloak no está configurado }
  *
  * /auth/admin/login:
  *   post:

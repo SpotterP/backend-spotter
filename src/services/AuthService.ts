@@ -7,6 +7,7 @@ import { config } from '../config/config';
 import User, { IUser, IUserModel } from '../models/User';
 import type { AccessTokenPayload, RefreshTokenPayload } from '../types/auth';
 import Logging from '../library/Logging';
+import { KeycloakUnavailableError, verifyKeycloakToken } from '../utils/keycloak';
 import { verifyPassword } from '../utils/password';
 import { sendMail } from './MailService';
 
@@ -61,7 +62,6 @@ export const login = async (email: string, password: string) => {
 
 // Entrar con Google. Recibe el ID token que le da Google a la app y lo comprueba con la libreria de Google
 // (firma, caducidad y que sea para nuestro client ID). Devuelve la misma sesion que login().
-// Devuelve null si el token no vale o Google no dice que el email esta verificado (el controlador responde 401),
 // y 'NOT_CONFIGURED' si falta GOOGLE_CLIENT_ID en el .env (503).
 // Si ya hay un usuario con ese email, se entra en su cuenta; si no, se crea uno con el rol USER.
 export const googleLogin = async (idToken: string) => {
@@ -93,6 +93,63 @@ export const googleLogin = async (idToken: string) => {
         // Una cuenta de Google no tiene contraseña. El modelo la exige, asi que se guarda una aleatoria
         // que nadie conoce: con /auth/login no se puede entrar nunca. El rol es USER (el valor por defecto)
         user = await User.create({ name: payload.name || email.split('@')[0], email, password: randomBytes(32).toString('hex') });
+    }
+
+    return {
+        token: signAccessToken(user),
+        refreshToken: signRefreshToken(user),
+        user: user.toJSON()
+    };
+};
+
+// y 'UNAVAILABLE' si Keycloak no contesta (503).
+export const keycloakLogin = async (accessToken: string) => {
+    const { issuer, clientId } = config.keycloak;
+
+    if (!issuer) {
+        return 'NOT_CONFIGURED' as const;
+    }
+
+    let claims;
+
+    try {
+        claims = await verifyKeycloakToken(accessToken, issuer, clientId);
+    } catch (error) {
+        if (error instanceof KeycloakUnavailableError) {
+            Logging.error(error.message);
+
+            return 'UNAVAILABLE' as const;
+        }
+
+        throw error;
+    }
+
+    if (!claims?.email || claims.email_verified !== true) {
+        return null;
+    }
+
+    const email = claims.email.toLowerCase();
+    const role: IUser['role'] = claims.realm_access?.roles?.includes('ADMIN') ? 'ADMIN' : 'USER';
+    let user = await User.findOne({ email, isDeleted: false });
+
+    if (!user) {
+        // Como con Google: la contraseña es aleatoria y nadie la conoce
+        user = await User.create({ name: claims.name || email.split('@')[0], email, role, password: randomBytes(32).toString('hex') });
+    } else if (user.role !== role) {
+        // Al cambiar de rol se cierran las sesiones que hubiera: el token lleva el rol dentro, y uno de ADMIN
+        // no puede seguir valiendo despues de quitarlo en Keycloak
+        user.tokenVersion = (user.tokenVersion ?? 0) + 1;
+
+        if (role === 'ADMIN') {
+            // El registro no verifica emails: cualquiera pudo crear antes esta cuenta y saber su contraseña.
+            // Antes de hacerla ADMIN se cambia la contraseña
+            user.password = randomBytes(32).toString('hex');
+            user.passwordResetTokenHash = undefined;
+            user.passwordResetExpires = undefined;
+        }
+
+        user.role = role;
+        await user.save();
     }
 
     return {
@@ -225,4 +282,4 @@ export const resetPassword = async (token: string, newPassword: string): Promise
     return user.save();
 };
 
-export default { register, login, googleLogin, adminLogin, refresh, logout, forgotPassword, resetPassword };
+export default { register, login, googleLogin, keycloakLogin, adminLogin, refresh, logout, forgotPassword, resetPassword };

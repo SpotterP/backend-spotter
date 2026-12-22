@@ -12,6 +12,7 @@ import { config } from './config';
 const { swagger: registerInput } = j2s(Schemas.auth.register);
 const { swagger: loginInput } = j2s(Schemas.auth.login);
 const { swagger: googleLoginInput } = j2s(Schemas.auth.google);
+const { swagger: keycloakLoginInput } = j2s(Schemas.auth.keycloak);
 const { swagger: refreshInput } = j2s(Schemas.auth.refresh);
 const { swagger: forgotPasswordInput } = j2s(Schemas.auth.forgotPassword);
 const { swagger: resetPasswordInput } = j2s(Schemas.auth.resetPassword);
@@ -350,6 +351,7 @@ const swaggerDocument = swaggerJsdoc({
                 RegisterInput: registerInput,
                 LoginInput: loginInput,
                 GoogleLoginInput: googleLoginInput,
+                KeycloakLoginInput: keycloakLoginInput,
                 RefreshInput: refreshInput,
                 ForgotPasswordInput: forgotPasswordInput,
                 ResetPasswordInput: resetPasswordInput,

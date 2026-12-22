@@ -88,6 +88,24 @@ const googleLogin = async (req: Request, res: Response, next: NextFunction) => {
     }
 };
 
+const keycloakLogin = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const result = await AuthService.keycloakLogin(req.body.accessToken);
+
+        if (result === 'NOT_CONFIGURED') {
+            res.status(503).json({ message: 'El inicio de sesión con Keycloak no está configurado' });
+        } else if (result === 'UNAVAILABLE') {
+            res.status(503).json({ message: 'El servicio de identidades no responde. Vuelve a probar en unos minutos' });
+        } else if (result) {
+            sendSession(req, res, result);
+        } else {
+            res.status(401).json({ message: 'El token de Keycloak no es válido' });
+        }
+    } catch (error) {
+        next(error);
+    }
+};
+
 // Función para iniciar sesión en el backoffice: solo entra un usuario con rol ADMIN
 const adminLogin = async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -197,4 +215,4 @@ const resetPassword = async (req: Request, res: Response, next: NextFunction) =>
     }
 };
 
-export default { register, login, googleLogin, adminLogin, refresh, logout, forgotPassword, resetPassword };
+export default { register, login, googleLogin, keycloakLogin, adminLogin, refresh, logout, forgotPassword, resetPassword };

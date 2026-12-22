@@ -312,6 +312,11 @@ export const Schemas = {
             idToken: Joi.string().required().example('eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...')
         }),
 
+        // Entrar con Keycloak: el access token que Keycloak da al cliente
+        keycloak: Joi.object<{ accessToken: string }>({
+            accessToken: Joi.string().required().example('eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...')
+        }),
+
         // Refresh: el refresh token que se recibio al hacer login. Un navegador no lo manda en el
         // cuerpo (va en la cookie), solo la app: por eso aqui es opcional. Sin ninguno de los dos, el
         // controlador responde 401 a un navegador y 422 a la app (con refreshMobile)
