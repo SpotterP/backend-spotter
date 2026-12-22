@@ -396,6 +396,25 @@ export const Schemas = {
         }).xor('username', 'email')
     },
 
+    // Validaciones de los entrenamientos en grupo
+    group: {
+        // Crear un grupo: el nombre es obligatorio y la fecha opcional
+        create: Joi.object({
+            name: Joi.string().trim().max(60).required().example('Pierna del sábado'),
+            date: Joi.date().iso(),
+            // La rutina del grupo (opcional): el id de una rutina del propietario
+            workout: Joi.string().pattern(OBJECT_ID).example('6ab2d1ad9ada2730451295a7')
+        }),
+        // Invitar a alguien por su nombre de usuario (con o sin @)
+        invite: Joi.object({
+            username: Joi.string().trim().max(21).required().example('ana')
+        }),
+        // Un mensaje del chat
+        message: Joi.object({
+            text: Joi.string().trim().max(500).required().example('¿Quedamos a las 7?')
+        })
+    },
+
     // Validaciones de las comidas que apunta el usuario
     meal: {
         estimate: Joi.object({

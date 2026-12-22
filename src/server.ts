@@ -28,6 +28,7 @@ import bodyWeightRoutes from './routes/BodyWeight';
 import bodyMeasurementRoutes from './routes/BodyMeasurement';
 import heartRateRoutes from './routes/HeartRate';
 import friendRoutes from './routes/Friend';
+import groupRoutes from './routes/Group';
 import progressPhotoRoutes from './routes/ProgressPhoto';
 
 import { fillMissingUsernames } from './services/UserService';
@@ -117,6 +118,8 @@ const StartServer = () => {
     router.use('/users/me/body-measurements', VerifyToken, bodyMeasurementRoutes);
     router.use('/users/me/heart-rate', VerifyToken, heartRateRoutes);
     router.use('/users/me/friends', VerifyToken, friendRoutes);
+    // Entrenamientos en grupo: grupos, invitaciones, chat y graficas del grupo
+    router.use('/users/me/groups', VerifyToken, groupRoutes);
     // Fotos de progreso: privadas, solo con la sesion de su dueña
     router.use('/users/me/progress-photos', VerifyToken, progressPhotoRoutes);
     router.use('/users', VerifyToken, userRoutes);
