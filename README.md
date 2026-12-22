@@ -60,6 +60,7 @@ Todo salvo `/auth/*`, `/ping` y `/api-docs` pide el token en la cabecera `Author
 |---|---|---|---|
 | POST | `/auth/register` | cualquiera | Crea un usuario `USER`: 201 `{ user }`, sin token |
 | POST | `/auth/login` | cualquiera | Devuelve `{ token, user }` y el refresh token en la cookie HttpOnly `refreshToken`, o 401. La app (`X-Client: mobile`) lo recibe como `refreshToken` en el cuerpo |
+| POST | `/auth/keycloak` | cualquiera | Entra con `{ accessToken }` de Keycloak (ver "Entrar con Keycloak"): 200 igual que `/auth/login`, 401 si el token no vale, 503 si Keycloak no está configurado o no responde |
 | POST | `/auth/admin/login` | solo `ADMIN` | Login del backoffice: 200 igual que `/auth/login`, 401 si las credenciales no son correctas, 403 si el usuario no es `ADMIN` |
 | POST | `/auth/forgot-password` | cualquiera | Pide el correo para recuperar la contraseña con `{ email }`: **204 exista el email o no** (no revela qué emails están registrados). Con límite de intentos |
 | POST | `/auth/reset-password` | cualquiera | Elige la contraseña nueva con `{ token, newPassword }` (8 caracteres o más): 204. Token no válido, ya usado o caducado: **400** con `code: INVALID_RESET_TOKEN`. Cierra todas las sesiones. Con límite de intentos |
@@ -161,6 +162,150 @@ Rutinas ya hechas que un usuario copia a las suyas para no montarlas ejercicio a
 - **CORS:** `CORS_ORIGIN` es una lista de orígenes separados por comas (por defecto `http://localhost:5173,http://localhost:4200`). Solo esos orígenes pueden llamar a la API y enviar cookies (`Access-Control-Allow-Credentials: true`). Con `*` se acepta cualquier origen pero sin credenciales, y en producción la API arranca avisando en el log.
 - **Refresh token en cookie:** a un navegador el refresh token le llega en una cookie `HttpOnly`, `SameSite=Strict`, `Path=/auth` (y `Secure` en producción), así que un script de la página no puede leerlo. El cliente web tiene que enviar credenciales (`withCredentials` / `credentials: 'include'`) y su origen estar en `CORS_ORIGIN`. La app móvil no usa cookies: envía `X-Client: mobile` y sigue recibiendo y enviando el refresh token en el cuerpo.
 - **Secretos:** con `NODE_ENV=production`, `JWT_SECRET` y `JWT_REFRESH_SECRET` tienen que tener al menos 32 caracteres; si no, la API no arranca y dice cuál cambiar.
+
+## Entrar con Keycloak (IAM)
+
+Keycloak gestiona las identidades y los roles; la API comprueba su access token y abre la sesión de Spotter de siempre.
+El login con contraseña y con Google sigue funcionando igual.
+
+```
+web / app  ──1──>  Keycloak  ──2──>  Google o GitHub
+    │                  │
+    │<──3── token ─────┘
+    └──4──>  API de Spotter  (comprueba el token y devuelve la sesión de siempre)
+```
+
+### Cómo está implementado
+
+**Keycloak** (carpeta `keycloak/`)
+
+- `docker-compose.yml` lo arranca en Docker, así que no hay que instalar Java.
+- `spotter-realm.json` es toda la configuración y se importa al crear el contenedor: los roles `USER` y `ADMIN`, el cliente
+  `spotter-app` (público, con sus direcciones de vuelta), los usuarios de prueba y los proveedores `google` y `github`.
+
+**Backend** (`POST /auth/keycloak` con `{ "accessToken": "..." }`)
+
+- `src/routes/Auth.ts` y `src/controllers/Auth.ts`: la ruta, con validación Joi y el límite de intentos del login.
+- `src/utils/keycloak.ts`: comprueba el token con las claves públicas del realm (firma RS256, emisor, audiencia y caducidad,
+  y que sea un access token). Las claves se guardan 10 minutos, así no se pregunta a Keycloak en cada entrada.
+- `src/services/AuthService.ts` (`keycloakLogin`): exige el email verificado, busca la cuenta por email (o la crea), le copia
+  el rol y devuelve lo mismo que `/auth/login`.
+- Respuestas: 401 si el token no vale y 503 si no hay `KEYCLOAK_URL` o Keycloak no contesta.
+
+**Web** (`webapp-spotter`) y **app** (`app-spotter`): Authorization Code + PKCE.
+
+1. Generan un `state` y un `code_verifier` y abren Keycloak.
+2. Keycloak vuelve con un `code` (la web a `/login`, la app a `spotter://callback`).
+3. Comprueban el `state`, cambian el `code` por el access token y se lo mandan a la API. El token de Keycloak no se guarda.
+
+En la web está en `src/auth/keycloak.ts`; en la app, en `lib/services/keycloak_sign_in_service.dart`.
+El botón solo sale si se les pasa la dirección de Keycloak.
+
+- **Roles:** `ADMIN` si el usuario tiene ese rol del realm y `USER` si no. Se copian a Spotter **cada vez que entra**, así que un cambio en Keycloak se nota en la siguiente entrada con Keycloak, no antes.
+- Las cuentas se emparejan por email. Si cambia el rol se cierran las sesiones que hubiera, y si la cuenta pasa a `ADMIN` además se le cambia la contraseña.
+- Cerrar sesión en Spotter no cierra la sesión de Keycloak.
+
+### Crear las apps de Google y GitHub (una sola vez)
+
+Las claves **no son del usuario, son de la aplicación**: sirven para que Google y GitHub sepan que quien pide el login es
+Spotter. Se crean una vez; luego cada persona entra con su cuenta y ya está.
+
+**GitHub**
+
+1. [github.com/settings/applications/new](https://github.com/settings/applications/new), con tu cuenta personal.
+2. **Application name:** por ejemplo, `Spotter Keycloak local`. **Homepage URL:** `http://localhost:5173`.
+3. **Redirect URI:** `http://localhost:8080/realms/spotter/broker/github/endpoint`
+4. **Register application** y después **Generate a new client secret** (GitHub te pide confirmar que eres tú).
+
+**Google**, en [console.cloud.google.com](https://console.cloud.google.com)
+
+1. Crea un proyecto (o usa el del equipo, si tienes acceso).
+2. **Google Auth Platform:** configura la pantalla de consentimiento con **Usuarios externos**.
+3. **Público → Usuarios de prueba:** añade los Gmail que vayan a entrar. **Si no, Google no les deja**, porque la app está en modo prueba.
+4. **Clientes → Crear cliente → Aplicación web.** Sirve también el cliente de `GOOGLE_CLIENT_ID`, añadiendo la URL a sus redirects.
+5. **URIs de redireccionamiento autorizados:** `http://localhost:8080/realms/spotter/broker/google/endpoint`
+
+El secreto de Google **solo se ve al crearlo**: cópialo en ese momento o tendrás que generar otro. Las dos URL tienen que ser
+exactas. En otro servidor cambia solo el principio (`https://tu-keycloak`).
+
+### Arrancarlo en local
+
+Hace falta Docker Desktop y una MongoDB (si no tienes: `docker run -d --name spotter-mongo-prueba -p 127.0.0.1:27017:27017 mongo:8`).
+
+En el `.env` del backend:
+
+```
+KEYCLOAK_URL=http://localhost:8080
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+GITHUB_CLIENT_ID=
+GITHUB_CLIENT_SECRET=
+```
+
+Los secretos se quedan en el `.env`, que está en `.gitignore`. Nunca en `env.example`, en el realm ni en un commit: el repo
+es público. Si tu `.env` es antiguo, comprueba que tenga también `S3_ENDPOINT`, `S3_PUBLIC_URL`, `S3_KEY` y `S3_SECRET`
+(valen los de `env.example`): sin ellas la API no arranca.
+
+```bash
+docker compose --env-file .env -f keycloak/docker-compose.yml up -d --force-recreate
+npm run dev
+```
+
+- **`--env-file .env` hace falta:** con `-f keycloak/...`, Compose no lee el `.env` de la raíz él solo.
+- **`--force-recreate` también**, si el contenedor ya existía: el realm solo se importa al crearlo.
+- Sin las claves de Google y GitHub, Keycloak arranca igual y los botones salen, pero dan error.
+
+En `webapp-spotter`, pon `VITE_KEYCLOAK_URL=http://localhost:8080` en su `.env` y arranca con `npm run dev`.
+
+### Probarlo
+
+1. Abre <http://localhost:5173>, pulsa **Entrar con Keycloak** y elige Google, GitHub o un usuario de prueba
+   (`marta@example.com`, `carlos@example.com` (ADMIN) y `laura@example.com`, contraseña `seminari7`).
+2. Tienes que acabar en **Inicio** con tu nombre.
+
+Para probar el otro proveedor no basta con cerrar sesión en Spotter, porque la de Keycloak sigue abierta: usa una ventana de
+incógnito o recrea el contenedor. Si GitHub te da el correo de la uni y Google el Gmail, salen dos cuentas distintas.
+
+El panel de Keycloak está en <http://localhost:8080> (`admin` / `admin`), realm `spotter`.
+
+Para probar solo la API, sin navegador, pide un token y mándalo a `POST /auth/keycloak`:
+
+```
+curl -s http://localhost:8080/realms/spotter/protocol/openid-connect/token \
+  -d grant_type=password -d client_id=spotter-app -d scope=openid \
+  -d username=marta@example.com -d password=seminari7
+```
+
+En el móvil, los pasos están en el README de `app-spotter` (`adb reverse` para los puertos 8080 y 1337, sin usar
+`10.0.2.2` con Keycloak). Esto **todavía no se ha probado en un dispositivo**.
+
+### Si algo falla
+
+| Lo que ves | Qué suele ser |
+|---|---|
+| Google: `redirect_uri_mismatch` | La URL de redirección no es exactamente la de arriba |
+| Google: acceso bloqueado | Tu correo no está en los usuarios de prueba |
+| Los botones salen pero dan error | Faltan las claves, o no recreaste Keycloak |
+| La API responde 503 en `/auth/keycloak` | Falta `KEYCLOAK_URL`, o Keycloak está apagado |
+| La API responde 401 con un token recién sacado | El `KEYCLOAK_URL` de la API no es la misma dirección que usa el cliente |
+| La API no arranca y pide `S3_ENDPOINT` | `.env` antiguo |
+| No sale el botón en la web | Falta `VITE_KEYCLOAK_URL`, o no reiniciaste Vite |
+
+### Límites y seguridad
+
+- El compose es solo para desarrollo. En un servidor real hace falta HTTPS, base de datos propia, sin usuarios de prueba y sin `directAccessGrantsEnabled` en el cliente.
+- El email que dan los proveedores se da por verificado (`trustEmail`). De GitHub se pide el scope `user:email` y se usa la dirección principal de la cuenta. **Keycloak no comprueba que esté verificada**: nos fiamos de GitHub, que [no deja autorizar aplicaciones OAuth sin verificar el email](https://docs.github.com/en/account-and-profile/reference/email-addresses-reference#unverified-email-address-restrictions). Si se quiere comprobar por nuestra cuenta, hay que pedir la verificación desde Keycloak (con un servidor de correo).
+- La app móvil vuelve por `spotter://callback`, un esquema que otra app instalada podría reclamar. PKCE impide que use un código ajeno; en producción es mejor un enlace `https` verificado (App Links / Universal Links).
+- Si en Keycloak ya hay un usuario con ese email (por ejemplo, `marta@example.com` del realm de pruebas), Keycloak pide confirmar la cuenta con su contraseña antes de enlazar el proveedor.
+
+### Usuarios que ya existían en MongoDB
+
+No hay migración: no se toca ningún documento hasta que la persona entra con Keycloak.
+
+- En la primera entrada se enlaza con su cuenta por el email verificado: mismo `_id`, mismos datos y misma contraseña, que sigue sirviendo en `/auth/login`.
+- **Un `ADMIN` de MongoDB que no tenga el rol `ADMIN` en Keycloak baja a `USER` al entrar.** Antes de que entre hay que darle el rol en el panel de Keycloak.
+- Si alguien registró antes una cuenta `USER` con un email ajeno (el registro no verifica emails), esa contraseña sigue valiendo.
+- Una cuenta borrada (borrado lógico) no se recupera: se crea una nueva.
 
 ## Recuperar la contraseña
 
