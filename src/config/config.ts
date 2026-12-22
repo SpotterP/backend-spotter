@@ -165,7 +165,15 @@ const SMTP_FROM = process.env.SMTP_FROM || 'Spotter <no-reply@spotter.local>';
 // Si no esta, la ruta responde 503 en vez de fallar sin explicacion.
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
 
+const KEYCLOAK_URL = process.env.KEYCLOAK_URL?.replace(/\/+$/, '');
+const KEYCLOAK_REALM = process.env.KEYCLOAK_REALM || 'spotter';
+const KEYCLOAK_CLIENT_ID = process.env.KEYCLOAK_CLIENT_ID || 'spotter-app';
+
 export const config = {
+    keycloak: {
+        issuer: KEYCLOAK_URL ? `${KEYCLOAK_URL}/realms/${KEYCLOAK_REALM}` : undefined,
+        clientId: KEYCLOAK_CLIENT_ID
+    },
     google: {
         clientId: GOOGLE_CLIENT_ID
     },
