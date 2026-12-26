@@ -93,7 +93,8 @@ const seedTemplates = async () => {
         return;
     }
 
-    const exercises = await Exercise.find({ isDeleted: false });
+    // Solo los del catalogo: un ejercicio propio puede llamarse igual
+    const exercises = await Exercise.find({ owner: null, isDeleted: false });
 
     const templates = templatesSeed.flatMap(({ exerciseItems, ...template }) => {
         const items = exerciseItems.map(({ name, sets, reps }) => ({ exercise: exercises.find((exercise) => exercise.name === name)?._id, sets, reps }));
