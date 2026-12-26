@@ -31,6 +31,7 @@ import friendRoutes from './routes/Friend';
 import progressPhotoRoutes from './routes/ProgressPhoto';
 
 import { fillMissingUsernames } from './services/UserService';
+import { dropOldNameIndex } from './services/ExerciseService';
 import { startPendingDeletionRetries } from './services/PendingDeletionService';
 
 import swaggerUi from 'swagger-ui-express'; // permite mostrar Swagger en el navegador.
@@ -48,6 +49,10 @@ mongoose
 
         if (filled > 0) {
             Logging.info(`Nombres de usuario puestos a ${filled} cuentas`);
+        }
+
+        if (await dropOldNameIndex()) {
+            Logging.info('Quitado el indice antiguo del nombre de los ejercicios');
         }
 
         // Los archivos que no se pudieron borrar del servidor de ficheros se reintentan ahora y cada hora

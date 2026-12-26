@@ -20,9 +20,27 @@ export const createExercise = (data: NewExercise): Promise<ExerciseDocument> => 
     const exercise = new Exercise(data);
 
     // Guardamos el ejercicio en la base de datos y devolvemos el resultado.
-    // Si el nombre ya existe entre los ejercicios no borrados, MongoDB devuelve
+    // Si el nombre ya existe en el catalogo entre los no borrados, MongoDB devuelve
     // el error 11000 (clave duplicada) por el indice unico parcial del modelo.
     return exercise.save();
+
+};
+
+// Quita el indice antiguo, que no dejaba repetir el nombre entre cuentas. Se llama al arrancar el servidor
+export const dropOldNameIndex = async (): Promise<boolean> => {
+
+    // Esperamos a que esten creados los indices nuevos
+    await Exercise.init();
+
+    const indexes = await Exercise.collection.indexes();
+
+    if (!indexes.some((index) => index.name === 'name_1')) {
+        return false;
+    }
+
+    await Exercise.collection.dropIndex('name_1');
+
+    return true;
 
 };
 

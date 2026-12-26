@@ -16,7 +16,7 @@ export type ExerciseSource = (typeof EXERCISE_SOURCES)[number];
 // Definimos los datos que puede tener un ejercicio.
 export interface IExercise {
 
-    // Nombre en español: es el nombre de siempre y el que no se puede repetir
+    // Nombre en español: es el nombre de siempre y no se puede repetir en el catalogo ni en la misma cuenta
     name: string;
 
     // Nombre en ingles. null si no se ha traducido
@@ -128,11 +128,12 @@ const ExerciseSchema: Schema = new Schema(
 
 );
 
-// Indice unico parcial del nombre: solo tiene que ser unico entre los ejercicios no borrados.
+// Indice unico parcial del nombre y su dueño: el nombre no se repite en el catalogo (owner null) ni dentro
+// de una misma cuenta, pero dos personas si pueden usar el mismo. Solo cuentan los ejercicios no borrados.
 // Asi un ejercicio borrado logicamente libera su nombre para que otro ejercicio nuevo lo pueda usar.
 // Es importante definirlo con schema.index(): Mongoose ignora partialFilterExpression
 // cuando se pone como opcion del campo.
-ExerciseSchema.index({ name: 1 }, { unique: true, partialFilterExpression: { isDeleted: false } });
+ExerciseSchema.index({ name: 1, owner: 1 }, { unique: true, partialFilterExpression: { isDeleted: false } });
 
 // Indice unico parcial del externalId: solo entre los activos que lo tienen (los manuales llevan null).
 // Evita que el importador duplique un ejercicio del catalogo.
