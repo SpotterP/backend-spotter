@@ -167,6 +167,16 @@ const KEYCLOAK_URL = process.env.KEYCLOAK_URL?.replace(/\/+$/, '');
 const KEYCLOAK_REALM = process.env.KEYCLOAK_REALM || 'spotter';
 const KEYCLOAK_CLIENT_ID = process.env.KEYCLOAK_CLIENT_ID || 'spotter-app';
 
+// Strava (tarjeta #173): conectar la cuenta con OAuth y mandar los entrenamientos como actividades.
+// STRAVA_CLIENT_ID y STRAVA_CLIENT_SECRET salen de la app que se crea en strava.com/settings/api.
+// Sin client id la integracion esta desactivada: GET /users/me/strava dice configured: false.
+// Los tokens de Strava solo viven en el servidor (modelo StravaConnection): nunca se devuelven.
+const STRAVA_CLIENT_ID = process.env.STRAVA_CLIENT_ID;
+const STRAVA_CLIENT_SECRET = process.env.STRAVA_CLIENT_SECRET;
+const STRAVA_API_URL = (process.env.STRAVA_API_URL || 'https://www.strava.com/api/v3').replace(/\/+$/, '');
+const STRAVA_OAUTH_URL = (process.env.STRAVA_OAUTH_URL || 'https://www.strava.com/oauth/token').replace(/\/+$/, '');
+const STRAVA_AUTHORIZE_URL = (process.env.STRAVA_AUTHORIZE_URL || 'https://www.strava.com/oauth/authorize').replace(/\/+$/, '');
+
 export const config = {
     keycloak: {
         issuer: KEYCLOAK_URL ? `${KEYCLOAK_URL}/realms/${KEYCLOAK_REALM}` : undefined,
@@ -243,5 +253,12 @@ export const config = {
         overridesFile: CATALOG_OVERRIDES_FILE,
         syncHours: CATALOG_SYNC_HOURS,
         syncStartDelaySeconds: CATALOG_SYNC_START_DELAY_SECONDS
+    },
+    strava: {
+        clientId: STRAVA_CLIENT_ID,
+        clientSecret: STRAVA_CLIENT_SECRET,
+        apiUrl: STRAVA_API_URL,
+        oauthUrl: STRAVA_OAUTH_URL,
+        authorizeUrl: STRAVA_AUTHORIZE_URL
     }
 };
