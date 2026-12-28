@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
+import { generateKeyPairSync } from 'node:crypto';
+import http from 'node:http';
+
+import jwt from 'jsonwebtoken';
 
 import { setUserRole, startTestServer, TestServer } from './helper/server';
 
@@ -47,17 +51,59 @@ const refreshCookie = (setCookie: string[]) => {
 
 let server: TestServer;
 
+// Un servidor pequeno que publica las claves publicas como Keycloak, para probar POST /auth/keycloak
+const KEYCLOAK_KID = 'clave-de-prueba';
+const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+
+let keycloak: http.Server;
+let keycloakUrl: string;
+
 before(async () => {
+    keycloak = http.createServer((req, res) => {
+        if (req.url !== '/realms/spotter/protocol/openid-connect/certs') {
+            res.writeHead(404).end();
+
+            return;
+        }
+
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ keys: [{ ...publicKey.export({ format: 'jwk' }), kid: KEYCLOAK_KID, use: 'sig', alg: 'RS256' }] }));
+    });
+    await new Promise<void>((resolve) => keycloak.listen(0, '127.0.0.1', resolve));
+
+    const address = keycloak.address();
+    const port = typeof address === 'object' && address ? address.port : 0;
+
+    keycloakUrl = `http://127.0.0.1:${port}`;
     server = await startTestServer({
-        GOOGLE_CLIENT_ID: 'cliente-de-prueba',
         CORS_ORIGIN: ORIGIN,
-        NODE_OPTIONS: '--require ./test/helper/fake-google.cjs'
+        KEYCLOAK_URL: keycloakUrl
     });
 });
 
 after(async () => {
     await server.close();
+    keycloak.close();
 });
+
+// Un access token firmado como los de Keycloak y la llamada a POST /auth/keycloak
+const tokenKeycloak = (email: string) =>
+    jwt.sign(
+        { typ: 'Bearer', email, email_verified: true, name: email.split('@')[0], realm_access: { roles: ['USER'] } },
+        privateKey,
+        { algorithm: 'RS256', keyid: KEYCLOAK_KID, issuer: `${keycloakUrl}/realms/spotter`, audience: 'spotter-app', expiresIn: '5m' }
+    );
+
+const callKeycloak = async (accessToken: string) => {
+    const response = await fetch(`${server.baseUrl}/auth/keycloak`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accessToken })
+    });
+    const text = await response.text();
+
+    return { status: response.status, body: text ? JSON.parse(text) : null, setCookie: response.headers.getSetCookie() };
+};
 
 const register = async (name: string, email: string) => {
     const reply = await call(server.baseUrl, '/auth/register', { body: { name, email, password: PASSWORD } });
@@ -93,8 +139,8 @@ describe('login en un navegador', () => {
         assert.deepEqual(reply.setCookie, []);
     });
 
-    it('Google hace lo mismo', async () => {
-        const reply = await call(server.baseUrl, '/auth/google', { body: { idToken: 'ok:marta@gmail.com:Marta' } });
+    it('Keycloak hace lo mismo', async () => {
+        const reply = await callKeycloak(tokenKeycloak('marta@gmail.com'));
 
         assert.equal(reply.status, 200);
         assert.ok(reply.body?.token);

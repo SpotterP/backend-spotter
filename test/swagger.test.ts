@@ -92,12 +92,12 @@ describe('Documentación Swagger (OpenAPI)', () => {
         assert.deepEqual(codes, ['204', '400', '401', '404', '409', '422']);
     });
 
-    it('POST /auth/google describe el 503 sin reutilizar ServerError (500)', () => {
-        const response503 = doc.paths['/auth/google'].post.responses?.['503'];
+    it('POST /auth/keycloak describe el 503 sin reutilizar ServerError (500)', () => {
+        const response503 = doc.paths['/auth/keycloak'].post.responses?.['503'];
 
         assert.ok(response503);
         assert.equal(response503.$ref, undefined);
-        assert.match(String(response503.description ?? ''), /Google/i);
+        assert.match(String(response503.description ?? ''), /Keycloak/i);
     });
 
     it('todas las rutas /users/me/* protegidas por rol USER documentan 403 y las de fotos con id documentan 400', () => {
