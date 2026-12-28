@@ -39,6 +39,8 @@ export const createSession = async (data: NewSession, userId: string): Promise<S
     const session = new WorkoutSession({
         ...data,
         user: new mongoose.Types.ObjectId(userId),
+        // Solo nace 'pending' si Strava esta conectado ahora: lo guardado sin conexion nunca se manda
+        stravaSyncStatus: await StravaService.initialSyncStatus(userId),
         // Solo se guardan los grupos que duelen (nivel mayor que 0)
         soreness: (data.soreness ?? []).filter(({ level }) => level > 0),
         // Convertimos los ids de los ejercicios (texto) a ObjectId
