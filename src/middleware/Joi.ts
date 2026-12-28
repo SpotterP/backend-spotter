@@ -522,6 +522,15 @@ export const Schemas = {
         })
     },
 
+    // Validaciones de la conexion con Strava del usuario
+    strava: {
+        // Conectar: el codigo de autorizacion que Strava mando a la web.
+        // Vacio, ausente o que no es texto responde 422 (no se llega a llamar a Strava)
+        connect: Joi.object({
+            code: Joi.string().trim().min(1).max(500).required().example('9f8e7d6c-5b4a-3210-fedc-ba9876543210')
+        })
+    },
+
     // Validaciones relacionadas con los usuarios del backoffice
     user: {
         // Esquema que se utiliza cuando un admin crea un usuario
