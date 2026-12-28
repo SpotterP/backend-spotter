@@ -38,8 +38,8 @@ const signEstimate = (food: FdcCandidate) => {
 
 let activeRequests = 0;
 
-const serviceUnavailable = () => Object.assign(new Error('La estimación no está disponible ahora'), { status: 503 });
-const tooManyRequests = () => Object.assign(new Error('Hay demasiadas estimaciones en curso. Espera un poco y vuelve a probar'), { status: 429 });
+export const serviceUnavailable = () => Object.assign(new Error('La estimación no está disponible ahora'), { status: 503 });
+export const tooManyRequests = () => Object.assign(new Error('Hay demasiadas estimaciones en curso. Espera un poco y vuelve a probar'), { status: 429 });
 const readJson = (content: string) => {
     // Qwen 4 a veces añade explicaciones después del JSON; no basta con quitar las vallas del principio y el final.
     // Se busca el primer objeto JSON y se corta en su llave de cierre, respetando las cadenas.
@@ -74,7 +74,7 @@ const normalizeMealTime = (value: unknown): MealTime =>
     typeof value === 'string' && (MEAL_TIMES as readonly string[]).includes(value) ? (value as MealTime) : 'snack';
 
 // Peticion a la IA (Helmcode, compatible con OpenAI). Qwen 4 devuelve el JSON que se le pide.
-const askModel = async (system: string, user: UserContent, maxTokens: number) => {
+export const askModel = async (system: string, user: UserContent, maxTokens: number) => {
     let response: Response;
     try {
         response = await fetch(`${config.helmcode.baseUrl}/chat/completions`, {
