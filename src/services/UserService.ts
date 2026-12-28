@@ -15,6 +15,7 @@ import * as StorageService from './StorageService';
 import { buildPageInfo, buildSort, escapeRegex, getSkip } from '../utils/pagination';
 import SessionPhotoService from './SessionPhotoService';
 import ProgressPhotoService from './ProgressPhotoService';
+import StravaService from './StravaService';
 import { enqueue } from './PendingDeletionService';
 import Logging from '../library/Logging';
 import { config } from '../config/config';
@@ -226,6 +227,9 @@ const purgeUserData = async (userId: string, avatarUrl?: string | null): Promise
 
     // Sus fotos de progreso: los registros y los archivos del bucket privado
     await ProgressPhotoService.deleteAllPhotos(userId);
+
+    // Sus tokens de Strava: se van con la cuenta, si o si
+    await StravaService.removeConnection(userId);
 
     await Promise.all([
         Workout.deleteMany({ owner: userId }),
