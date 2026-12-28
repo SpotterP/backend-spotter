@@ -164,7 +164,11 @@ const foodSchema = {
         createdAt: storedFields.createdAt,
         updatedAt: storedFields.updatedAt,
         name: { type: 'string', example: 'Pollo a la plancha' },
-        caloriesPer100g: { type: 'number', example: 165 }
+        caloriesPer100g: { type: 'number', example: 165 },
+        // Faltan en los alimentos del catalogo antiguo
+        proteinPer100g: { type: 'number', nullable: true, example: 31 },
+        carbsPer100g: { type: 'number', nullable: true, example: 0 },
+        fatPer100g: { type: 'number', nullable: true, example: 3.6 }
     }
 };
 
@@ -183,7 +187,12 @@ const mealSchema = {
         grams: { type: 'number', example: 150 },
         date: { type: 'string', example: '2026-12-02' },
         mealTime: { type: 'string', enum: ['desayuno', 'comida', 'cena', 'snack'], example: 'comida' },
-        calories: { type: 'integer', example: 248 }
+        calories: { type: 'integer', example: 248 },
+        // Gramos de proteina, hidratos y grasa de la comida. Faltan en las comidas de antes y en
+        // los alimentos sin macros: no se les inventa un 0.
+        protein: { type: 'number', nullable: true, example: 46.5 },
+        carbs: { type: 'number', nullable: true, example: 0 },
+        fat: { type: 'number', nullable: true, example: 5.4 }
     }
 };
 

@@ -31,7 +31,7 @@ router.use(RequireRole('USER'));
  *             properties:
  *               description: { type: string, minLength: 3, maxLength: 500, example: 'Un plato de pasta boloñesa' }
  *     responses:
- *       200: { description: Alimentos aproximados, gramos y calorías basadas en referencias USDA; cada referencia incluye su fuente y un token temporal de confirmación }
+ *       200: { description: Alimentos aproximados, gramos, calorías y macros (proteína, hidratos y grasas) basados en referencias USDA; cada referencia incluye su fuente y un token temporal de confirmación }
  *       401: { $ref: '#/components/responses/Unauthorized' }
  *       403: { $ref: '#/components/responses/Forbidden' }
  *       422: { $ref: '#/components/responses/Unprocessable' }
@@ -135,7 +135,18 @@ router.post('/estimate-photo', MealAiGlobalLimiter, MealAiUserLimiter, uploadMea
  *               date: { type: string, example: '2026-12-02' }
  *               mealTime: { type: string, enum: [desayuno, comida, cena, snack] }
  *     responses:
- *       201: { description: Comidas guardadas y total de calorías }
+ *       201:
+ *         description: Comidas guardadas y los totales del día
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 meals: { type: array, items: { $ref: '#/components/schemas/Meal' } }
+ *                 totalCalories: { type: integer, example: 546 }
+ *                 totalProtein: { type: number, example: 46.5 }
+ *                 totalCarbs: { type: number, example: 0 }
+ *                 totalFat: { type: number, example: 5.4 }
  *       401: { $ref: '#/components/responses/Unauthorized' }
  *       403: { $ref: '#/components/responses/Forbidden' }
  *       404: { $ref: '#/components/responses/NotFound' }
@@ -151,8 +162,10 @@ router.post('/batch', ValidateJoi(Schemas.meal.batchCreate), controller.createMe
  *     summary: Apunta una comida
  *     description: >
  *       Se envía el alimento (su id, de `GET /foods`) y los gramos. Las calorías se calculan con las del
- *       alimento: kcal por 100 g × gramos / 100, redondeadas. `date` (AAAA-MM-DD) es opcional: si no se envía
- *       es hoy. Si el alimento no existe, responde 404. Las calorías son aproximadas.
+ *       alimento: kcal por 100 g × gramos / 100, redondeadas. La proteína, los hidratos y las grasas se
+ *       calculan igual (gramos por 100 g × gramos / 100), redondeados a una décima; si el alimento no los
+ *       tiene, la comida se guarda sin ellos. `date` (AAAA-MM-DD) es opcional: si no se envía es hoy. Si el
+ *       alimento no existe, responde 404. Las calorías y los macros son aproximados.
  *     requestBody:
  *       required: true
  *       content:
@@ -174,7 +187,7 @@ router.post('/batch', ValidateJoi(Schemas.meal.batchCreate), controller.createMe
  *   get:
  *     tags: [My meals]
  *     summary: Mis comidas de un día
- *     description: Las comidas del día `date` (AAAA-MM-DD; si no se envía, hoy) con el total de calorías del día. Si no hay ninguna, la lista va vacía y el total es 0.
+ *     description: Las comidas del día `date` (AAAA-MM-DD; si no se envía, hoy) con los totales del día de calorías, proteína, hidratos y grasas. Si no hay ninguna, la lista va vacía y los totales son 0. Las comidas antiguas, sin macros, salen sin esos campos y no suman en los totales.
  *     parameters:
  *       - { in: query, name: date, schema: { type: string, example: '2026-12-02' } }
  *     responses:
@@ -188,6 +201,9 @@ router.post('/batch', ValidateJoi(Schemas.meal.batchCreate), controller.createMe
  *                 date: { type: string, example: '2026-12-02' }
  *                 meals: { type: array, items: { $ref: '#/components/schemas/Meal' } }
  *                 totalCalories: { type: integer, example: 546 }
+ *                 totalProtein: { type: number, example: 46.5 }
+ *                 totalCarbs: { type: number, example: 56.4 }
+ *                 totalFat: { type: number, example: 6 }
  *       401: { $ref: '#/components/responses/Unauthorized' }
  *       403: { $ref: '#/components/responses/Forbidden' }
  *       422: { $ref: '#/components/responses/Unprocessable' }
