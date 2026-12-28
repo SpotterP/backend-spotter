@@ -1,6 +1,8 @@
+import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { AddressInfo } from 'node:net';
+import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 
 import mongoose from 'mongoose';
@@ -42,6 +44,8 @@ let tokenReply: StravaReply | null = null;
 let tokenHang = false;
 // Si se pone, el siguiente POST de activity sale con ese estado
 let activityReply: StravaReply | null = null;
+// Si es mayor que 0, cada POST de activity tarda esos milisegundos (para que dos peticiones se solapen)
+let activityDelayMs = 0;
 
 let server: TestServer;
 let bench: string; // un ejercicio del catalogo para poder guardar entrenamientos por HTTP
@@ -134,6 +138,10 @@ const startStravaMock = async (): Promise<StravaMock> => {
         apiRequests.push(request);
 
         if (req.method === 'POST' && url.pathname === '/activities') {
+            if (activityDelayMs > 0) {
+                await new Promise((resolve) => setTimeout(resolve, activityDelayMs));
+            }
+
             const reply = activityReply;
             activityReply = null;
 
@@ -153,6 +161,13 @@ const startStravaMock = async (): Promise<StravaMock> => {
         if (req.method === 'GET' && url.pathname === '/athlete') {
             res.writeHead(200, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({ id: 2659941, firstname: 'Marta', lastname: 'Robles' }));
+
+            return;
+        }
+
+        if (req.method === 'POST' && url.pathname === '/oauth/deauthorize') {
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ success: true }));
 
             return;
         }
@@ -495,13 +510,13 @@ describe('POST /users/me/sessions envia el entrenamiento a Strava', () => {
         assert.ok(leido.body.session.stravaActivityId, 'el reintentado deberia tener id de actividad de Strava');
     });
 
-    it('sin conectar Strava se guarda el entreno y la sincronizacion queda pendiente', async () => {
+    it('sin conectar Strava se guarda el entreno y no entra en la sincronizacion (not_applicable)', async () => {
         const ana = await createUser('SinConectar');
 
         const guardado = await saveSession(ana);
 
         assert.equal(guardado.status, 201, JSON.stringify(guardado.body));
-        assert.equal(guardado.body.session.stravaSyncStatus, 'pending');
+        assert.equal(guardado.body.session.stravaSyncStatus, 'not_applicable');
         assert.equal(guardado.body.session.stravaActivityId, undefined);
     });
 
@@ -531,7 +546,7 @@ describe('POST /users/me/sessions envia el entrenamiento a Strava', () => {
         const renovado = await findRawDocuments(server.mongoUrl, 'stravaconnections', { user: new mongoose.Types.ObjectId(ana.user._id) });
 
         assert.equal(renovado[0].accessToken, `access-${strava.tokenRequests.length}`, 'el token renovado deberia quedar guardado');
-        assert.ok(renovado[0].refreshToken, 'el refresh token no deberia desaparecer al renovar');
+        assert.equal(renovado[0].refreshToken, `refresh-${strava.tokenRequests.length}`, 'el refresh token rotado que devuelve Strava al renovar deberia quedar guardado');
     });
 
     it('al borrar la cuenta tambien se van sus tokens de Strava', async () => {
@@ -571,5 +586,206 @@ describe('POST /users/me/sessions envia el entrenamiento a Strava', () => {
         const externalIds = enviados.map((r) => JSON.parse(r.body).external_id);
 
         assert.ok(externalIds.includes(sessionId), 'el entrenamiento pendiente deberia haberse mandado con su id de base');
+    });
+});
+
+// Crea un usuario en un servidor concreto (los tests de la url de OAuth completa usan otro servidor)
+const crearUsuarioEn = async (baseUrl: string, name: string): Promise<Json> => {
+    const email = `${name.toLowerCase()}.${stamp}@example.com`;
+
+    const registered = await call(baseUrl, 'POST', '/auth/register', undefined, { name, email, password: PASSWORD });
+
+    assert.equal(registered.status, 201, `no se pudo registrar a ${name}: ${JSON.stringify(registered.body)}`);
+
+    const logged = await call(baseUrl, 'POST', '/auth/login', undefined, { email, password: PASSWORD });
+
+    assert.equal(logged.status, 200, `no se pudo entrar como ${name}: ${JSON.stringify(logged.body)}`);
+
+    return logged.body as Json;
+};
+
+// Los external_id de las actividades que el mock de Strava ha recibido desde la posicion 'desde'
+const enviadosDesde = (desde: number): string[] =>
+    strava.apiRequests
+        .slice(desde)
+        .filter((r) => r.method === 'POST' && r.url.pathname === '/activities')
+        .map((r) => JSON.parse(r.body).external_id as string);
+
+describe('OAuth de Strava: url por defecto y desconexion', () => {
+    it('la url por defecto del token es exactamente https://www.strava.com/oauth/token (sin /oauth/token/oauth/token)', () => {
+        // Se arranca un proceso aparte sin STRAVA_OAUTH_URL, con fetch simulado que solo anota la url
+        const script = `
+const llamadas = [];
+globalThis.fetch = async (url) => { llamadas.push(String(url)); throw new Error('sin red en el test'); };
+const strava = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'services', 'StravaService.ts'))});
+strava.connect('64b000000000000000000000', 'codigo-cualquiera').catch(() => undefined).then(() => console.log(JSON.stringify(llamadas)));
+`;
+        // Las mismas variables obligatorias que los servidores de test; sin STRAVA_OAUTH_URL
+        const env: NodeJS.ProcessEnv = {
+            ...process.env,
+            JWT_SECRET: 'test-access-secret',
+            JWT_REFRESH_SECRET: 'test-refresh-secret',
+            S3_ENDPOINT: 'http://127.0.0.1:1',
+            S3_PUBLIC_URL: 'http://127.0.0.1:1',
+            S3_KEY: 'test-key',
+            S3_SECRET: 'test-secret',
+            STRAVA_CLIENT_ID: 'spotter-test',
+            STRAVA_CLIENT_SECRET: 'secreto-test'
+        };
+
+        delete env.STRAVA_OAUTH_URL;
+
+        const salida = execFileSync(process.execPath, ['--import', 'tsx', '-e', script], { cwd: path.join(__dirname, '..'), env, encoding: 'utf8' });
+        const llamadas = JSON.parse(salida.trim().split('\n').pop() ?? '[]');
+
+        assert.deepEqual(llamadas, ['https://www.strava.com/oauth/token']);
+    });
+
+    it('desconectar avisa a Strava en /oauth/deauthorize y no en /deauthenticate', async () => {
+        const ana = await createUser('Deauthorize');
+
+        await conectar(ana);
+
+        const antes = strava.apiRequests.length;
+        const reply = await call(server.baseUrl, 'DELETE', '/users/me/strava', ana.token);
+
+        assert.equal(reply.status, 200, JSON.stringify(reply.body));
+
+        const nuevas = strava.apiRequests.slice(antes);
+
+        assert.ok(nuevas.some((r) => r.method === 'POST' && r.url.pathname === '/oauth/deauthorize'), `deberia llamar a /oauth/deauthorize: ${JSON.stringify(nuevas.map((r) => r.url.pathname))}`);
+        assert.ok(!nuevas.some((r) => r.url.pathname === '/deauthenticate'), 'no deberia llamar a /deauthenticate');
+    });
+});
+
+describe('OAuth de Strava con la url completa del token en STRAVA_OAUTH_URL', () => {
+    let completo: TestServer;
+
+    before(async () => {
+        completo = await startTestServer({ STRAVA_CLIENT_ID: 'spotter-test', STRAVA_CLIENT_SECRET: 'secreto-test', STRAVA_API_URL: strava.url, STRAVA_OAUTH_URL: `${strava.url}/oauth/token` });
+    });
+
+    after(async () => {
+        await completo.close();
+    });
+
+    it('conectar llama a /oauth/token una sola vez', async () => {
+        const ana = await crearUsuarioEn(completo.baseUrl, 'TokenCompleto');
+        const antes = strava.tokenRequests.length;
+
+        const reply = await call(completo.baseUrl, 'POST', '/users/me/strava', ana.token, { code: 'codigo-valido' });
+
+        assert.equal(reply.status, 200, `con la url completa tambien deberia conectar: ${JSON.stringify(reply.body)}`);
+        assert.equal(strava.tokenRequests.length - antes, 1, 'deberia pedir el token una sola vez');
+        assert.equal(strava.tokenRequests[strava.tokenRequests.length - 1].url.pathname, '/oauth/token');
+    });
+
+    it('desconectar avisa a /oauth/deauthorize aunque la url configurada sea la del token', async () => {
+        const ana = await crearUsuarioEn(completo.baseUrl, 'DeauthCompleto');
+
+        await call(completo.baseUrl, 'POST', '/users/me/strava', ana.token, { code: 'codigo-valido' });
+
+        const antes = strava.apiRequests.length;
+        const reply = await call(completo.baseUrl, 'DELETE', '/users/me/strava', ana.token);
+
+        assert.equal(reply.status, 200, JSON.stringify(reply.body));
+
+        const rutas = strava.apiRequests.slice(antes).map((r) => r.url.pathname);
+
+        assert.deepEqual(rutas, ['/oauth/deauthorize']);
+    });
+});
+
+describe('sincronizacion con Strava: estado al conectar y desconectar, y carreras', () => {
+    it('un entreno guardado sin conectar no se manda al conectar despues', async () => {
+        const ana = await createUser('NoRetroactivo');
+
+        const sinConectar = await saveSession(ana, '2026-12-28T10:00:00.000Z');
+
+        assert.equal(sinConectar.status, 201, JSON.stringify(sinConectar.body));
+        assert.equal(sinConectar.body.session.stravaSyncStatus, 'not_applicable');
+
+        await conectar(ana);
+
+        // Al conectar no sale nada, y el siguiente entreno solo manda el suyo
+        strava.apiRequests.length = 0;
+
+        const nuevo = await saveSession(ana, '2026-12-29T10:00:00.000Z');
+
+        assert.equal(nuevo.status, 201, JSON.stringify(nuevo.body));
+
+        const ids = enviadosDesde(0);
+
+        assert.ok(!ids.includes(String(sinConectar.body.session._id)), `el entreno guardado sin conectar no debe mandarse: ${JSON.stringify(ids)}`);
+        assert.deepEqual(ids, [String(nuevo.body.session._id)]);
+
+        const leido = await call(server.baseUrl, 'GET', `/users/me/sessions/${sinConectar.body.session._id}`, ana.token);
+
+        assert.equal(leido.body.session.stravaSyncStatus, 'not_applicable');
+    });
+
+    it('un entreno pendiente que se queda sin conectar no se manda al reconectar', async () => {
+        const ana = await createUser('PendienteDesconectado');
+
+        await conectar(ana);
+
+        activityReply = { status: 500, body: { message: 'fallo' } };
+
+        const pendiente = await saveSession(ana, '2026-12-28T10:00:00.000Z');
+
+        assert.equal(pendiente.body.session.stravaSyncStatus, 'pending');
+
+        await call(server.baseUrl, 'DELETE', '/users/me/strava', ana.token);
+
+        const trasDesconectar = await call(server.baseUrl, 'GET', `/users/me/sessions/${pendiente.body.session._id}`, ana.token);
+
+        assert.equal(trasDesconectar.body.session.stravaSyncStatus, 'not_applicable', 'al desconectar, lo pendiente deja de estar pendiente');
+
+        await conectar(ana);
+
+        strava.apiRequests.length = 0;
+
+        const nuevo = await saveSession(ana, '2026-12-29T10:00:00.000Z');
+
+        assert.equal(nuevo.status, 201, JSON.stringify(nuevo.body));
+
+        const ids = enviadosDesde(0);
+
+        assert.ok(!ids.includes(String(pendiente.body.session._id)), `el pendiente de una conexion anterior no debe mandarse: ${JSON.stringify(ids)}`);
+        assert.ok(ids.includes(String(nuevo.body.session._id)), 'el entreno nuevo si deberia mandarse');
+    });
+
+    it('dos entrenamientos guardados a la vez mandan el pendiente como mucho una vez', async () => {
+        const ana = await createUser('Carrera');
+
+        await conectar(ana);
+
+        activityReply = { status: 500, body: { message: 'fallo' } };
+
+        const pendiente = await saveSession(ana, '2026-12-25T10:00:00.000Z');
+
+        assert.equal(pendiente.body.session.stravaSyncStatus, 'pending');
+
+        strava.apiRequests.length = 0;
+
+        // Cada envio tarda un poco: las dos peticiones se solapan y las dos ven el pendiente
+        activityDelayMs = 300;
+
+        let dos: [{ status: number; body: any }, { status: number; body: any }];
+
+        try {
+            dos = await Promise.all([saveSession(ana, '2026-12-26T10:00:00.000Z'), saveSession(ana, '2026-12-27T10:00:00.000Z')]);
+        } finally {
+            activityDelayMs = 0;
+        }
+
+        assert.equal(dos[0].status, 201, JSON.stringify(dos[0].body));
+        assert.equal(dos[1].status, 201, JSON.stringify(dos[1].body));
+
+        const ids = enviadosDesde(0);
+        const veces = ids.filter((id) => id === String(pendiente.body.session._id)).length;
+
+        assert.equal(veces, 1, `el entreno pendiente se debe mandar una sola vez, y se mando ${veces}: ${JSON.stringify(ids)}`);
+        assert.equal(new Set(ids).size, ids.length, `ningun entreno se debe mandar dos veces: ${JSON.stringify(ids)}`);
     });
 });

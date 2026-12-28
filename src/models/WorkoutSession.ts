@@ -87,9 +87,11 @@ const PhotoSchema = new Schema(
 );
 
 // Estado de la sincronizacion de un entrenamiento con Strava:
-// 'pending' si aun no se ha mandado o se mando y fallo (se reintenta al guardar otro entreno),
+// 'not_applicable' si se guardo sin Strava conectado: nunca se manda, tampoco al conectar despues
+// 'pending' si se guardo con Strava conectado y aun no se ha mandado (o fallo y se reintenta)
+// 'syncing' mientras una peticion lo esta mandando (lo reclama en exclusiva)
 // 'synced' si la actividad de Strava esta creada
-export const STRAVA_SYNC_STATUSES = ['pending', 'synced'] as const;
+export const STRAVA_SYNC_STATUSES = ['not_applicable', 'pending', 'syncing', 'synced'] as const;
 
 export type StravaSyncStatus = (typeof STRAVA_SYNC_STATUSES)[number];
 
@@ -168,10 +170,9 @@ const WorkoutSessionSchema: Schema = new Schema(
 
         photos: [PhotoSchema],
 
-        // Sincronizacion con Strava: 'pending' si aun no se ha mandado (o fallo y se reintenta),
-        // 'synced' si la actividad de Strava esta creada. Por defecto 'pending': al guardar un
-        // entrenamiento el servicio decide si se manda a Strava segun este estado
-        stravaSyncStatus: { type: String, enum: STRAVA_SYNC_STATUSES, default: 'pending' },
+        // Sincronizacion con Strava (ver STRAVA_SYNC_STATUSES). Por defecto 'not_applicable': solo
+        // pasa a 'pending' si el entrenamiento se guarda con Strava conectado (ver StravaService)
+        stravaSyncStatus: { type: String, enum: STRAVA_SYNC_STATUSES, default: 'not_applicable' },
 
         // Id de la actividad de Strava que se creo para este entrenamiento. Solo existe si la
         // sincronizacion salio bien
