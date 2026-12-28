@@ -242,6 +242,10 @@ export const Schemas = {
         export: Joi.object({
             format: Joi.string().valid('json', 'csv').default('json')
         }),
+        // La readiness de un dia (AAAA-MM-DD). Opcional: por defecto hoy
+        readiness: Joi.object({
+            date: Joi.string().custom(validDay)
+        }),
         exercise: Joi.object({
             ...listQuery,
             category: Joi.string().valid(...EXERCISE_CATEGORIES),
