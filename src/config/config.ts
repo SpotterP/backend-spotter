@@ -161,13 +161,16 @@ const SMTP_USER = process.env.SMTP_USER;
 const SMTP_PASS = process.env.SMTP_PASS;
 const SMTP_FROM = process.env.SMTP_FROM || 'Spotter <no-reply@spotter.local>';
 
-// Client ID de Google para entrar con Google (POST /auth/google). Es publico, no es un secreto.
-// Si no esta, la ruta responde 503 en vez de fallar sin explicacion.
-const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
+// Keycloak (IAM): entradas con su access token (POST /auth/keycloak).
+// Si KEYCLOAK_URL no esta, la ruta responde 503 en vez de fallar sin explicacion.
+const KEYCLOAK_URL = process.env.KEYCLOAK_URL?.replace(/\/+$/, '');
+const KEYCLOAK_REALM = process.env.KEYCLOAK_REALM || 'spotter';
+const KEYCLOAK_CLIENT_ID = process.env.KEYCLOAK_CLIENT_ID || 'spotter-app';
 
 export const config = {
-    google: {
-        clientId: GOOGLE_CLIENT_ID
+    keycloak: {
+        issuer: KEYCLOAK_URL ? `${KEYCLOAK_URL}/realms/${KEYCLOAK_REALM}` : undefined,
+        clientId: KEYCLOAK_CLIENT_ID
     },
     mongo: {
         url: MONGO_URL
