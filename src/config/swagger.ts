@@ -218,6 +218,47 @@ const readinessSignalSchema = {
     }
 };
 
+// La readiness del dia: nivel, recomendacion, señales usadas con su motivo y lo que falta
+const readinessSchema = {
+    type: 'object',
+    properties: {
+        date: { type: 'string', example: '2026-12-28' },
+        level: { type: 'string', nullable: true, enum: ['GREEN', 'YELLOW', 'RED'], example: 'GREEN' },
+        enoughData: { type: 'boolean', example: true },
+        recommendation: { type: 'string', nullable: true, enum: ['INCREASE_MODERATE', 'MAINTAIN', 'REDUCE'], example: 'MAINTAIN' },
+        summary: { type: 'string', example: 'Tus señales son normales: mantén tu plan.' },
+        signals: {
+            type: 'array',
+            items: {
+                type: 'object',
+                properties: {
+                    key: { type: 'string', enum: ['sleep', 'hrv', 'mood', 'load', 'meals', 'weight'], example: 'sleep' },
+                    value: { type: 'number', example: 7 },
+                    unit: { type: 'string', example: 'h' },
+                    effect: { type: 'string', enum: ['FAVOR', 'CONTRA', 'NEUTRAL'], example: 'FAVOR' },
+                    reason: { type: 'string', example: 'Has dormido 7 h, suficiente para recuperarte' }
+                }
+            }
+        },
+        missing: { type: 'array', items: { type: 'string' }, example: [] },
+        note: { type: 'string', example: 'Es una orientación a partir de tus datos: no diagnostica lesiones ni cambia tu plan por sí sola.' }
+    }
+};
+
+const readinessExample = {
+    date: '2026-12-28',
+    level: 'GREEN',
+    enoughData: true,
+    recommendation: 'INCREASE_MODERATE',
+    summary: 'Llegas descansado: puedes mantener tu plan y, si te encuentras bien, subir un poco la intensidad.',
+    signals: [
+        { key: 'sleep', value: 7.5, unit: 'h', effect: 'FAVOR', reason: 'Has dormido 7.5 h, suficiente para recuperarte' },
+        { key: 'mood', value: 4, unit: '/5', effect: 'FAVOR', reason: 'Te sientes bien (ánimo 4 de 5)' }
+    ],
+    missing: ['hrv'],
+    note: 'Es una orientación a partir de tus datos: no diagnostica lesiones ni cambia tu plan por sí sola.'
+};
+
 // Unas medidas apuntadas: solo salen las que se rellenaron
 const bodyMeasurementSchema = {
     type: 'object',
@@ -404,6 +445,7 @@ const swaggerDocument = swaggerJsdoc({
                 HeartRateInput: heartRateInput,
                 ReadinessSignalInput: readinessSignalInput,
                 ReadinessSignal: readinessSignalSchema,
+                Readiness: readinessSchema,
                 HeartRate: {
                     type: 'object',
                     properties: {
@@ -449,6 +491,11 @@ const swaggerDocument = swaggerJsdoc({
                     'El peso apuntado, con su día',
                     { type: 'object', properties: { bodyWeight: bodyWeightSchema } },
                     { bodyWeight: bodyWeightExample }
+                ),
+                ReadinessOne: okResponse(
+                    'La readiness del día con su recomendación y los motivos',
+                    { type: 'object', properties: { readiness: readinessSchema } },
+                    { readiness: readinessExample }
                 ),
                 ReadinessSignalOne: okResponse(
                     'Las señales del día, con sus datos y su fuente',
