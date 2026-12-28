@@ -43,6 +43,63 @@ export const createWorkout = async (data: NewWorkout, ownerId: string): Promise<
 
 };
 
+// Busca un nombre que el usuario no tenga ya entre sus rutinas activas: el de la original, o ese mismo con
+// " (2)", " (3)"... al final. Asi copiar lo mismo dos veces (o con el nombre de una rutina suya) no da error de nombre repetido.
+// skip salta ese numero de nombres libres: se usa si otra peticion a la vez se ha quedado con el primero
+const freeName = async (ownerId: string, base: string, skip = 0): Promise<string> => {
+
+    const existing = await Workout.find({ owner: ownerId, isDeleted: false, name: new RegExp(`^${escapeRegex(base)}( \\(\\d+\\))?$`) }).select('name').lean();
+
+    const taken = new Set(existing.map((workout) => workout.name));
+
+    let skipped = 0;
+
+    for (let number = 1; ; number++) {
+
+        const candidate = number === 1 ? base : `${base} (${number})`;
+
+        if (taken.has(candidate)) continue;
+
+        if (skipped === skip) return candidate;
+
+        skipped++;
+
+    }
+
+};
+
+// Crea en las rutinas del usuario una copia sin dias de una rutina ajena (una plantilla o la de una amiga)
+export const createWorkoutCopy = async (ownerId: string, source: Pick<IWorkout, 'name' | 'description' | 'exercises'>): Promise<WorkoutDocument> => {
+
+    const { name: base, description, exercises } = source;
+
+    // Dos copias a la vez podrian elegir el mismo nombre: el indice unico lo impide (error 11000) y se vuelve a intentar con el siguiente
+    for (let attempt = 0; attempt < 5; attempt++) {
+
+        const name = await freeName(ownerId, base, attempt);
+
+        try {
+
+            const workout = await new Workout({ owner: ownerId, name, description, days: [], exercises }).save();
+
+            return workout.populate('exercises.exercise');
+
+        } catch (error) {
+
+            if ((error as { code?: number }).code !== 11000) {
+
+                throw error;
+
+            }
+
+        }
+
+    }
+
+    throw Object.assign(new Error('No se ha podido elegir un nombre libre para la copia'), { status: 409 });
+
+};
+
 // Funcion que busca una rutina por su ID en la base de datos.
 // El ADMIN consulta todas las rutinas, tambien las borradas logicamente.
 // Un USER solo ve las suyas y activas: si la rutina es de otro o esta borrada se comporta

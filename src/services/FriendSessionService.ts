@@ -8,7 +8,7 @@ import StorageService from './StorageService';
 
 const notFound = () => Object.assign(new Error('not found'), { status: 404 });
 
-const assertFriend = async (userId: string, friendId: string) => {
+export const assertFriend = async (userId: string, friendId: string) => {
 
     const friend = await FriendshipService.findFriend(userId, friendId);
 

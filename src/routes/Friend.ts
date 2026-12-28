@@ -250,6 +250,69 @@ router.get('/:friendId/sessions/:sessionId/photos/:photoId', ValidateId('friendI
 
 /**
  * @openapi
+ * /users/me/friends/{friendId}/workouts:
+ *   get:
+ *     tags: [My friends]
+ *     summary: Las rutinas de una amiga
+ *     description: >
+ *       Sus rutinas activas, ordenadas por nombre, con los ejercicios completos (series, repeticiones y
+ *       superseries). Los ejercicios borrados no salen. Es de solo lectura. Si no son amigas (o la solicitud
+ *       está pendiente) responde 404.
+ *     parameters:
+ *       - in: path
+ *         name: friendId
+ *         required: true
+ *         schema: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+ *     responses:
+ *       200:
+ *         description: '`friend` y `workouts`'
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 friend: { type: object, properties: { _id: { type: string }, name: { type: string } } }
+ *                 workouts: { type: array, items: { $ref: '#/components/schemas/WorkoutPopulated' } }
+ *       400: { $ref: '#/components/responses/BadRequest' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ */
+router.get('/:friendId/workouts', ValidateId('friendId'), controller.listFriendWorkouts);
+
+/**
+ * @openapi
+ * /users/me/friends/{friendId}/workouts/{workoutId}/copy:
+ *   post:
+ *     tags: [My friends]
+ *     summary: Copia una rutina de una amiga a mis rutinas
+ *     description: >
+ *       Crea una rutina nueva que es del usuario de la sesión, con el nombre, la descripción y los ejercicios de la
+ *       original, y sin días. Si ya tiene una con ese nombre, la copia se llama «nombre (2)», «nombre (3)»...
+ *       Los ejercicios propios de la amiga se guardan también como ejercicios míos (si ya tengo uno con ese
+ *       nombre, se usa el mío). La copia es independiente: cambiar o borrar la original no la modifica.
+ *       Si no son amigas, o la rutina no es suya o no existe, responde 404.
+ *     parameters:
+ *       - in: path
+ *         name: friendId
+ *         required: true
+ *         schema: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+ *       - in: path
+ *         name: workoutId
+ *         required: true
+ *         schema: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+ *     responses:
+ *       201: { $ref: '#/components/responses/WorkoutOne' }
+ *       400: { $ref: '#/components/responses/BadRequest' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ *       409: { $ref: '#/components/responses/Conflict' }
+ */
+router.post('/:friendId/workouts/:workoutId/copy', ValidateId('friendId'), ValidateId('workoutId'), controller.copyFriendWorkout);
+
+/**
+ * @openapi
  * /users/me/friends/{friendId}:
  *   delete:
  *     tags: [My friends]

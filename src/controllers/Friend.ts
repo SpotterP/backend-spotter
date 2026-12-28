@@ -2,6 +2,7 @@ import { NextFunction, Request, Response } from 'express';
 import FriendshipService from '../services/FriendshipService';
 import ProgressService from '../services/ProgressService';
 import FriendSessionService from '../services/FriendSessionService';
+import FriendWorkoutService from '../services/FriendWorkoutService';
 
 // Controladores de los amigos del propio usuario (/users/me/friends).
 // El usuario siempre es el del token (req.user.id), nunca un dato que llegue en la peticion.
@@ -126,4 +127,22 @@ const readFriendPhoto = async (req: Request<{ friendId: string; sessionId: strin
     }
 };
 
-export default { sendRequest, acceptRequest, deleteRequest, listFriends, removeFriend, compareWithFriend, listFriendSessions, getFriendSession, readFriendPhoto };
+const listFriendWorkouts = async (req: Request<{ friendId: string }>, res: Response, next: NextFunction) => {
+    try {
+        res.status(200).json(await FriendWorkoutService.listWorkouts(req.user!.id, req.params.friendId));
+    } catch (error) {
+        next(error);
+    }
+};
+
+const copyFriendWorkout = async (req: Request<{ friendId: string; workoutId: string }>, res: Response, next: NextFunction) => {
+    try {
+        const workout = await FriendWorkoutService.copyWorkout(req.user!.id, req.params.friendId, req.params.workoutId);
+
+        res.status(201).json({ workout });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export default { sendRequest, acceptRequest, deleteRequest, listFriends, removeFriend, compareWithFriend, listFriendSessions, getFriendSession, readFriendPhoto, listFriendWorkouts, copyFriendWorkout };
