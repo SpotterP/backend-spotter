@@ -1,4 +1,5 @@
 import { NextFunction, Request, Response } from 'express';
+import ExercisePhotoService from '../services/ExercisePhotoService';
 import ExerciseService from '../services/ExerciseService';
 
 const listMyExercises = async (req: Request, res: Response, next: NextFunction) => {
@@ -19,4 +20,14 @@ const createMyExercise = async (req: Request, res: Response, next: NextFunction)
     }
 };
 
-export default { listMyExercises, createMyExercise };
+// Propone ejercicios a partir de una foto, sin guardar nada (ni la foto)
+const suggestFromPhoto = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const result = await ExercisePhotoService.suggestExercisesFromPhoto(req.file!);
+        res.status(200).json(result);
+    } catch (error) {
+        next(error);
+    }
+};
+
+export default { listMyExercises, createMyExercise, suggestFromPhoto };
