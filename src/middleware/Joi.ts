@@ -434,6 +434,17 @@ export const Schemas = {
         })
     },
 
+    // Señales del dia para la readiness: al menos una de sueño, HRV o animo
+    readinessSignal: {
+        save: Joi.object({
+            sleepHours: Joi.number().min(0).max(24).example(7),
+            hrvMs: Joi.number().min(0).max(500).example(62),
+            mood: Joi.number().integer().min(1).max(5).example(4),
+            source: Joi.string().valid('HEALTH_CONNECT', 'APPLE_HEALTH', 'MANUAL').example('MANUAL'),
+            date: Joi.string().custom(validDay).example('2026-12-28')
+        }).or('sleepHours', 'hrvMs', 'mood')
+    },
+
     // Pulsaciones: entero de 30 a 220
     heartRate: {
         create: Joi.object({

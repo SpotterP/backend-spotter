@@ -26,6 +26,7 @@ const { swagger: sessionInput } = j2s(Schemas.session.create);
 const { swagger: mealInput } = j2s(Schemas.meal.create);
 const { swagger: bodyWeightInput } = j2s(Schemas.bodyWeight.create);
 const { swagger: heartRateInput } = j2s(Schemas.heartRate.create);
+const { swagger: readinessSignalInput } = j2s(Schemas.readinessSignal.save);
 const { swagger: bodyMeasurementInput } = j2s(Schemas.bodyMeasurement.create);
 const { swagger: sessionPhotoUpdate } = j2s(Schemas.sessionPhoto.update);
 const { swagger: friendInput } = j2s(Schemas.friend.create);
@@ -201,6 +202,22 @@ const bodyWeightSchema = {
     }
 };
 
+// Las señales de un dia para la readiness: solo salen los datos que la persona compartio
+const readinessSignalSchema = {
+    type: 'object',
+    properties: {
+        _id: storedFields._id,
+        createdAt: storedFields.createdAt,
+        updatedAt: storedFields.updatedAt,
+        owner: { type: 'string', example: '6ab3f2fe9c500204a7d5f8a2' },
+        date: { type: 'string', example: '2026-12-28' },
+        sleepHours: { type: 'number', example: 7 },
+        hrvMs: { type: 'number', example: 62 },
+        mood: { type: 'integer', example: 4 },
+        source: { type: 'string', enum: ['HEALTH_CONNECT', 'APPLE_HEALTH', 'MANUAL'], example: 'MANUAL' }
+    }
+};
+
 // Unas medidas apuntadas: solo salen las que se rellenaron
 const bodyMeasurementSchema = {
     type: 'object',
@@ -299,6 +316,18 @@ const userExample = {
     deletedAt: null
 };
 
+const readinessSignalExample = {
+    _id: '6ab3f2fe9c500204a7d5f8c9',
+    owner: '6ab3f2fe9c500204a7d5f8a2',
+    date: '2026-12-28',
+    sleepHours: 7,
+    hrvMs: 62,
+    mood: 4,
+    source: 'MANUAL',
+    createdAt: '2026-12-28T07:30:00.000Z',
+    updatedAt: '2026-12-28T07:30:00.000Z'
+};
+
 const bodyWeightExample = {
     _id: '6ab3f2fe9c500204a7d5f8c4',
     owner: '6ab3f2fe9c500204a7d5f8a2',
@@ -333,6 +362,7 @@ const swaggerDocument = swaggerJsdoc({
             { name: 'Foods', description: 'Catálogo de alimentos con sus calorías por 100 g' },
             { name: 'My meals', description: 'Comidas que apunta el propio usuario, con sus calorías' },
             { name: 'My body weight', description: 'Peso corporal que apunta el propio usuario' },
+            { name: 'My readiness', description: 'Señales diarias de sueño, HRV y ánimo que comparte el propio usuario' },
             { name: 'My body measurements', description: 'Medidas corporales que apunta el propio usuario' },
             { name: 'My progress photos', description: 'Fotos de progreso del propio usuario, privadas' },
             { name: 'My workouts', description: 'Rutinas del propio usuario: crea, ve y toca solo las suyas' }
@@ -372,6 +402,8 @@ const swaggerDocument = swaggerJsdoc({
                 FriendInput: friendInput,
                 BodyWeight: bodyWeightSchema,
                 HeartRateInput: heartRateInput,
+                ReadinessSignalInput: readinessSignalInput,
+                ReadinessSignal: readinessSignalSchema,
                 HeartRate: {
                     type: 'object',
                     properties: {
@@ -417,6 +449,11 @@ const swaggerDocument = swaggerJsdoc({
                     'El peso apuntado, con su día',
                     { type: 'object', properties: { bodyWeight: bodyWeightSchema } },
                     { bodyWeight: bodyWeightExample }
+                ),
+                ReadinessSignalOne: okResponse(
+                    'Las señales del día, con sus datos y su fuente',
+                    { type: 'object', properties: { signal: readinessSignalSchema } },
+                    { signal: readinessSignalExample }
                 ),
                 NotFound: errorResponse('No existe ningún recurso con ese id', 'not found'),
                 Conflict: errorResponse('Ya existe otro recurso con ese email o ese nombre', 'name ya existe'),

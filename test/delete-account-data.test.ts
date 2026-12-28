@@ -121,6 +121,7 @@ const llenarDeDatos = async (user: Json) => {
     await insertRawDocument(server.mongoUrl, 'bodyweights', { owner, weightKg: 60, date: '2026-12-01' });
     await insertRawDocument(server.mongoUrl, 'bodymeasurements', { owner, date: '2026-12-01', waistCm: 70 });
     await insertRawDocument(server.mongoUrl, 'heartrates', { owner, bpm: 62, date: '2026-12-01' });
+    await insertRawDocument(server.mongoUrl, 'readinesssignals', { owner, date: '2026-12-01', sleepHours: 7, source: 'MANUAL' });
     await insertMeal(user);
 
     return archivos;
@@ -136,6 +137,7 @@ const registrosDe = async (user: Json) => {
         weights: await countRawDocuments(server.mongoUrl, 'bodyweights', { owner: id }),
         measurements: await countRawDocuments(server.mongoUrl, 'bodymeasurements', { owner: id }),
         heartRates: await countRawDocuments(server.mongoUrl, 'heartrates', { owner: id }),
+        readiness: await countRawDocuments(server.mongoUrl, 'readinesssignals', { owner: id }),
         meals: await countRawDocuments(server.mongoUrl, 'meals', { user: id }),
         progress: await countRawDocuments(server.mongoUrl, 'progressphotos', { owner: id }),
         friendships: await countRawDocuments(server.mongoUrl, 'friendships', { $or: [{ requester: id }, { recipient: id }] })
@@ -149,7 +151,7 @@ const hacerseAmigas = async (a: Json, b: Json) => {
     assert.equal((await call(server.baseUrl, 'POST', `/users/me/friends/${solicitud.body.friendship._id}/accept`, b.token)).status, 200);
 };
 
-const NADA = { workouts: 0, sessions: 0, weights: 0, measurements: 0, heartRates: 0, meals: 0, progress: 0, friendships: 0 };
+const NADA = { workouts: 0, sessions: 0, weights: 0, measurements: 0, heartRates: 0, readiness: 0, meals: 0, progress: 0, friendships: 0 };
 
 before(async () => {
     double = await startS3Double();
@@ -286,7 +288,7 @@ describe('El borrado definitivo de un ADMIN borra también los datos y las fotos
         assert.deepEqual(await registrosDe(irene), NADA, 'quedaron registros de Irene');
         assert.deepEqual(archivosIrene.filter((nombre) => double.object(nombre) !== undefined), [], 'quedaron archivos de Irene');
 
-        assert.deepEqual(await registrosDe(olga), { workouts: 1, sessions: 1, weights: 1, measurements: 1, heartRates: 1, meals: 1, progress: 1, friendships: 0 }, 'se tocaron los registros de Olga');
+        assert.deepEqual(await registrosDe(olga), { workouts: 1, sessions: 1, weights: 1, measurements: 1, heartRates: 1, readiness: 1, meals: 1, progress: 1, friendships: 0 }, 'se tocaron los registros de Olga');
         assert.deepEqual(archivosOlga.filter((nombre) => double.object(nombre) === undefined), [], 'se borraron archivos de Olga');
 
         // Un id que no existe sigue respondiendo 404
@@ -313,7 +315,7 @@ describe('El borrado definitivo de un ADMIN borra también los datos y las fotos
         assert.deepEqual(await registrosDe(quima), NADA, 'quedaron registros de Quima');
         assert.deepEqual(archivos.filter((nombre) => double.object(nombre) !== undefined), [], 'quedaron archivos de Paula o Quima');
 
-        assert.deepEqual(await registrosDe(rosa), { workouts: 1, sessions: 1, weights: 1, measurements: 1, heartRates: 1, meals: 1, progress: 1, friendships: 0 }, 'se tocaron los registros de Rosa');
+        assert.deepEqual(await registrosDe(rosa), { workouts: 1, sessions: 1, weights: 1, measurements: 1, heartRates: 1, readiness: 1, meals: 1, progress: 1, friendships: 0 }, 'se tocaron los registros de Rosa');
         assert.deepEqual(archivosRosa.filter((nombre) => double.object(nombre) === undefined), [], 'se borraron archivos de Rosa');
     });
 });
