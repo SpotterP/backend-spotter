@@ -267,6 +267,7 @@ src/
   socket.ts        Socket.IO: crea el servidor de sockets, una sala por usuario y emitToUser()
   seed.ts          Script que llena la base de datos con los datos de ejemplo
   migrate-roles.ts Script de una sola vez: pasa los roles antiguos (admin, user) a ADMIN y USER
+  migrate-food-macros.ts Script de una sola vez: rellena la proteina, los hidratos y las grasas que les faltan a los alimentos del catalogo antiguo
   seed-data.ts     Los datos de ejemplo: usuarios, ejercicios y rutinas
   config/
     config.ts        Lee las variables de entorno y las reúne en un objeto config
