@@ -69,19 +69,22 @@ const login = async (req: Request, res: Response, next: NextFunction) => {
     }
 };
 
-// Función para iniciar sesión con Google
-const googleLogin = async (req: Request, res: Response, next: NextFunction) => {
+// Función para iniciar sesión con Keycloak (IAM): el cliente manda el access token que Keycloak le da
+const keycloakLogin = async (req: Request, res: Response, next: NextFunction) => {
     try {
-        const result = await AuthService.googleLogin(req.body.idToken);
+        const result = await AuthService.keycloakLogin(req.body.accessToken);
 
         if (result === 'NOT_CONFIGURED') {
-            // 503: el servidor no tiene el client ID de Google en su .env
-            res.status(503).json({ message: 'Entrar con Google no está configurado' });
+            // 503: el servidor no tiene la direccion de Keycloak en su .env
+            res.status(503).json({ message: 'El inicio de sesión con Keycloak no está configurado' });
+        } else if (result === 'UNAVAILABLE') {
+            // 503: Keycloak no contesta (esta caido o la URL no llega)
+            res.status(503).json({ message: 'El servicio de identidades no responde. Vuelve a probar en unos minutos' });
         } else if (result) {
             // Devolvemos la sesión igual que en el login normal
             sendSession(req, res, result);
         } else {
-            res.status(401).json({ message: 'La cuenta de Google no es válida' });
+            res.status(401).json({ message: 'El token de Keycloak no es válido' });
         }
     } catch (error) {
         next(error);
@@ -197,4 +200,4 @@ const resetPassword = async (req: Request, res: Response, next: NextFunction) =>
     }
 };
 
-export default { register, login, googleLogin, adminLogin, refresh, logout, forgotPassword, resetPassword };
+export default { register, login, keycloakLogin, adminLogin, refresh, logout, forgotPassword, resetPassword };
