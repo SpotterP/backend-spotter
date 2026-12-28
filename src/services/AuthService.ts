@@ -32,10 +32,22 @@ export const signRefreshToken = (user: IUserModel) => {
 
 // Registra un usuario nuevo. Siempre se crea con el rol user (el valor por defecto del modelo).
 // Si el email ya existe, MongoDB lanza un error 11000 y el ErrorHandler responde 409.
-export const register = (data: Pick<IUser, 'name' | 'email' | 'password'>) => {
-    const user = new User({ name: data.name, email: data.email, password: data.password });
+// Si dos personas con el mismo nombre se registran a la vez, las dos pueden elegir el mismo
+// nombre de usuario libre y una choca al guardar: en ese caso se vuelve a intentar con otro.
+export const register = async (data: Pick<IUser, 'name' | 'email' | 'password'>) => {
+    for (let intento = 1; ; intento++) {
+        try {
+            return await new User({ name: data.name, email: data.email, password: data.password }).save();
+        } catch (error) {
+            const duplicado = error as { code?: number; keyPattern?: Record<string, unknown> };
+            const esUsername = duplicado.code === 11000 && duplicado.keyPattern?.username;
 
-    return user.save();
+            // Si choca el email, o se acaban los intentos, el error sigue su camino (409)
+            if (!esUsername || intento >= 10) {
+                throw error;
+            }
+        }
+    }
 };
 
 // Comprueba el email y la contraseña. Si son correctos devuelve los dos tokens y el usuario;
