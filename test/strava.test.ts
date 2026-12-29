@@ -18,7 +18,9 @@ import { findRawDocuments, insertRawDocument, setUserRole, startTestServer, Test
 // Los tokens de Strava solo viven en el servidor: la API nunca los devuelve.
 //
 // Strava se simula con un servidor HTTP local: se levanta en el puerto del test y la API se
-// arranca apontandola (STRAVA_API_URL y STRAVA_OAUTH_URL).
+// arranca apontandola (STRAVA_API_URL y STRAVA_OAUTH_URL). Es tan estricta como la de verdad
+// (https://developers.strava.com/docs/reference/): solo tiene las rutas que existen, rechaza los
+// campos que no conoce y exige los obligatorios.
 
 type Json = Record<string, any>;
 
@@ -26,7 +28,11 @@ type Json = Record<string, any>;
 type StravaRequest = { method: string; url: URL; headers: http.IncomingHttpHeaders; body: string };
 
 // Respuesta que el mock de Strava debe dar a la siguiente peticion
-type StravaReply = { status?: number; body?: Json; raw?: string };
+// (con created, la actividad se crea aunque la respuesta sea un error: la respuesta se perdio)
+type StravaReply = { status?: number; body?: Json; raw?: string; created?: boolean };
+
+// Una actividad creada en el mock, con el token de quien la creo
+type StravaActivity = { id: number; token: string; name: string; elapsed_time: number; start_date_local: string };
 
 interface StravaMock {
     url: string;
@@ -46,6 +52,19 @@ let tokenHang = false;
 let activityReply: StravaReply | null = null;
 // Si es mayor que 0, cada POST de activity tarda esos milisegundos (para que dos peticiones se solapen)
 let activityDelayMs = 0;
+// Si se pone, leer las actividades responde 401, como cuando no se da el permiso activity:read
+let readDenied = false;
+// Las actividades que hay en el mock
+const activities: StravaActivity[] = [];
+
+// Campos de POST /activities segun la documentacion, y los que son obligatorios
+const ACTIVITY_FIELDS = ['name', 'type', 'sport_type', 'start_date_local', 'elapsed_time', 'description', 'distance', 'trainer', 'commute', 'visibility'];
+const REQUIRED_FIELDS = ['name', 'sport_type', 'start_date_local', 'elapsed_time'];
+
+const form = (request: StravaRequest) => Object.fromEntries(new URLSearchParams(request.body)) as Record<string, string>;
+
+// La hora con la que llega a Strava un entreno de diciembre (en España, una hora mas que en UTC)
+const horaLocal = (iso: string) => new Date(Date.parse(iso) + 3_600_000).toISOString().slice(0, 19);
 
 let server: TestServer;
 let bench: string; // un ejercicio del catalogo para poder guardar entrenamientos por HTTP
@@ -113,7 +132,7 @@ const startStravaMock = async (): Promise<StravaMock> => {
 
             // El codigo invalido de ese test se rechaza siempre; el resto de codigos valen.
             // Se mira el cuerpo ANTES de responder, para no perder la respuesta en camino
-            const requested = raw ? (JSON.parse(raw) as { code?: string }).code : undefined;
+            const requested = form(request).code;
 
             if (requested === 'codigo-malo') {
                 res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -128,6 +147,8 @@ const startStravaMock = async (): Promise<StravaMock> => {
                     access_token: `access-${tokenRequests.length}`,
                     refresh_token: `refresh-${tokenRequests.length}`,
                     expires_at: Math.floor(Date.now() / 1000) + 3600,
+                    // Con este codigo, la persona ha desmarcado el permiso para subir actividades
+                    scope: requested === 'codigo-sin-permiso' ? 'read' : 'read,activity:write,activity:read',
                     athlete: { id: 2659941, firstname: 'Marta', lastname: 'Robles' }
                 })
             );
@@ -142,8 +163,31 @@ const startStravaMock = async (): Promise<StravaMock> => {
                 await new Promise((resolve) => setTimeout(resolve, activityDelayMs));
             }
 
+            const fields = form(request);
+            const wrong = [...Object.keys(fields).filter((key) => !ACTIVITY_FIELDS.includes(key)), ...REQUIRED_FIELDS.filter((key) => !fields[key])];
+
+            if (wrong.length > 0) {
+                res.writeHead(400, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ message: 'Bad Request', errors: wrong.map((field) => ({ resource: 'Activity', field, code: 'invalid' })) }));
+
+                return;
+            }
+
             const reply = activityReply;
             activityReply = null;
+
+            const activity = {
+                id: 9001 + activities.length,
+                token: req.headers.authorization ?? '',
+                name: fields.name,
+                elapsed_time: Number(fields.elapsed_time),
+                // Strava devuelve la hora local con una Z al final
+                start_date_local: `${fields.start_date_local}Z`
+            };
+
+            if (!reply || reply.created) {
+                activities.push(activity);
+            }
 
             if (reply && reply.status !== 201) {
                 res.writeHead(reply.status ?? 500, { 'Content-Type': 'application/json' });
@@ -153,7 +197,16 @@ const startStravaMock = async (): Promise<StravaMock> => {
             }
 
             res.writeHead(201, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ id: 9000 + apiRequests.filter((r) => r.method === 'POST' && r.url.pathname === '/activities').length, success: true }));
+            res.end(JSON.stringify(activity));
+
+            return;
+        }
+
+        if (req.method === 'GET' && url.pathname === '/athlete/activities') {
+            const mine = activities.filter(({ token }) => token === req.headers.authorization);
+
+            res.writeHead(readDenied ? 401 : 200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify(readDenied ? { message: 'Authorization Error' } : mine));
 
             return;
         }
@@ -165,16 +218,9 @@ const startStravaMock = async (): Promise<StravaMock> => {
             return;
         }
 
-        if (req.method === 'POST' && url.pathname === '/oauth/deauthorize') {
-            res.writeHead(200, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ success: true }));
-
-            return;
-        }
-
-        if (req.method === 'POST' && url.pathname === '/deauthenticate') {
-            res.writeHead(200, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ success: true }));
+        if (req.method === 'POST' && url.pathname === '/oauth/revoke') {
+            res.writeHead(200);
+            res.end();
 
             return;
         }
@@ -265,6 +311,7 @@ describe('GET /users/me/strava', () => {
         assert.equal(reply.body.configured, true);
         assert.equal(reply.body.clientId, 'spotter-test');
         assert.ok(String(reply.body.authorizeUrl).startsWith('https://www.strava.com/oauth/authorize'), `authorizeUrl: ${reply.body.authorizeUrl}`);
+        assert.equal(new URL(reply.body.authorizeUrl).searchParams.get('scope'), 'activity:write,activity:read');
     });
 
     it('despues de conectar dice conectado true con el atleta, y nunca sale ningun token', async () => {
@@ -331,6 +378,19 @@ describe('POST /users/me/strava', () => {
         const tokens = await findRawDocuments(server.mongoUrl, 'stravaconnections', { user: new mongoose.Types.ObjectId(ana.user._id) });
 
         assert.equal(tokens.length, 0, 'un codigo rechazado no debe guardar tokens');
+    });
+
+    it('sin permiso para subir actividades responde 422 y no conecta', async () => {
+        const ana = await createUser('SinPermiso');
+
+        const reply = await call(server.baseUrl, 'POST', '/users/me/strava', ana.token, { code: 'codigo-sin-permiso' });
+
+        assert.equal(reply.status, 422, JSON.stringify(reply.body));
+        assert.equal(reply.body.code, 'STRAVA_SCOPE_MISSING');
+
+        const estado = await call(server.baseUrl, 'GET', '/users/me/strava', ana.token);
+
+        assert.equal(estado.body.connected, false);
     });
 
     it('un codigo valido conecta y guarda los tokens solo en el servidor', async () => {
@@ -420,16 +480,14 @@ describe('POST /users/me/sessions envia el entrenamiento a Strava', () => {
 
         assert.ok(ultimo, 'deberia haberse enviado una actividad a Strava');
 
-        const body = JSON.parse(ultimo.body);
+        const body = form(ultimo);
 
-        assert.equal(body.type, 'WeightTraining');
-        assert.equal(body.trainer_id, 'spotter-test', 'el cliente se manda como trainer_id para poder encontrar la actividad despues');
-        assert.equal(body.external_id, String(guardado.body.session._id), 'external_id lleva el id del entrenamiento de Spotter, para no duplicar');
-        assert.equal(body.sport_index, 0, '0 es entrenamiento de fuerza en Strava');
+        assert.equal(guardado.body.session.stravaSyncStatus, 'synced', 'Strava deberia aceptar la actividad');
+        assert.equal(body.sport_type, 'WeightTraining');
         assert.equal(body.name, 'Entrenamiento de Spotter');
         assert.ok(String(body.description).includes('Press banca'), `la descripcion lleva los ejercicios: ${body.description}`);
-        assert.equal(body.elapsed_time, 3600, 'un entreno de una hora son 3600 segundos');
-        assert.ok(body.start_date_local.startsWith('2026-12-20'), `la fecha deberia ser la del entreno: ${body.start_date_local}`);
+        assert.equal(body.elapsed_time, '3600', 'un entreno de una hora son 3600 segundos');
+        assert.equal(body.start_date_local, '2026-12-20T11:00:00', 'las 10:00 UTC son las 11:00 en España');
     });
 
     it('el estado del entrenamiento lleva la sincronizacion con Strava', async () => {
@@ -492,15 +550,12 @@ describe('POST /users/me/sessions envia el entrenamiento a Strava', () => {
         assert.equal(segundo.body.session.stravaSyncStatus, 'synced');
 
         const enviados = strava.apiRequests.filter((r) => r.method === 'POST' && r.url.pathname === '/activities');
-        const externalIds = enviados.map((r) => JSON.parse(r.body).external_id);
 
-        try {
-            assert.ok(externalIds.includes(String(primero.body.session._id)), 'el pendiente deberia reintentarse al guardar otro entreno');
-            assert.ok(externalIds.includes(String(segundo.body.session._id)), 'el nuevo entreno deberia enviarse');
-            assert.equal(new Set(externalIds).size, externalIds.length, 'nunca se duplica una actividad');
-        } catch (error) {
-            throw error;
-        }
+        assert.deepEqual(
+            enviados.map((r) => form(r).start_date_local),
+            [horaLocal('2026-12-21T10:00:00.000Z'), horaLocal('2026-12-22T10:00:00.000Z')],
+            'se manda el pendiente y el nuevo, cada uno una vez'
+        );
 
         // El primero pasa a sincronizado
         const leido = await call(server.baseUrl, 'GET', `/users/me/sessions/${primero.body.session._id}`, ana.token);
@@ -563,29 +618,91 @@ describe('POST /users/me/sessions envia el entrenamiento a Strava', () => {
         assert.equal(tokens.length, 0, 'al borrar la cuenta deberian desaparecer sus tokens de Strava');
     });
 
-    it('los entrenamientos creados por la puerta de atras sin id externo se mandan con su id de base', async () => {
-        // Un entrenamiento que se guardo por la puerta de atras (sin pasar por la sincronizacion):
-        // se manda con el id del documento como external_id
-        const ana = await createUser('PuertaDeAtras');
+    it('si Strava la creo pero la respuesta se perdio, se encuentra y no se duplica', async () => {
+        const ana = await createUser('RespuestaPerdida');
+
+        await conectar(ana);
+
+        activityReply = { status: 500, created: true };
+
+        const primero = await saveSession(ana, '2026-12-10T10:00:00.000Z');
+
+        assert.equal(primero.body.session.stravaSyncStatus, 'pending');
+
+        const desde = strava.apiRequests.length;
+
+        await saveSession(ana, '2026-12-11T10:00:00.000Z');
+
+        assert.deepEqual(enviadosDesde(desde), [horaLocal('2026-12-11T10:00:00.000Z')], 'el que ya estaba en Strava no se manda otra vez');
+
+        const leido = await call(server.baseUrl, 'GET', `/users/me/sessions/${primero.body.session._id}`, ana.token);
+
+        assert.equal(leido.body.session.stravaSyncStatus, 'synced');
+        assert.ok(leido.body.session.stravaActivityId, 'se queda con el id de la actividad que ya existia');
+        assert.equal(leido.body.session.stravaAttemptAt, undefined, 'el intento es interno y no sale en la API');
+    });
+
+    it('sin permiso para leer actividades, un envio sin confirmar no se repite', async () => {
+        const ana = await createUser('SinLectura');
+
+        await conectar(ana);
+
+        activityReply = { status: 500, created: true };
+
+        const primero = await saveSession(ana, '2026-12-12T10:00:00.000Z');
+        const desde = strava.apiRequests.length;
+
+        readDenied = true;
+
+        try {
+            await saveSession(ana, '2026-12-13T10:00:00.000Z');
+        } finally {
+            readDenied = false;
+        }
+
+        assert.deepEqual(enviadosDesde(desde), [horaLocal('2026-12-13T10:00:00.000Z')]);
+
+        const leido = await call(server.baseUrl, 'GET', `/users/me/sessions/${primero.body.session._id}`, ana.token);
+
+        assert.equal(leido.body.session.stravaSyncStatus, 'pending');
+    });
+
+    it('si Strava rechaza el envio (4xx), se repite sin buscar antes', async () => {
+        const ana = await createUser('Rechazado');
+
+        await conectar(ana);
+
+        activityReply = { status: 429, body: { message: 'Rate Limit Exceeded' } };
+
+        await saveSession(ana, '2026-12-14T10:00:00.000Z');
+
+        const desde = strava.apiRequests.length;
+
+        await saveSession(ana, '2026-12-15T10:00:00.000Z');
+
+        assert.deepEqual(enviadosDesde(desde), [horaLocal('2026-12-14T10:00:00.000Z'), horaLocal('2026-12-15T10:00:00.000Z')]);
+        assert.ok(!strava.apiRequests.slice(desde).some((r) => r.url.pathname === '/athlete/activities'), 'no hace falta buscar: seguro que no se creo');
+    });
+
+    it('un envio que se quedo a medias (la API se reinicio) se recupera', async () => {
+        const ana = await createUser('AMedias');
 
         await conectar(ana);
 
         const sessionId = await insertRawDocument(server.mongoUrl, 'workoutsessions', {
             user: new mongoose.Types.ObjectId(ana.user._id),
-            startedAt: new Date('2026-12-23T10:00:00.000Z'),
-            finishedAt: new Date('2026-12-23T11:00:00.000Z'),
+            startedAt: new Date('2026-12-16T10:00:00.000Z'),
+            finishedAt: new Date('2026-12-16T11:00:00.000Z'),
             exercises: [{ exercise: new mongoose.Types.ObjectId(bench), sets: [{ reps: 8, weight: 40 }] }],
-            stravaSyncStatus: 'pending'
+            stravaSyncStatus: 'syncing',
+            stravaAttemptAt: new Date(Date.now() - 10 * 60_000)
         });
 
-        const guardado = await saveSession(ana, '2026-12-24T10:00:00.000Z');
+        await saveSession(ana, '2026-12-17T10:00:00.000Z');
 
-        assert.equal(guardado.status, 201);
+        const leido = await call(server.baseUrl, 'GET', `/users/me/sessions/${sessionId}`, ana.token);
 
-        const enviados = strava.apiRequests.filter((r) => r.method === 'POST' && r.url.pathname === '/activities');
-        const externalIds = enviados.map((r) => JSON.parse(r.body).external_id);
-
-        assert.ok(externalIds.includes(sessionId), 'el entrenamiento pendiente deberia haberse mandado con su id de base');
+        assert.equal(leido.body.session.stravaSyncStatus, 'synced');
     });
 });
 
@@ -604,12 +721,12 @@ const crearUsuarioEn = async (baseUrl: string, name: string): Promise<Json> => {
     return logged.body as Json;
 };
 
-// Los external_id de las actividades que el mock de Strava ha recibido desde la posicion 'desde'
+// Las horas de inicio de las actividades que el mock de Strava ha recibido desde la posicion 'desde'
 const enviadosDesde = (desde: number): string[] =>
     strava.apiRequests
         .slice(desde)
         .filter((r) => r.method === 'POST' && r.url.pathname === '/activities')
-        .map((r) => JSON.parse(r.body).external_id as string);
+        .map((r) => form(r).start_date_local);
 
 describe('OAuth de Strava: url por defecto y desconexion', () => {
     it('la url por defecto del token es exactamente https://www.strava.com/oauth/token (sin /oauth/token/oauth/token)', () => {
@@ -641,7 +758,7 @@ strava.connect('64b000000000000000000000', 'codigo-cualquiera').catch(() => unde
         assert.deepEqual(llamadas, ['https://www.strava.com/oauth/token']);
     });
 
-    it('desconectar avisa a Strava en /oauth/deauthorize y no en /deauthenticate', async () => {
+    it('desconectar revoca la autorizacion en /oauth/revoke con el refresh token', async () => {
         const ana = await createUser('Deauthorize');
 
         await conectar(ana);
@@ -653,8 +770,9 @@ strava.connect('64b000000000000000000000', 'codigo-cualquiera').catch(() => unde
 
         const nuevas = strava.apiRequests.slice(antes);
 
-        assert.ok(nuevas.some((r) => r.method === 'POST' && r.url.pathname === '/oauth/deauthorize'), `deberia llamar a /oauth/deauthorize: ${JSON.stringify(nuevas.map((r) => r.url.pathname))}`);
-        assert.ok(!nuevas.some((r) => r.url.pathname === '/deauthenticate'), 'no deberia llamar a /deauthenticate');
+        assert.deepEqual(nuevas.map((r) => `${r.method} ${r.url.pathname}`), ['POST /oauth/revoke']);
+        assert.ok(form(nuevas[0]).token.startsWith('refresh-'), 'el refresh token no caduca como el de acceso');
+        assert.equal(nuevas[0].headers.authorization, `Basic ${Buffer.from('spotter-test:secreto-test').toString('base64')}`);
     });
 });
 
@@ -680,7 +798,7 @@ describe('OAuth de Strava con la url completa del token en STRAVA_OAUTH_URL', ()
         assert.equal(strava.tokenRequests[strava.tokenRequests.length - 1].url.pathname, '/oauth/token');
     });
 
-    it('desconectar avisa a /oauth/deauthorize aunque la url configurada sea la del token', async () => {
+    it('desconectar avisa a /oauth/revoke aunque la url configurada sea la del token', async () => {
         const ana = await crearUsuarioEn(completo.baseUrl, 'DeauthCompleto');
 
         await call(completo.baseUrl, 'POST', '/users/me/strava', ana.token, { code: 'codigo-valido' });
@@ -692,7 +810,7 @@ describe('OAuth de Strava con la url completa del token en STRAVA_OAUTH_URL', ()
 
         const rutas = strava.apiRequests.slice(antes).map((r) => r.url.pathname);
 
-        assert.deepEqual(rutas, ['/oauth/deauthorize']);
+        assert.deepEqual(rutas, ['/oauth/revoke']);
     });
 });
 
@@ -716,8 +834,8 @@ describe('sincronizacion con Strava: estado al conectar y desconectar, y carrera
 
         const ids = enviadosDesde(0);
 
-        assert.ok(!ids.includes(String(sinConectar.body.session._id)), `el entreno guardado sin conectar no debe mandarse: ${JSON.stringify(ids)}`);
-        assert.deepEqual(ids, [String(nuevo.body.session._id)]);
+        assert.ok(!ids.includes(horaLocal('2026-12-28T10:00:00.000Z')), `el entreno guardado sin conectar no debe mandarse: ${JSON.stringify(ids)}`);
+        assert.deepEqual(ids, [horaLocal('2026-12-29T10:00:00.000Z')]);
 
         const leido = await call(server.baseUrl, 'GET', `/users/me/sessions/${sinConectar.body.session._id}`, ana.token);
 
@@ -751,8 +869,8 @@ describe('sincronizacion con Strava: estado al conectar y desconectar, y carrera
 
         const ids = enviadosDesde(0);
 
-        assert.ok(!ids.includes(String(pendiente.body.session._id)), `el pendiente de una conexion anterior no debe mandarse: ${JSON.stringify(ids)}`);
-        assert.ok(ids.includes(String(nuevo.body.session._id)), 'el entreno nuevo si deberia mandarse');
+        assert.ok(!ids.includes(horaLocal('2026-12-28T10:00:00.000Z')), `el pendiente de una conexion anterior no debe mandarse: ${JSON.stringify(ids)}`);
+        assert.ok(ids.includes(horaLocal('2026-12-29T10:00:00.000Z')), 'el entreno nuevo si deberia mandarse');
     });
 
     it('dos entrenamientos guardados a la vez mandan el pendiente como mucho una vez', async () => {
@@ -783,7 +901,7 @@ describe('sincronizacion con Strava: estado al conectar y desconectar, y carrera
         assert.equal(dos[1].status, 201, JSON.stringify(dos[1].body));
 
         const ids = enviadosDesde(0);
-        const veces = ids.filter((id) => id === String(pendiente.body.session._id)).length;
+        const veces = ids.filter((id) => id === horaLocal('2026-12-25T10:00:00.000Z')).length;
 
         assert.equal(veces, 1, `el entreno pendiente se debe mandar una sola vez, y se mando ${veces}: ${JSON.stringify(ids)}`);
         assert.equal(new Set(ids).size, ids.length, `ningun entreno se debe mandar dos veces: ${JSON.stringify(ids)}`);

@@ -132,6 +132,9 @@ export interface IWorkoutSession {
     // con ese id nunca se vuelve a mandar el mismo entrenamiento
     stravaActivityId?: string;
 
+    // Cuando empezo el ultimo envio a Strava del que no sabemos el resultado
+    stravaAttemptAt?: Date;
+
 }
 
 // Esta interfaz junta los datos del entrenamiento con las propiedades de un documento de MongoDB
@@ -177,6 +180,9 @@ const WorkoutSessionSchema: Schema = new Schema(
         // Id de la actividad de Strava que se creo para este entrenamiento. Solo existe si la
         // sincronizacion salio bien
         stravaActivityId: { type: String, trim: true },
+
+        // Cuando empezo el ultimo envio sin confirmar. Si Strava lo rechaza, se quita. Es interno: no sale en la API
+        stravaAttemptAt: { type: Date, select: false },
 
         // Cada ejercicio lleva sus series. _id: false porque no necesitan id propio
         exercises: [
