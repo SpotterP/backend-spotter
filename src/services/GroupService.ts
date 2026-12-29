@@ -39,7 +39,6 @@ export const listGroups = async (userId: string) => {
 
 };
 
-
 export const getGroup = (groupId: string, userId: string) => {
     return Group.findOne({ _id: groupId, members: userId })
         .populate('owner members invited', PERSON)
@@ -93,7 +92,6 @@ export const inviteUser = async (groupId: string, ownerId: string, username: str
 
 };
 
-
 export const acceptInvitation = (groupId: string, userId: string) => {
     return Group.findOneAndUpdate(
         { _id: groupId, invited: userId },
@@ -106,7 +104,6 @@ export const rejectInvitation = (groupId: string, userId: string) => {
     return Group.findOneAndUpdate({ _id: groupId, invited: userId }, { $pull: { invited: userId } }, { new: true });
 };
 
-// TODO: mirar si un miembro normal deberia poder salirse del grupo el solo
 export const removeMember = (groupId: string, ownerId: string, memberId: string) => {
 
     if (memberId === ownerId) {
@@ -131,7 +128,7 @@ export const listMessages = async (groupId: string, userId: string) => {
 
     const messages = await GroupMessage.find({ group: groupId }).sort({ createdAt: -1 }).limit(50).populate('author', PERSON);
 
-    // los pedimos del mas nuevo al mas antiguo para coger los utlimos y luego les damos la vuelta
+    // los pedimos del mas nuevo al mas antiguo para coger los ultimos y luego les damos la vuelta
     return messages.reverse();
 
 };
@@ -155,10 +152,6 @@ export const sendMessage = async (groupId: string, userId: string, text: string)
     return message;
 
 };
-
-
-
-
 
 export const getGroupStats = async (groupId: string, userId: string, days: number) => {
 

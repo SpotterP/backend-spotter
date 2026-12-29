@@ -23,7 +23,6 @@ const listGroups = async (req: Request, res: Response, next: NextFunction) => {
     }
 };
 
-
 const getGroup = async (req: Request<{ groupId: string }>, res: Response, next: NextFunction) => {
     try {
         const group = await GroupService.getGroup(req.params.groupId, req.user!.id);
@@ -103,9 +102,6 @@ const removeMember = async (req: Request<{ groupId: string; memberId: string }>,
         next(error);
     }
 };
-
-
-
 
 const listMessages = async (req: Request<{ groupId: string }>, res: Response, next: NextFunction) => {
     try {

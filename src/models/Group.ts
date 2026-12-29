@@ -19,32 +19,21 @@ export interface IGroup {
 export interface IGroupModel extends IGroup, Document {}
 
 const GroupSchema: Schema = new Schema(
-
     {
-
         name: { type: String, required: true, trim: true },
-
         date: { type: Date },
-
         workout: { type: Schema.Types.ObjectId, ref: 'Workout' },
-
         owner: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-
         members: [{ type: Schema.Types.ObjectId, ref: 'User' }],
-
         invited: [{ type: Schema.Types.ObjectId, ref: 'User' }]
-
     },
-
     {
         timestamps: true,
-
         versionKey: false
     }
-
 );
 
-// los grupos se buscan por sus miembro ypor los invitados
+// los grupos se buscan por sus miembros y por los invitados
 GroupSchema.index({ members: 1 });
 GroupSchema.index({ invited: 1 });
 
