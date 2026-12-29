@@ -873,6 +873,62 @@ describe('sincronizacion con Strava: estado al conectar y desconectar, y carrera
         assert.ok(ids.includes(horaLocal('2026-12-29T10:00:00.000Z')), 'el entreno nuevo si deberia mandarse');
     });
 
+    it('un envio a medias no se manda si se desconecta y se vuelve a conectar', async () => {
+        const ana = await createUser('AMediasDesconectado');
+
+        await conectar(ana);
+
+        const sessionId = await insertRawDocument(server.mongoUrl, 'workoutsessions', {
+            user: new mongoose.Types.ObjectId(ana.user._id),
+            startedAt: new Date('2026-12-18T10:00:00.000Z'),
+            finishedAt: new Date('2026-12-18T11:00:00.000Z'),
+            exercises: [{ exercise: new mongoose.Types.ObjectId(bench), sets: [{ reps: 8, weight: 40 }] }],
+            stravaSyncStatus: 'syncing',
+            stravaAttemptAt: new Date(Date.now() - 10 * 60_000)
+        });
+
+        await call(server.baseUrl, 'DELETE', '/users/me/strava', ana.token);
+        await conectar(ana);
+
+        const desde = strava.apiRequests.length;
+
+        await saveSession(ana, '2026-12-19T10:00:00.000Z');
+
+        assert.deepEqual(enviadosDesde(desde), [horaLocal('2026-12-19T10:00:00.000Z')]);
+
+        const leido = await call(server.baseUrl, 'GET', `/users/me/sessions/${sessionId}`, ana.token);
+
+        assert.equal(leido.body.session.stravaSyncStatus, 'not_applicable');
+    });
+
+    it('si se desconecta mientras se envia y el envio falla, no vuelve a quedar pendiente', async () => {
+        const ana = await createUser('DesconectaEnviando');
+
+        await conectar(ana);
+
+        activityDelayMs = 1_500;
+        activityReply = { status: 500 };
+
+        const desde = strava.apiRequests.length;
+        const guardando = saveSession(ana, '2026-12-18T12:00:00.000Z');
+
+        try {
+            // Se desconecta y se reconecta cuando el envio ya ha salido hacia Strava
+            while (enviadosDesde(desde).length === 0) {
+                await new Promise((resolve) => setTimeout(resolve, 20));
+            }
+
+            await call(server.baseUrl, 'DELETE', '/users/me/strava', ana.token);
+            await conectar(ana);
+        } finally {
+            activityDelayMs = 0;
+        }
+
+        const guardado = await guardando;
+
+        assert.equal(guardado.body.session.stravaSyncStatus, 'not_applicable');
+    });
+
     it('dos entrenamientos guardados a la vez mandan el pendiente como mucho una vez', async () => {
         const ana = await createUser('Carrera');
 

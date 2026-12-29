@@ -168,11 +168,14 @@ export const connect = async (userId: string, code: string) => {
 
 // Desconecta la cuenta: borra los tokens guardados y avisa a Strava de que ya no queramos
 // sus datos (best effort: si Strava falla, los tokens locales ya se han borrado igual).
-// Los entrenamientos que aun estaban pendientes dejan de estarlo: no se mandan al reconectar.
+// Los entrenamientos sin mandar (pendientes o a medias) dejan de estarlo: no se mandan al reconectar.
 export const disconnect = async (userId: string) => {
     const connection = await StravaConnection.findOneAndDelete({ user: userId });
 
-    await WorkoutSession.updateMany({ user: userId, stravaSyncStatus: 'pending' }, { $set: { stravaSyncStatus: 'not_applicable' } });
+    await WorkoutSession.updateMany(
+        { user: userId, stravaSyncStatus: { $in: ['pending', 'syncing'] } },
+        { $set: { stravaSyncStatus: 'not_applicable' }, $unset: { stravaAttemptAt: 1 } }
+    );
 
     if (connection) {
         try {
@@ -400,8 +403,9 @@ const pushClaimed = async (connection: InstanceType<typeof StravaConnection>, se
     // la cuenta ya no este conectada (en ese caso no se manda nunca)
     const stillConnected = Boolean(await StravaConnection.exists({ user: session.user }));
 
+    // Si ya no esta en 'syncing' es que se desconecto mientras se enviaba: no se vuelve a poner pendiente
     await WorkoutSession.updateOne(
-        { _id: sessionId },
+        { _id: sessionId, stravaSyncStatus: 'syncing' },
         {
             $set: { stravaSyncStatus: stillConnected ? 'pending' : 'not_applicable' },
             // Solo se olvida el intento si Strava lo rechazo: asi el siguiente se manda sin buscar antes
