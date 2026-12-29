@@ -104,7 +104,10 @@ describe('nombres repetidos', () => {
     });
 
     it('al arrancar quita el índice antiguo de una base que ya existía', async () => {
-        const mongoUrl = `${server.mongoUrl}_antigua`;
+        // La direccion puede llevar opciones detras (?authSource=...): se cambia solo el nombre de la base
+        const oldUrl = new URL(server.mongoUrl);
+        oldUrl.pathname += '_antigua';
+        const mongoUrl = oldUrl.toString();
         const connection = await mongoose.createConnection(mongoUrl).asPromise();
         let oldServer: TestServer | undefined;
         try {
@@ -122,6 +125,7 @@ describe('nombres repetidos', () => {
             assert.equal((await call(oldServer.baseUrl, 'POST', '/users/me/exercises', laura.token, squat)).status, 201);
         } finally {
             await oldServer?.close();
+            await connection.dropDatabase();
             await connection.close();
         }
     });

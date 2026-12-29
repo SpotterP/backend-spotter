@@ -1,12 +1,15 @@
 import { ChildProcess, spawn } from 'child_process';
+import { randomBytes } from 'crypto';
+import fs from 'fs';
 import net from 'net';
 import path from 'path';
 
+import dotenv from 'dotenv';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import mongoose from 'mongoose';
 
-// Levanta una API de verdad para los tests: un Mongo propio en memoria y el servidor arrancado
-// con tsx en un puerto libre. Los tests hablan por HTTP y no importan nada de src/, porque lo
+// Levanta una API de verdad para los tests: una base vacia (en memoria, o en el Mongo de TEST_MONGO_URL)
+// y el servidor arrancado con tsx en un puerto libre. Los tests hablan por HTTP y no importan nada de src/, porque lo
 // que se rompe en produccion es el contrato HTTP, no las funciones internas.
 //
 // El codigo de la aplicacion no se toca: el servidor es el mismo que se despliega, solo que con
@@ -18,11 +21,59 @@ export interface TestServer {
     // Todo lo que la API ha escrito en la consola hasta ahora. Sin servidor de correo, el correo de
     // recuperar la contraseña sale ahi, y los tests lo leen para sacar el enlace
     output: () => string;
-    // Cierra el servidor y el Mongo. Se llama siempre, aunque un test falle
+    // Cierra el servidor y borra su base. Se llama siempre, aunque un test falle
     close: () => Promise<void>;
 }
 
 const projectRoot = path.resolve(__dirname, '..', '..');
+
+// Un Mongo ya instalado para los tests (opcional). Sale del entorno o del .env, y del .env solo se lee esta
+// variable: el resto no debe cambiar lo que prueban los tests.
+const externalMongoUrl = () => {
+    if (process.env.TEST_MONGO_URL !== undefined) {
+        return process.env.TEST_MONGO_URL.trim();
+    }
+
+    const envFile = path.join(projectRoot, '.env');
+
+    return fs.existsSync(envFile) ? (dotenv.parse(fs.readFileSync(envFile)).TEST_MONGO_URL ?? '').trim() : '';
+};
+
+// Prepara una base vacia para una corrida: en el Mongo de TEST_MONGO_URL si lo hay, o en uno en memoria.
+// El nombre lleva una parte aleatoria: los archivos de test corren a la vez y comparten el Mongo externo.
+const createTestDatabase = async () => {
+    const dbName = `spotter_test_${Date.now()}_${randomBytes(4).toString('hex')}`;
+    const external = externalMongoUrl();
+
+    if (!external) {
+        const mongo = await MongoMemoryServer.create();
+
+        return { mongoUrl: `${mongo.getUri()}${dbName}`, cleanUp: async () => void (await mongo.stop()) };
+    }
+
+    const url = new URL(external);
+    // La base de la direccion se ignora siempre: los tests nunca escriben en una base que ya exista
+    url.pathname = `/${dbName}`;
+
+    // Sin authSource, Mongo buscaria el usuario en la base recien inventada
+    if (url.username && !url.searchParams.has('authSource')) {
+        url.searchParams.set('authSource', 'admin');
+    }
+
+    const mongoUrl = url.toString();
+
+    const cleanUp = async () => {
+        const connection = await mongoose.createConnection(mongoUrl).asPromise();
+
+        try {
+            await connection.dropDatabase();
+        } finally {
+            await connection.close();
+        }
+    };
+
+    return { mongoUrl, cleanUp };
+};
 
 // Pide al sistema un puerto libre, para no chocar con el 1337 del desarrollo ni con otra corrida.
 // Queda una carrera minima entre cerrar esta sonda y que el servidor pida el mismo numero:
@@ -68,12 +119,10 @@ const waitForPing = async (baseUrl: string, child: ChildProcess, output: () => s
 
 // Variables de entorno extra para un test concreto (por ejemplo, un limite de intentos pequeño)
 export const startTestServer = async (extraEnv: Record<string, string> = {}): Promise<TestServer> => {
-    const mongo = await MongoMemoryServer.create();
+    // Una base por corrida: nunca se roza la de desarrollo, y dos corridas a la vez no se pisan
+    const { mongoUrl, cleanUp } = await createTestDatabase();
     const port = await freePort();
     const baseUrl = `http://127.0.0.1:${port}`;
-
-    // Una base por corrida: nunca se roza la de desarrollo, y dos corridas a la vez no se pisan
-    const mongoUrl = `${mongo.getUri()}spotter_test_${Date.now()}`;
 
     const child = spawn(process.execPath, ['--import', 'tsx', path.join('src', 'server.ts')], {
         cwd: projectRoot,
@@ -109,7 +158,7 @@ export const startTestServer = async (extraEnv: Record<string, string> = {}): Pr
             await new Promise((resolve) => child.once('exit', resolve));
         }
 
-        await mongo.stop();
+        await cleanUp();
     };
 
     try {
