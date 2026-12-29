@@ -175,6 +175,8 @@ const STRAVA_CLIENT_ID = process.env.STRAVA_CLIENT_ID;
 const STRAVA_CLIENT_SECRET = process.env.STRAVA_CLIENT_SECRET;
 const STRAVA_API_URL = (process.env.STRAVA_API_URL || 'https://www.strava.com/api/v3').replace(/\/+$/, '');
 const STRAVA_OAUTH_URL = (process.env.STRAVA_OAUTH_URL || 'https://www.strava.com/oauth/token').replace(/\/+$/, '');
+// Strava quiere la hora local del entrenamiento, y la API solo guarda fechas en UTC
+const STRAVA_TIMEZONE = process.env.STRAVA_TIMEZONE || 'Europe/Madrid';
 const STRAVA_AUTHORIZE_URL = (process.env.STRAVA_AUTHORIZE_URL || 'https://www.strava.com/oauth/authorize').replace(/\/+$/, '');
 
 export const config = {
@@ -259,6 +261,7 @@ export const config = {
         clientSecret: STRAVA_CLIENT_SECRET,
         apiUrl: STRAVA_API_URL,
         oauthUrl: STRAVA_OAUTH_URL,
-        authorizeUrl: STRAVA_AUTHORIZE_URL
+        authorizeUrl: STRAVA_AUTHORIZE_URL,
+        timezone: STRAVA_TIMEZONE
     }
 };

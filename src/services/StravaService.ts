@@ -13,15 +13,18 @@ import WorkoutSession, { type StravaSyncStatus } from '../models/WorkoutSession'
 //    el entrenamiento se guarda igual (201) y se queda 'pending' para reintentarlo despues.
 //  - Solo entran en la sincronizacion los entrenamientos guardados con Strava conectado. Lo que
 //    se guarda sin conexion queda 'not_applicable' y nunca se manda, ni al conectar despues.
-//  - Nunca se duplica una actividad: cada entrenamiento manda su external_id (su id de Spotter)
-//    y antes de mandar se busca si ya hay una actividad con ese id (o una actividad previa de
-//    Spotter sin id externo, a la que se le pone el id).
+//  - No se duplican actividades. Strava no guarda ningun id nuestro, asi que si un envio se queda
+//    sin respuesta (pudo crearse o no), antes de repetirlo se busca en las actividades de la
+//    persona. Si no se puede mirar, no se repite.
 //  - Un entrenamiento pendiente lo manda una sola peticion a la vez: se 'reclama' con una
 //    escritura atomica de 'pending' a 'syncing' y solo quien gana la escritura lo envia.
 
-// El cliente de la app de Strava viaja como trainer_id: asi podemos encontrar las actividades
-// que mando Spotter entre otras que suba la persona a mano.
-const SPOTTER_TRAINER_ID = config.strava.clientId ?? 'spotter';
+// Nombre de las actividades que crea Spotter. Tambien sirve para reconocerlas al buscarlas
+const ACTIVITY_NAME = 'Entrenamiento de Spotter';
+
+// Permiso para crear actividades (sin el no se puede conectar) y para leerlas (evita duplicados)
+const WRITE_SCOPE = 'activity:write';
+const READ_SCOPE = 'activity:read';
 
 // Tiempo maximo por peticion a Strava: ni un colgajo de Strava puede dejar colgada una peticion
 const STRAVA_TIMEOUT_MS = 10_000;
@@ -29,12 +32,15 @@ const STRAVA_TIMEOUT_MS = 10_000;
 // Cuanto tiempo se le da a un reintento de la sincronizacion antes de dejarlo para la proxima vez
 const SYNC_TIMEOUT_MS = 8_000;
 
+// Un envio que lleva mas de este tiempo en 'syncing' se quedo a medias (por ejemplo, se reinicio la API)
+const STALE_SYNC_MS = 5 * 60_000;
+
 // STRAVA_OAUTH_URL puede venir como la url completa del token (https://www.strava.com/oauth/token,
 // el valor por defecto) o como base (https://www.strava.com). Se quita el tramo /oauth o
-// /oauth/token del final, asi /oauth/token y /oauth/deauthorize se montan una sola vez.
+// /oauth/token del final, asi /oauth/token y /oauth/revoke se montan una sola vez.
 const oauthBase = (): string => config.strava.oauthUrl.replace(/(\/oauth(\/token)?)+$/, '');
 const tokenUrl = (): string => `${oauthBase()}/oauth/token`;
-const deauthorizeUrl = (): string => `${oauthBase()}/oauth/deauthorize`;
+const revokeUrl = (): string => `${oauthBase()}/oauth/revoke`;
 
 // La integracion esta configurada si hay client id y client secret en el .env
 export const configured = (): boolean => Boolean(config.strava.clientId && config.strava.clientSecret);
@@ -76,7 +82,7 @@ const buildAuthorizeUrl = () => {
         client_id: config.strava.clientId ?? '',
         redirect_uri: config.mail.webUrl,
         response_type: 'code',
-        scope: 'activity:write,profile:read_all',
+        scope: `${WRITE_SCOPE},${READ_SCOPE}`,
         approval_prompt: 'auto'
     });
 
@@ -88,6 +94,7 @@ type TokenReply = {
     access_token: string;
     refresh_token: string;
     expires_at: number;
+    scope?: string;
     athlete?: { id?: number; firstname?: string; lastname?: string };
 };
 
@@ -104,10 +111,9 @@ export const connect = async (userId: string, code: string) => {
     try {
         const response = await fetch(tokenUrl(), {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                client_id: config.strava.clientId,
-                client_secret: config.strava.clientSecret,
+            body: new URLSearchParams({
+                client_id: config.strava.clientId ?? '',
+                client_secret: config.strava.clientSecret ?? '',
                 code,
                 grant_type: 'authorization_code'
             }),
@@ -134,6 +140,11 @@ export const connect = async (userId: string, code: string) => {
         throw Object.assign(new Error('No se ha podido conectar con Strava: revisa el código y vuelve a intentarlo'), { status: 422, code: 'STRAVA_AUTH_FAILED' });
     }
 
+    // En la pantalla de Strava se pueden desmarcar permisos: sin el de crear actividades no sirve conectar
+    if (reply.scope && !reply.scope.split(/[ ,]+/).includes(WRITE_SCOPE)) {
+        throw Object.assign(new Error('Para conectar con Strava hay que dar permiso para subir actividades'), { status: 422, code: 'STRAVA_SCOPE_MISSING' });
+    }
+
     const athleteId = String(reply.athlete?.id ?? '');
     const athleteName = [reply.athlete?.firstname, reply.athlete?.lastname].filter(Boolean).join(' ').trim();
 
@@ -157,21 +168,31 @@ export const connect = async (userId: string, code: string) => {
 
 // Desconecta la cuenta: borra los tokens guardados y avisa a Strava de que ya no queramos
 // sus datos (best effort: si Strava falla, los tokens locales ya se han borrado igual).
-// Los entrenamientos que aun estaban pendientes dejan de estarlo: no se mandan al reconectar.
+// Los entrenamientos sin mandar (pendientes o a medias) dejan de estarlo: no se mandan al reconectar.
 export const disconnect = async (userId: string) => {
     const connection = await StravaConnection.findOneAndDelete({ user: userId });
 
-    await WorkoutSession.updateMany({ user: userId, stravaSyncStatus: 'pending' }, { $set: { stravaSyncStatus: 'not_applicable' } });
+    await WorkoutSession.updateMany(
+        { user: userId, stravaSyncStatus: { $in: ['pending', 'syncing'] } },
+        { $set: { stravaSyncStatus: 'not_applicable' }, $unset: { stravaAttemptAt: 1 } }
+    );
 
     if (connection) {
         try {
-            await fetch(deauthorizeUrl(), {
+            // Con el refresh token, que no caduca a las pocas horas como el de acceso
+            const response = await fetch(revokeUrl(), {
                 method: 'POST',
-                headers: { Authorization: `Bearer ${connection.accessToken}` },
+                headers: { Authorization: `Basic ${Buffer.from(`${config.strava.clientId}:${config.strava.clientSecret}`).toString('base64')}` },
+                body: new URLSearchParams({ token: connection.refreshToken }),
                 signal: AbortSignal.timeout(STRAVA_TIMEOUT_MS)
             });
+
+            if (!response.ok) {
+                Logging.warning(`Strava: no se pudo revocar la autorizacion del usuario ${userId} (${response.status})`);
+            }
         } catch {
             // Si Strava no responde, no pasa nada: lo que importa es que aqui no quedan tokens
+            Logging.warning(`Strava: no respondio al revocar la autorizacion del usuario ${userId}`);
         }
     }
 
@@ -184,12 +205,15 @@ export const removeConnection = async (userId: string): Promise<void> => {
     await StravaConnection.deleteOne({ user: userId });
 };
 
-// Peticion GET a la API de Strava con el token del usuario. Renueva el access token si esta
+// Un access token que valga, o null si no se puede renovar. Con menos de un minuto de margen se
+// renueva: asi una peticion que tarde no usa un token que caduque a mitad de camino
+const validToken = async (connection: InstanceType<typeof StravaConnection>): Promise<string | null> =>
+    connection.expiresAt.getTime() - Date.now() < 60_000 ? refresh(connection) : connection.accessToken;
+
+// Peticion a la API de Strava con el token del usuario. Renueva el access token si esta
 // caducado y lo guarda. Devuelve la respuesta ya leida, o null si Strava no responde bien.
 const apiRequest = async (connection: InstanceType<typeof StravaConnection>, path: string, init: RequestInit = {}): Promise<Response | null> => {
-    // Con menos de un minuto de margen se renueva: asi una peticion que tarde no usa un token
-    // que caduque a mitad de camino
-    const accessToken: string | null = connection.expiresAt.getTime() - Date.now() < 60_000 ? await refresh(connection) : connection.accessToken;
+    const accessToken = await validToken(connection);
 
     if (!accessToken) {
         return null;
@@ -215,10 +239,9 @@ const refresh = async (connection: InstanceType<typeof StravaConnection>): Promi
     try {
         const response = await fetch(tokenUrl(), {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                client_id: config.strava.clientId,
-                client_secret: config.strava.clientSecret,
+            body: new URLSearchParams({
+                client_id: config.strava.clientId ?? '',
+                client_secret: config.strava.clientSecret ?? '',
                 refresh_token: connection.refreshToken,
                 grant_type: 'refresh_token'
             }),
@@ -269,74 +292,80 @@ const buildDescription = (exercises: { exercise: { name?: string } | null; sets:
     return lines.join('\n');
 };
 
-// Manda un entrenamiento terminado a Strava como actividad de fuerza.
-// Devuelve el id de la actividad creada, o null si no se pudo mandar.
-const pushActivity = async (connection: InstanceType<typeof StravaConnection>, session: InstanceType<typeof WorkoutSession>) => {
-    const externalId = String(session._id);
+// La hora local del entrenamiento, como la espera Strava (AAAA-MM-DDTHH:mm:ss, sin zona)
+const toLocalTime = (date: Date): string => date.toLocaleString('sv-SE', { timeZone: config.strava.timezone }).replace(' ', 'T');
 
-    // Evitar duplicados: si la actividad con este id externo ya existe, se usa esa
-    try {
-        const lookup = await apiRequest(connection, `/activities/external/${SPOTTER_TRAINER_ID}/${encodeURIComponent(externalId)}`);
+const elapsedSeconds = (session: InstanceType<typeof WorkoutSession>): number =>
+    Math.max(1, Math.round((session.finishedAt.getTime() - session.startedAt.getTime()) / 1000));
 
-        if (lookup?.ok) {
-            const existing = (await lookup.json()) as { id?: number };
+// Busca en las actividades de la persona la que ya se creo para este entrenamiento: mismo nombre,
+// hora y duracion. Devuelve su id, null si no esta, o undefined si no se ha podido mirar
+// (Strava no responde o la persona no dio permiso de lectura).
+const findActivity = async (connection: InstanceType<typeof StravaConnection>, session: InstanceType<typeof WorkoutSession>): Promise<string | null | undefined> => {
+    // Un dia de margen por cada lado: el filtro de Strava va en segundos UTC
+    const start = Math.floor(session.startedAt.getTime() / 1000);
+    const response = await apiRequest(connection, `/athlete/activities?after=${start - 86_400}&before=${start + 86_400}&per_page=100`);
 
-            if (existing?.id) {
-                return String(existing.id);
-            }
-        }
-    } catch {
-        // Si la busqueda falla, se intenta mandar igual: Strava rechaza el external_id repetido
+    if (!response?.ok) {
+        return undefined;
     }
 
-    // Fecha local de inicio, tal y como la espera Strava (AAAA-MM-DDTHH:mm:ss, sin zona)
-    const local = new Date(session.startedAt);
-    const startLocal = new Date(local.getTime() - local.getTimezoneOffset() * 60_000).toISOString().slice(0, 19);
+    const activities = (await response.json()) as { id: number; name?: string; elapsed_time?: number; start_date_local?: string }[];
+    const found = activities.find(
+        (activity) =>
+            activity.name === ACTIVITY_NAME &&
+            activity.elapsed_time === elapsedSeconds(session) &&
+            activity.start_date_local?.slice(0, 19) === toLocalTime(session.startedAt)
+    );
 
-    const body = {
-        name: 'Entrenamiento de Spotter',
-        type: 'WeightTraining',
-        sport_index: 0,
-        start_date_local: startLocal,
-        elapsed_time: Math.max(1, Math.round((session.finishedAt.getTime() - session.startedAt.getTime()) / 1000)),
-        description: buildDescription(session.exercises as unknown as Parameters<typeof buildDescription>[0]),
-        trainer_id: SPOTTER_TRAINER_ID,
-        external_id: externalId
-    };
+    return found ? String(found.id) : null;
+};
+
+// Resultado de un envio: el id de la actividad, 'rejected' si seguro que no se creo (se puede
+// repetir sin miedo) o 'unknown' si no lo sabemos
+type PushResult = { activityId: string } | 'rejected' | 'unknown';
+
+// Manda un entrenamiento terminado a Strava como actividad de fuerza.
+const pushActivity = async (connection: InstanceType<typeof StravaConnection>, session: InstanceType<typeof WorkoutSession>): Promise<PushResult> => {
+    // Sin token no llega a salir nada hacia Strava
+    if (!(await validToken(connection))) {
+        return 'rejected';
+    }
 
     const created = await apiRequest(connection, '/activities', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body)
+        body: new URLSearchParams({
+            name: ACTIVITY_NAME,
+            sport_type: 'WeightTraining',
+            start_date_local: toLocalTime(session.startedAt),
+            elapsed_time: String(elapsedSeconds(session)),
+            description: buildDescription(session.exercises as unknown as Parameters<typeof buildDescription>[0])
+        })
     });
 
     if (!created?.ok) {
-        // external_id repetido: la actividad ya esta ahi, se busca y se usa esa
-        const retry = await apiRequest(connection, `/activities/external/${SPOTTER_TRAINER_ID}/${encodeURIComponent(externalId)}`);
-
-        if (retry?.ok) {
-            const existing = (await retry.json()) as { id?: number };
-
-            if (existing?.id) {
-                return String(existing.id);
-            }
-        }
-
-        return null;
+        // Con un 4xx Strava no ha creado nada. Con un 5xx o sin respuesta, no se sabe
+        return created && created.status < 500 ? 'rejected' : 'unknown';
     }
 
     const reply = (await created.json()) as { id?: number };
 
-    return reply?.id ? String(reply.id) : null;
+    return reply?.id ? { activityId: String(reply.id) } : 'unknown';
 };
 
-// Reclama un entrenamiento pendiente para mandarlo: pasa de 'pending' a 'syncing' en una sola
-// escritura atomica. Solo gana una peticion; si otra ya lo tiene (o ya se mando), devuelve null.
-const claimPending = (sessionId: mongoose.Types.ObjectId) =>
-    WorkoutSession.findOneAndUpdate({ _id: sessionId, stravaSyncStatus: 'pending' }, { $set: { stravaSyncStatus: 'syncing' } }, { new: true }).populate(
-        'exercises.exercise',
-        'name'
-    );
+// Que entrenamientos se pueden mandar: los pendientes y los que se quedaron a medias
+const canBeClaimed = () => ({
+    $or: [{ stravaSyncStatus: 'pending' as const }, { stravaSyncStatus: 'syncing' as const, stravaAttemptAt: { $lt: new Date(Date.now() - STALE_SYNC_MS) } }]
+});
+
+// Reclama un entrenamiento para mandarlo: pasa a 'syncing' en una sola escritura atomica. Solo
+// gana una peticion; si otra ya lo tiene (o ya se mando), devuelve null. Devuelve el documento
+// de antes del cambio: si trae stravaAttemptAt, hay un envio anterior sin confirmar.
+const claimPending = (sessionId: mongoose.Types.ObjectId): Promise<InstanceType<typeof WorkoutSession> | null> =>
+    WorkoutSession.findOneAndUpdate({ _id: sessionId, ...canBeClaimed() }, { $set: { stravaSyncStatus: 'syncing', stravaAttemptAt: new Date() } }, { new: false })
+        .select<InstanceType<typeof WorkoutSession>>('+stravaAttemptAt')
+        .populate('exercises.exercise', 'name')
+        .exec() as Promise<InstanceType<typeof WorkoutSession> | null>;
 
 // Manda un entrenamiento pendiente a Strava, solo si esta peticion lo ha reclamado. Deja el
 // resultado en el entrenamiento: 'synced' con su id de actividad, o 'pending' para reintentarlo
@@ -349,16 +378,23 @@ const pushClaimed = async (connection: InstanceType<typeof StravaConnection>, se
         return;
     }
 
-    let activityId: string | null = null;
+    let result: PushResult = 'unknown';
 
     try {
-        activityId = await pushActivity(connection, session);
+        // Si hay un envio anterior sin confirmar, puede que la actividad ya este en Strava
+        const existing = session.stravaAttemptAt ? await findActivity(connection, session) : null;
+
+        if (existing) {
+            result = { activityId: existing };
+        } else if (existing === null) {
+            result = await pushActivity(connection, session);
+        }
     } catch {
-        activityId = null;
+        result = 'unknown';
     }
 
-    if (activityId) {
-        await WorkoutSession.updateOne({ _id: sessionId }, { $set: { stravaSyncStatus: 'synced', stravaActivityId: activityId } });
+    if (typeof result === 'object') {
+        await WorkoutSession.updateOne({ _id: sessionId }, { $set: { stravaSyncStatus: 'synced', stravaActivityId: result.activityId }, $unset: { stravaAttemptAt: 1 } });
 
         return;
     }
@@ -367,7 +403,15 @@ const pushClaimed = async (connection: InstanceType<typeof StravaConnection>, se
     // la cuenta ya no este conectada (en ese caso no se manda nunca)
     const stillConnected = Boolean(await StravaConnection.exists({ user: session.user }));
 
-    await WorkoutSession.updateOne({ _id: sessionId }, { $set: { stravaSyncStatus: stillConnected ? 'pending' : 'not_applicable' } });
+    // Si ya no esta en 'syncing' es que se desconecto mientras se enviaba: no se vuelve a poner pendiente
+    await WorkoutSession.updateOne(
+        { _id: sessionId, stravaSyncStatus: 'syncing' },
+        {
+            $set: { stravaSyncStatus: stillConnected ? 'pending' : 'not_applicable' },
+            // Solo se olvida el intento si Strava lo rechazo: asi el siguiente se manda sin buscar antes
+            ...(result === 'rejected' ? { $unset: { stravaAttemptAt: 1 } } : {})
+        }
+    );
     Logging.warning(`Strava: no se pudo enviar el entrenamiento ${sessionId} del usuario ${session.user}`);
 };
 
@@ -406,7 +450,7 @@ export const retryPendingAndSync = async (userId: string, session: InstanceType<
     // Excluye el entrenamiento que se acaba de guardar: se trata abajo, por separado
     const pending = await WorkoutSession.find({
         user: userId,
-        stravaSyncStatus: 'pending',
+        ...canBeClaimed(),
         stravaActivityId: { $exists: false },
         _id: { $ne: session._id }
     })
