@@ -57,6 +57,38 @@ const validDay = (value: string, helpers: Joi.CustomHelpers) => {
     return value;
 };
 
+// Rango razonable para apuntar una comida: hasta 3 años atras y hasta 7 dias adelante
+// (cubre zonas horarias UTC+14 y planificacion semanal, pero rechaza errores como 2030-01-01 o hace 4 años)
+const MAX_MEAL_PAST_YEARS = 3;
+const MAX_MEAL_FUTURE_DAYS = 7;
+
+const mealDateBounds = () => {
+    const now = new Date();
+    const min = new Date(Date.UTC(now.getUTCFullYear() - MAX_MEAL_PAST_YEARS, now.getUTCMonth(), now.getUTCDate()));
+    const max = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + MAX_MEAL_FUTURE_DAYS));
+
+    return { minDay: min.toISOString().slice(0, 10), maxDay: max.toISOString().slice(0, 10) };
+};
+
+// Fecha valida y dentro del rango permitido para apuntar comidas
+const validMealDay = (value: string, helpers: Joi.CustomHelpers) => {
+    const checked = validDay(value, helpers);
+
+    if (checked !== value) {
+        return checked;
+    }
+
+    const { minDay, maxDay } = mealDateBounds();
+
+    if (value < minDay || value > maxDay) {
+        return helpers.message({
+            custom: `La fecha de la comida debe estar entre ${minDay} y ${maxDay}`
+        });
+    }
+
+    return value;
+};
+
 // Techo razonable para el peso corporal en kg (igual que en el perfil de usuario)
 const MAX_BODY_WEIGHT_KG = 400;
 
@@ -419,8 +451,8 @@ export const Schemas = {
             food: Joi.string().pattern(OBJECT_ID).required().example('6ab2d1ad9ada2730451295a7'),
             // Los gramos que ha comido
             grams: Joi.number().greater(0).max(5000).required().example(150),
-            // El dia (AAAA-MM-DD). Opcional: si no se envia, es hoy
-            date: Joi.string().custom(validDay).example('2026-12-02'),
+            // El dia (AAAA-MM-DD), dentro de un rango razonable. Opcional: si no se envia, es hoy
+            date: Joi.string().custom(validMealDay).example('2026-12-02'),
             // Desayuno, comida, cena o snack. Opcional: si no se envia, es snack
             mealTime: Joi.string().valid(...MEAL_TIMES).example('comida')
         }),
@@ -431,7 +463,7 @@ export const Schemas = {
                 estimateToken: Joi.string().max(4096),
                 grams: Joi.number().greater(0).max(5000).required().example(150)
             }).xor('food', 'estimateToken')).min(1).max(8).required(),
-            date: Joi.string().custom(validDay).example('2026-12-02'),
+            date: Joi.string().custom(validMealDay).example('2026-12-02'),
             mealTime: Joi.string().valid(...MEAL_TIMES).example('comida')
         })
     },
