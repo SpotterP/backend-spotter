@@ -7,6 +7,7 @@ import { EXERCISE_CATEGORIES,  IExercise } from '../models/Exercise';
 import { SET_TYPES, PHOTO_VISIBILITIES } from '../models/WorkoutSession';
 import { DAYS_OF_WEEK } from '../models/Workout';
 import { MEAL_TIMES } from '../models/Meal';
+import { PET_SPECIES_IDS } from '../data/pets';
 import { IUser, USER_ROLES, USERNAME_PATTERN } from '../models/User';
 import { checkPassword } from '../utils/passwordRules';
 import { MEASURES } from '../models/BodyMeasurement';
@@ -465,6 +466,19 @@ export const Schemas = {
             }).xor('food', 'estimateToken')).min(1).max(8).required(),
             date: Joi.string().custom(validMealDay).example('2026-12-02'),
             mealTime: Joi.string().valid(...MEAL_TIMES).example('comida')
+        })
+    },
+
+    // Validaciones de la mascota que elige el usuario
+    pet: {
+        // La especie debe ser el id de una especie del catalogo estatico (src/data/pets.ts).
+        // Una especie que no existe responde 422 con mensaje en español
+        choose: Joi.object({
+            species: Joi.string()
+                .valid(...PET_SPECIES_IDS)
+                .required()
+                .messages({ 'any.only': 'Esa especie no existe en el catalogo de mascotas' })
+                .example('dragon')
         })
     },
 
