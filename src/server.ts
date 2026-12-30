@@ -32,6 +32,8 @@ import readinessSignalRoutes from './routes/ReadinessSignal';
 import readinessRoutes from './routes/Readiness';
 import friendRoutes from './routes/Friend';
 import progressPhotoRoutes from './routes/ProgressPhoto';
+import petCatalogRoutes from './routes/Pets';
+import myPetRoutes from './routes/MyPet';
 
 import { fillMissingUsernames } from './services/UserService';
 import { dropOldNameIndex } from './services/ExerciseService';
@@ -122,6 +124,8 @@ const StartServer = () => {
     router.use('/users/me/achievements', VerifyToken, achievementRoutes);
     // Alimentos y comidas: el catalogo lo busca cualquier sesion; las comidas son del propio usuario
     router.use('/foods', VerifyToken, foodRoutes);
+    // Catalogo de mascotas: especies estaticas que consulta cualquier sesion (como el de alimentos)
+    router.use('/pets', VerifyToken, petCatalogRoutes);
     router.use('/users/me/meals', VerifyToken, mealRoutes);
     router.use('/users/me/body-weights', VerifyToken, bodyWeightRoutes);
     router.use('/users/me/body-measurements', VerifyToken, bodyMeasurementRoutes);
@@ -131,6 +135,8 @@ const StartServer = () => {
     router.use('/users/me/friends', VerifyToken, friendRoutes);
     // Fotos de progreso: privadas, solo con la sesion de su dueña
     router.use('/users/me/progress-photos', VerifyToken, progressPhotoRoutes);
+    // La mascota del usuario: antes que /users, para que "me" no se confunda con un :userId
+    router.use('/users/me/pet', VerifyToken, myPetRoutes);
     router.use('/users', VerifyToken, userRoutes);
 
     // La documentacion y el healthcheck son publicos

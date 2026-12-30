@@ -1,5 +1,6 @@
 import mongoose, { Document, Schema } from 'mongoose';
 
+import { PET_SPECIES_IDS } from '../data/pets';
 import Logging from '../library/Logging';
 import { hashPassword } from '../utils/password';
 
@@ -33,6 +34,10 @@ export interface IUser {
 
     // Direccion publica de la foto de perfil, en el servidor de ficheros. Es opcional: sin foto no existe.
     avatarUrl?: string | null;
+
+    // Especie de mascota que ha elegido el usuario (id del catalogo estatico, ver src/data/pets.ts).
+    // Es opcional: si no ha elegido ninguna, la API responde null en GET /users/me/pet.
+    petSpecies?: string;
 
     // Version de los tokens del usuario. Sube al cerrar sesion, y con ella dejan de valer todos
     // los tokens firmados antes (ver VerifyToken y POST /auth/logout). Opcional porque los
@@ -85,6 +90,10 @@ const UserSchema: Schema = new Schema(
 
         // Direccion de la foto de perfil. La sube PUT /users/me/avatar; el usuario no la escribe a mano
         avatarUrl: { type: String, default: null },
+
+        // Especie de mascota elegida (PUT /users/me/pet). El id sale del catalogo estatico
+        // (src/data/pets.ts); Joi ya comprueba al elegir que exista, y el enum es la red de seguridad
+        petSpecies: { type: String, enum: PET_SPECIES_IDS },
 
         // Version de los tokens: empieza en 0 y sube uno cada vez que el usuario cierra sesion.
         // Los dos tokens llevan la version con la que se firmaron, asi que al subir esta dejan

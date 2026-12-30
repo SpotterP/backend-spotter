@@ -31,6 +31,7 @@ const { swagger: readinessSignalInput } = j2s(Schemas.readinessSignal.save);
 const { swagger: bodyMeasurementInput } = j2s(Schemas.bodyMeasurement.create);
 const { swagger: sessionPhotoUpdate } = j2s(Schemas.sessionPhoto.update);
 const { swagger: friendInput } = j2s(Schemas.friend.create);
+const { swagger: petChooseInput } = j2s(Schemas.pet.choose);
 
 // Lo que devuelve la API no es igual a lo que se envía: lleva el _id, las fechas que
 // pone MongoDB y las marcas del borrado lógico, que no se envían nunca en el body.
@@ -209,6 +210,16 @@ const bodyWeightSchema = {
         date: { type: 'string', example: '2026-12-02' },
         isDeleted: storedFields.isDeleted,
         deletedAt: storedFields.deletedAt
+    }
+};
+
+// Una especie del catalogo de mascotas: id estable, nombre en español y estilo
+const petSpeciesSchema = {
+    type: 'object',
+    properties: {
+        id: { type: 'string', example: 'dragon', description: 'Id estable de la especie: lo que se guarda al elegirla' },
+        name: { type: 'string', example: 'Dragón' },
+        style: { type: 'string', enum: ['masculino', 'mono'], example: 'masculino' }
     }
 };
 
@@ -417,7 +428,9 @@ const swaggerDocument = swaggerJsdoc({
             { name: 'My body measurements', description: 'Medidas corporales que apunta el propio usuario' },
             { name: 'My progress photos', description: 'Fotos de progreso del propio usuario, privadas' },
             { name: 'My workouts', description: 'Rutinas del propio usuario: crea, ve y toca solo las suyas' },
-            { name: 'My strava', description: 'Conexión de la cuenta del usuario con Strava y envío de entrenamientos' }
+            { name: 'My strava', description: 'Conexión de la cuenta del usuario con Strava y envío de entrenamientos' },
+            { name: 'Pets', description: 'Catálogo de mascotas: especies con su nombre y su estilo' },
+            { name: 'My pet', description: 'La mascota que ha elegido el propio usuario' }
         ],
         // Por defecto todas las rutas piden el token (el candado de Swagger).
         // Las rutas públicas lo quitan con security: [] en su comentario @openapi.
@@ -470,6 +483,8 @@ const swaggerDocument = swaggerJsdoc({
                 },
                 BodyMeasurementInput: bodyMeasurementInput,
                 BodyMeasurement: bodyMeasurementSchema,
+                PetSpecies: petSpeciesSchema,
+                PetChooseInput: petChooseInput,
                 Session: sessionSchema,
                 SessionPhoto: sessionPhotoSchema,
                 SessionPhotoUpdate: sessionPhotoUpdate,
