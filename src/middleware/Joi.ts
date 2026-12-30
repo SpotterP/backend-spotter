@@ -60,6 +60,10 @@ const validDay = (value: string, helpers: Joi.CustomHelpers) => {
 // Las cinco medidas del cuerpo, cada una entre 10 y 300 cm. Ninguna es obligatoria por si sola
 const bodyMeasures = Object.fromEntries(MEASURES.map((name) => [name, Joi.number().min(10).max(300)]));
 
+// Hora del recordatorio de un suplemento, en 24 h y con dos cifras (HH:MM). Una hora que no existe
+// (25:00) o escrita de otra forma (7:30) responde 422
+const reminderTime = Joi.string().pattern(/^([01]\d|2[0-3]):[0-5]\d$/);
+
 // Parametros que comparten todos los listados: pagina, elementos por pagina y texto a buscar.
 // Joi convierte los textos de la URL ("2") a numero (2) y rellena los valores por defecto.
 const listQuery = {
@@ -435,6 +439,19 @@ export const Schemas = {
             weightKg: Joi.number().greater(0).max(500).required().example(78.5),
             // El dia del pesaje (AAAA-MM-DD). Opcional: si no se envia, es hoy
             date: Joi.string().custom(validDay).example('2026-12-02')
+        })
+    },
+
+    // Validaciones de los suplementos que apunta el usuario: nombre, dosis y hora del recordatorio
+    supplement: {
+        create: Joi.object({
+            // El nombre es obligatorio; la dosis, la hora y la nota son opcionales
+            name: Joi.string().trim().min(1).max(80).required().example('Creatina'),
+            // Texto libre: cada suplemento se toma de una forma ("5 g", "1 capsula")
+            dose: Joi.string().trim().max(80).example('5 g'),
+            // Hora del recordatorio en 24 h. Sin ella, el suplemento no recuerda nada
+            reminderTime: reminderTime.example('08:30'),
+            notes: Joi.string().trim().max(300).example('En ayunas')
         })
     },
 

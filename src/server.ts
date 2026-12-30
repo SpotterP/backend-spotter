@@ -26,6 +26,7 @@ import progressRoutes from './routes/Progress';
 import foodRoutes from './routes/Food';
 import mealRoutes from './routes/Meal';
 import bodyWeightRoutes from './routes/BodyWeight';
+import supplementRoutes from './routes/Supplement';
 import bodyMeasurementRoutes from './routes/BodyMeasurement';
 import heartRateRoutes from './routes/HeartRate';
 import readinessSignalRoutes from './routes/ReadinessSignal';
@@ -124,6 +125,8 @@ const StartServer = () => {
     router.use('/foods', VerifyToken, foodRoutes);
     router.use('/users/me/meals', VerifyToken, mealRoutes);
     router.use('/users/me/body-weights', VerifyToken, bodyWeightRoutes);
+    // Los suplementos que toma el usuario, con su hora de recordatorio (tarjeta #224)
+    router.use('/users/me/supplements', VerifyToken, supplementRoutes);
     router.use('/users/me/body-measurements', VerifyToken, bodyMeasurementRoutes);
     router.use('/users/me/heart-rate', VerifyToken, heartRateRoutes);
     router.use('/users/me/readiness/signals', VerifyToken, readinessSignalRoutes);

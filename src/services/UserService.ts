@@ -6,6 +6,7 @@ import ReadinessSignal from '../models/ReadinessSignal';
 import Friendship from '../models/Friendship';
 import HeartRate from '../models/HeartRate';
 import Meal from '../models/Meal';
+import Supplement from '../models/Supplement';
 import User, { freeUsername, IUser, IUserModel } from '../models/User';
 import Workout from '../models/Workout';
 import WorkoutSession from '../models/WorkoutSession';
@@ -239,6 +240,7 @@ const purgeUserData = async (userId: string, avatarUrl?: string | null): Promise
         HeartRate.deleteMany({ owner: userId }),
         ReadinessSignal.deleteMany({ owner: userId }),
         Meal.deleteMany({ user: userId }),
+        Supplement.deleteMany({ owner: userId }),
         Friendship.deleteMany({ $or: [{ requester: userId }, { recipient: userId }] })
     ]);
 
