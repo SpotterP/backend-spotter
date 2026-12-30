@@ -6,7 +6,6 @@ import WorkoutSession, { isWorkingSet, IWorkoutSession, SetType } from '../model
 import { sessionCalories } from '../utils/calories';
 import { buildPageInfo, getSkip } from '../utils/pagination';
 import { assertExercisesExist, assertWorkoutOfUser } from '../utils/references';
-import StravaService from './StravaService';
 
 // Un ejercicio del entrenamiento tal y como llega en el body: el id del ejercicio (texto) y sus series
 export type SessionExerciseInput = { exercise: string; sets: { reps: number; weight: number; rpe?: number; note?: string; type?: SetType }[]; supersetGroup?: number };
@@ -25,9 +24,6 @@ export type NewSession = {
 type SessionDocument = HydratedDocument<IWorkoutSession>;
 
 // Guarda un entrenamiento terminado del usuario. La app lo envia entero al finalizar.
-// Con Strava conectado (tarjeta #173), se manda tambien como actividad de fuerza:
-// si Strava falla o tarda, el entrenamiento se guarda igual y queda 'pending' para
-// reintentarlo despues, sin duplicar nunca una actividad.
 export const createSession = async (data: NewSession, userId: string): Promise<SessionDocument> => {
 
     // La rutina (si la hay) tiene que ser del usuario, y los ejercicios tienen que existir; si no, 404
@@ -39,22 +35,13 @@ export const createSession = async (data: NewSession, userId: string): Promise<S
     const session = new WorkoutSession({
         ...data,
         user: new mongoose.Types.ObjectId(userId),
-        // Solo nace 'pending' si Strava esta conectado ahora: lo guardado sin conexion nunca se manda
-        stravaSyncStatus: await StravaService.initialSyncStatus(userId),
         // Solo se guardan los grupos que duelen (nivel mayor que 0)
         soreness: (data.soreness ?? []).filter(({ level }) => level > 0),
         // Convertimos los ids de los ejercicios (texto) a ObjectId
         exercises: (data.exercises ?? []).map(({ exercise, sets, supersetGroup }) => ({ exercise: new mongoose.Types.ObjectId(exercise), sets, supersetGroup }))
     });
 
-    const saved = await session.save();
-
-    // Enviamos el entrenamiento a Strava: reintenta los pendientes anteriores y manda este.
-    // Nunca lanza y tiene su tiempo maximo: si Strava falla o tarda, el entreno ya esta guardado
-    await StravaService.retryPendingAndSync(userId, saved).catch(() => undefined);
-
-    // Re-query para traer el estado de sincronizacion actualizado (synced/pending)
-    return (await WorkoutSession.findById(saved._id)) ?? saved;
+    return session.save();
 
 };
 
@@ -177,25 +164,16 @@ export const withCalories = async (userId: string, sessions: SessionDocument[]) 
 
     const user = await User.findById(userId).select('weightKg');
 
-    // El estado de sincronizacion con Strava se lee de la base, no del documento en memoria:
-    // el reintento de otro guardado puede haber cambiado el estado despues de leer el entrenamiento
-    const syncStates = await WorkoutSession.find({ user: userId }, { stravaSyncStatus: 1, stravaActivityId: 1 }).lean();
-    const syncById = new Map(syncStates.map((item) => [String(item._id), item]));
-
     return sessions.map((session) => {
 
         const kcal = sessionCalories(session as unknown as Parameters<typeof sessionCalories>[0], user?.weightKg);
         const { shareToken, ...json } = session.toJSON() as typeof session & { shareToken?: string };
-        const sync = syncById.get(String(session._id));
 
         return {
             ...json,
             // Si esta compartido, sin ensenar nunca el codigo
             shared: Boolean(shareToken),
             caloriesBurned: kcal.total,
-            // Sincronizacion con Strava tal y como esta en la base
-            stravaSyncStatus: sync?.stravaSyncStatus ?? json.stravaSyncStatus,
-            stravaActivityId: sync?.stravaActivityId ?? json.stravaActivityId,
             exercises: json.exercises.map((item, index) => ({ ...item, caloriesBurned: kcal.exercises[index] }))
         };
 
