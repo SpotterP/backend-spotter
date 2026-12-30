@@ -164,7 +164,8 @@ router.post('/batch', ValidateJoi(Schemas.meal.batchCreate), controller.createMe
  *       Se envía el alimento (su id, de `GET /foods`) y los gramos. Las calorías se calculan con las del
  *       alimento: kcal por 100 g × gramos / 100, redondeadas. La proteína, los hidratos y las grasas se
  *       calculan igual (gramos por 100 g × gramos / 100), redondeados a una décima; si el alimento no los
- *       tiene, la comida se guarda sin ellos. `date` (AAAA-MM-DD) es opcional: si no se envía es hoy. Si el
+ *       tiene, la comida se guarda sin ellos. `date` (AAAA-MM-DD) es opcional: si no se envía es hoy, y debe
+ *       estar dentro de un rango razonable (hasta 3 años atrás y 7 días adelante; fuera de rango responde 422). Si el
  *       alimento no existe, responde 404. Las calorías y los macros son aproximados.
  *     requestBody:
  *       required: true

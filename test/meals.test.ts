@@ -166,6 +166,41 @@ describe('comidas de Marta', () => {
         assert.deepEqual(reply.body?.meals, []);
     });
 
+    it('una fecha fuera de rango (muy lejana en el pasado o futuro) responde 422 con un mensaje claro y no guarda la comida', async () => {
+        const now = new Date();
+        const fourYearsAgo = new Date(Date.UTC(now.getUTCFullYear() - 4, now.getUTCMonth(), now.getUTCDate())).toISOString().slice(0, 10);
+        const eightDaysAhead = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 8)).toISOString().slice(0, 10);
+
+        for (const badDate of ['2020-01-01', fourYearsAgo, eightDaysAhead, '2030-01-01']) {
+            const reply = await call(server.baseUrl, 'POST', '/users/me/meals', marta, { food: pollo, grams: 150, date: badDate });
+
+            assert.equal(reply.status, 422, `la fecha ${badDate} debería responder 422: ${JSON.stringify(reply.body)}`);
+            assert.equal(typeof reply.body?.message, 'string');
+            assert.match(reply.body.message, /fecha/i, `mensaje poco claro para ${badDate}: ${reply.body.message}`);
+
+            const day = await call(server.baseUrl, 'GET', `/users/me/meals?date=${badDate}`, marta);
+            assert.deepEqual(day.body?.meals, [], `no debe crearse comida para ${badDate}`);
+        }
+
+        const batchReply = await call(server.baseUrl, 'POST', '/users/me/meals/batch', marta, {
+            items: [{ food: pollo, grams: 150 }],
+            date: '2030-01-01'
+        });
+
+        assert.equal(batchReply.status, 422, `batch con fecha lejana debería responder 422: ${JSON.stringify(batchReply.body)}`);
+        assert.match(batchReply.body?.message ?? '', /fecha/i);
+    });
+
+    it('una fecha reciente dentro del rango permitido se guarda (201)', async () => {
+        const now = new Date();
+        const tomorrow = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)).toISOString().slice(0, 10);
+        const reply = await call(server.baseUrl, 'POST', '/users/me/meals', marta, { food: pollo, grams: 100, date: tomorrow });
+
+        assert.equal(reply.status, 201, `mañana (${tomorrow}) debería guardarse: ${JSON.stringify(reply.body)}`);
+        assert.equal(reply.body?.meal.date, tomorrow);
+        await call(server.baseUrl, 'DELETE', `/users/me/meals/${reply.body?.meal._id}`, marta);
+    });
+
     it('gramos incorrectos, fecha incorrecta o sin body responden 422', async () => {
         for (const body of [{ food: pollo, grams: 0 }, { food: pollo, grams: -5 }, { food: pollo, grams: 'mucho' }, { food: pollo, grams: 100, date: '2026-02-30' }, { grams: 100 }, undefined]) {
             const reply = await call(server.baseUrl, 'POST', '/users/me/meals', marta, body);
