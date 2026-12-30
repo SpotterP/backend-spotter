@@ -386,6 +386,11 @@ export const Schemas = {
         // Esquema que se utiliza para actualizar una rutina (nombre, ejercicios, orden, series, repeticiones y dias)
         update: workoutUpdate,
 
+        // Esquema para cambiar solo el orden de los ejercicios de una rutina
+        reorder: Joi.object({
+            exerciseIds: Joi.array().items(Joi.string().pattern(OBJECT_ID)).required().example(['6ab2d1ad9ada2730451295a7'])
+        }),
+
         // Igual que los anteriores, pero el ADMIN tambien puede indicar el dueño (owner) de la rutina
         adminCreate: workoutCreate.keys({ owner: workoutOwner }),
         adminUpdate: workoutUpdate.keys({ owner: workoutOwner })
