@@ -57,6 +57,9 @@ const validDay = (value: string, helpers: Joi.CustomHelpers) => {
     return value;
 };
 
+// Techo razonable para el peso corporal en kg (igual que en el perfil de usuario)
+const MAX_BODY_WEIGHT_KG = 400;
+
 // Las cinco medidas del cuerpo, cada una entre 10 y 300 cm. Ninguna es obligatoria por si sola
 const bodyMeasures = Object.fromEntries(MEASURES.map((name) => [name, Joi.number().min(10).max(300)]));
 
@@ -216,10 +219,10 @@ const importFile = Joi.object({
         }).unknown(true)
     ),
 
-    // Los pesos tambien son opcionales: kilos entre 0 y 500 y un dia que existe de verdad
+    // Los pesos tambien son opcionales: kilos mayores que 0 y hasta 400, y un dia que existe de verdad
     bodyWeights: Joi.array().items(
         Joi.object({
-            weightKg: Joi.number().greater(0).max(500).required(),
+            weightKg: Joi.number().greater(0).max(MAX_BODY_WEIGHT_KG).required(),
             date: Joi.string().custom(validDay).required()
         }).unknown(true)
     ),
@@ -431,8 +434,16 @@ export const Schemas = {
     // Validaciones del peso corporal que apunta el usuario
     bodyWeight: {
         create: Joi.object({
-            // El peso en kg. Cero, negativo o mas de 500 no valen (responde 422)
-            weightKg: Joi.number().greater(0).max(500).required().example(78.5),
+            // El peso en kg. Cero, negativo o mas de 400 no valen (responde 422)
+            weightKg: Joi.number()
+                .greater(0)
+                .max(MAX_BODY_WEIGHT_KG)
+                .required()
+                .messages({
+                    'number.greater': 'El peso corporal debe ser mayor que 0 kg',
+                    'number.max': `El peso corporal no puede superar los ${MAX_BODY_WEIGHT_KG} kg`
+                })
+                .example(78.5),
             // El dia del pesaje (AAAA-MM-DD). Opcional: si no se envia, es hoy
             date: Joi.string().custom(validDay).example('2026-12-02')
         })
