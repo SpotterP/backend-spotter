@@ -327,6 +327,7 @@ No hay migración: no se toca ningún documento hasta que la persona entra con K
 
 - En la base solo se guarda el **hash** del token (`passwordResetTokenHash`) y su caducidad, nunca el token.
 - El correo se envía por SMTP si `SMTP_HOST` está en el `.env` (ver `env.example`). Si no: **en desarrollo el correo se escribe en la consola de la API**, así se prueba sin servidor de correo; **en producción no se envía** y se avisa en el log (el correo no se escribe porque el enlace da acceso a la cuenta).
+- Con SMTP configurado, ese servidor es el **único** remitente: no hay cuenta de Gmail ni segunda vía. Si no responde, la API responde igual (204) y deja el fallo en el log; `SMTP_TIMEOUT_MS` (por defecto 10000) es el tiempo máximo que espera antes de darlo por perdido.
 - Un token que no vale responde 400 y no 401, porque los clientes entienden un 401 como "tu sesión ya no vale".
 - Los dos endpoints tienen el límite de intentos del login, para que nadie los use para llenar de correos a otra persona. El contador es por IP: no hay todavía un límite por email.
 - Al desplegar hay que poner `WEB_URL` (la web de producción) y los datos del servidor de correo.

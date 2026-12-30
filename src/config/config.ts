@@ -160,6 +160,10 @@ const SMTP_PORT = process.env.SMTP_PORT ? Number(process.env.SMTP_PORT) : 587;
 const SMTP_USER = process.env.SMTP_USER;
 const SMTP_PASS = process.env.SMTP_PASS;
 const SMTP_FROM = process.env.SMTP_FROM || 'Spotter <no-reply@spotter.local>';
+// Tiempo maximo para hablar con el servidor de correo. Sin esto, un servidor que no responde deja la
+// peticion colgada hasta el limite de nodemailer (dos minutos): el correo no se espera, pero el proceso
+// se queda con una conexion abierta. Con esto, el fallo se apunta en el log y se suelta la conexion.
+const SMTP_TIMEOUT_MS = process.env.SMTP_TIMEOUT_MS ? Number(process.env.SMTP_TIMEOUT_MS) : 10000;
 
 // Keycloak (IAM): entradas con su access token (POST /auth/keycloak).
 // Si KEYCLOAK_URL no esta, la ruta responde 503 en vez de fallar sin explicacion.
@@ -200,7 +204,8 @@ export const config = {
         port: SMTP_PORT,
         user: SMTP_USER,
         pass: SMTP_PASS,
-        from: SMTP_FROM
+        from: SMTP_FROM,
+        timeoutMs: SMTP_TIMEOUT_MS
     },
     security: {
         trustProxy: TRUST_PROXY,
