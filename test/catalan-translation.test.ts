@@ -91,7 +91,8 @@ const runImport = (args: string[] = [], extraEnv: Record<string, string> = {}) =
 
         child.stdout.on('data', (chunk) => (output += String(chunk)));
         child.stderr.on('data', (chunk) => (output += String(chunk)));
-        child.on('exit', (code) => {
+        // 'close' espera a que stdout y stderr terminen de vaciarse; con 'exit' bajo carga paralela puede faltar la línea Resumen:
+        child.on('close', (code) => {
             const line = output.split('\n').find((l) => l.includes('Resumen:'));
             const summary = line ? JSON.parse(line.slice(line.indexOf('Resumen:') + 'Resumen:'.length)) : {};
 
@@ -251,11 +252,20 @@ describe('traducción con la IA', () => {
         assert.ok(providerRequests.every((r) => r.auth === `Bearer ${API_KEY}`));
         assert.ok(providerRequests.every((r) => r.body.reasoning_effort === 'none'));
         assert.ok(providerRequests.every((r) => r.strings.length <= 40), 'un lote pasó de 40');
+        assert.ok(providerRequests.every((r) => new Set(r.strings).size === r.strings.length), 'un lote llevaba cadenas repetidas');
 
-        const first = providerRequests[0].strings;
+        // Con CONCURRENCY = 2 los dos lotes pueden llegar en cualquier orden: se distinguen por su contenido y no por providerRequests[0]
+        const okBatches = providerRequests.filter((r) => !r.strings.includes('Paso 41'));
+        const failedBatches = providerRequests.filter((r) => r.strings.includes('Paso 41'));
 
-        assert.equal(first.filter((s) => s === 'Baja la barra').length, 1, 'una cadena repetida entre ejercicios se envió más de una vez');
-        assert.equal(new Set(first).size, first.length);
+        assert.equal(okBatches.length, 1, 'el lote válido debía enviarse una sola vez');
+        assert.equal(failedBatches.length, 2, 'el lote que falla debía enviarse una vez y reintentarse una vez');
+
+        const distinctSent = [...okBatches[0].strings, ...failedBatches[0].strings];
+
+        assert.equal(distinctSent.filter((s) => s === 'Baja la barra').length, 1, 'una cadena repetida entre ejercicios se envió más de una vez');
+        assert.equal(new Set(distinctSent).size, distinctSent.length, 'una misma cadena salió en dos lotes distintos');
+        assert.equal(distinctSent.length, UNIQUE_STRINGS);
     });
 
     it('la siguiente pasada (IA arreglada) solo rellena lo que faltaba', async () => {
