@@ -85,6 +85,28 @@ describe('GET /pets', () => {
         assert.ok(names.includes('Panda'), 'falta el Panda en el catálogo');
     });
 
+    it('el catálogo tiene también las especies nuevas (tiburón, búho, pingüino, unicornio y koala)', async () => {
+        const reply = await call(server.baseUrl, 'GET', CATALOG_ROUTE, marta.token);
+
+        assert.equal(reply.status, 200);
+
+        const esperadas: Array<[string, string]> = [
+            ['tiburon', 'Tiburón'],
+            ['buho', 'Búho'],
+            ['pinguino', 'Pingüino'],
+            ['unicornio', 'Unicornio'],
+            ['koala', 'Koala']
+        ];
+
+        for (const [id, name] of esperadas) {
+            const pet = reply.body.pets.find((item: Json) => item.id === id);
+
+            assert.ok(pet, `falta la especie ${id} en el catálogo`);
+            assert.equal(pet.name, name, `el nombre de ${id} no es ${name}`);
+            assert.ok(['masculino', 'mono'].includes(pet.style), `el estilo de ${id} no es masculino ni mono`);
+        }
+    });
+
     it('cada especie trae id estable, nombre en español y estilo', async () => {
         const reply = await call(server.baseUrl, 'GET', CATALOG_ROUTE, marta.token);
 

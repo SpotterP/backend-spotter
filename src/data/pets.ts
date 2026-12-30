@@ -27,7 +27,12 @@ export const PET_SPECIES: PetSpecies[] = [
     { id: 'tigre', name: 'Tigre', style: 'masculino' },
     { id: 'zorro', name: 'Zorro', style: 'mono' },
     { id: 'lobo', name: 'Lobo', style: 'masculino' },
-    { id: 'conejo', name: 'Conejo', style: 'mono' }
+    { id: 'conejo', name: 'Conejo', style: 'mono' },
+    { id: 'tiburon', name: 'Tiburón', style: 'masculino' },
+    { id: 'buho', name: 'Búho', style: 'mono' },
+    { id: 'pinguino', name: 'Pingüino', style: 'mono' },
+    { id: 'unicornio', name: 'Unicornio', style: 'mono' },
+    { id: 'koala', name: 'Koala', style: 'mono' }
 ];
 
 // Los ids que se pueden guardar en un usuario (los usan el modelo y la validación Joi)
