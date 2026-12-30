@@ -150,6 +150,8 @@ const sessionSchema = {
                         }
                     },
                     supersetGroup: { type: 'integer', description: 'Opcional. Los ejercicios con el mismo numero se hicieron en superserie', example: 1 },
+                    // Altura a la que se dejo la maquina en ese ejercicio. Opcional: los entrenamientos antiguos no la tienen
+                    height: { type: 'number', minimum: 0, maximum: 500, description: 'Opcional. Altura a la que se dejo la maquina en este ejercicio (el numero que marca la maquina)', example: 7 },
                     // Calorias estimadas de este ejercicio. La suma de todos es el caloriesBurned del entrenamiento
                     caloriesBurned: { type: 'integer', nullable: true, example: 186 }
                 }
