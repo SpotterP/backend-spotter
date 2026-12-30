@@ -19,7 +19,7 @@ router.use(RequireRole('USER'));
  *     summary: Envía una solicitud de amistad
  *     description: >
  *       Se envía el `username` de la otra persona (o su `email`, solo uno de los dos). La solicitud queda
- *       pendiente hasta que ella la acepte. Si no existe responde 404 sin decir nada más. Si es el propio usuario responde 422.
+ *       pendiente hasta que ella la acepte. Si no existe responde 404. Si es el propio usuario responde 400.
  *       Si ya hay una solicitud (en cualquier sentido) o ya son amigos responde 409.
  *     requestBody:
  *       required: true
@@ -28,6 +28,7 @@ router.use(RequireRole('USER'));
  *           schema: { $ref: '#/components/schemas/FriendInput' }
  *     responses:
  *       201: { description: La solicitud queda pendiente }
+ *       400: { $ref: '#/components/responses/BadRequest' }
  *       401: { $ref: '#/components/responses/Unauthorized' }
  *       403: { $ref: '#/components/responses/Forbidden' }
  *       404: { $ref: '#/components/responses/NotFound' }
