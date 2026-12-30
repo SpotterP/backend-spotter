@@ -250,6 +250,48 @@ export const softDeleteMyWorkout = (ownerId: string, workoutId: string): Promise
 
 };
 
+// Reordena los ejercicios de una rutina del usuario sin tocar el nombre, los dias ni las series/repeticiones.
+// Si la rutina no existe, esta borrada o es de otro usuario devuelve null (404).
+// Si la lista de ids no coincide exactamente con los ejercicios que ya tiene la rutina, lanza 422.
+export const reorderMyWorkoutExercises = async (ownerId: string, workoutId: string, exerciseIds: string[]): Promise<WorkoutDocument | null> => {
+
+    const workout = await Workout.findOne({ _id: workoutId, owner: ownerId, isDeleted: false });
+
+    if (!workout) {
+        return null;
+    }
+
+    if (exerciseIds.length !== workout.exercises.length) {
+        throw Object.assign(new Error('La lista debe contener exactamente los mismos ejercicios de la rutina'), { status: 422 });
+    }
+
+    // Agrupamos por id por si algun ejercicio aparece mas de una vez en la rutina
+    const remaining = new Map<string, typeof workout.exercises>();
+    for (const item of workout.exercises) {
+        const key = String(item.exercise);
+        const list = remaining.get(key) ?? [];
+        list.push(item);
+        remaining.set(key, list);
+    }
+
+    const reordered: typeof workout.exercises = [];
+    for (const id of exerciseIds) {
+        const list = remaining.get(id);
+        const next = list?.shift();
+        if (!next) {
+            throw Object.assign(new Error('La lista debe contener exactamente los mismos ejercicios de la rutina'), { status: 422 });
+        }
+        reordered.push(next);
+    }
+
+    workout.exercises = reordered;
+    await workout.save();
+    await workout.populate('exercises.exercise');
+
+    return workout;
+
+};
+
 // Exportamos todas las funciones para poder utilizarlas desde el controlador
 export default {
 
@@ -275,6 +317,8 @@ export default {
 
     getMyWorkout,
 
-    softDeleteMyWorkout
+    softDeleteMyWorkout,
+
+    reorderMyWorkoutExercises
 
 };
