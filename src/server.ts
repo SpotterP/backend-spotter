@@ -20,7 +20,6 @@ import workoutTemplateRoutes from './routes/WorkoutTemplate';
 import myWorkoutRoutes from './routes/MyWorkouts';
 import myExerciseRoutes from './routes/MyExercises';
 import sessionRoutes from './routes/Session';
-import stravaRoutes from './routes/Strava';
 import achievementRoutes from './routes/Achievement';
 import progressRoutes from './routes/Progress';
 import foodRoutes from './routes/Food';
@@ -116,8 +115,6 @@ const StartServer = () => {
     router.use('/users/me/workouts', VerifyToken, myWorkoutRoutes);
     router.use('/users/me/exercises', VerifyToken, myExerciseRoutes);
     router.use('/users/me/sessions', VerifyToken, sessionRoutes);
-    // La conexion con Strava del usuario (tarjeta #173): estado, conectar y desconectar
-    router.use('/users/me/strava', VerifyToken, stravaRoutes);
     router.use('/users/me/progress', VerifyToken, progressRoutes);
     router.use('/users/me/achievements', VerifyToken, achievementRoutes);
     // Alimentos y comidas: el catalogo lo busca cualquier sesion; las comidas son del propio usuario
