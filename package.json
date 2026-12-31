@@ -17,6 +17,7 @@
         "migrate-food-macros": "tsx src/migrate-food-macros.ts",
         "lint": "oxlint src",
         "test": "tsx test/helper/run-tests.ts",
+        "test:contract": "node --import tsx --test test/contract/*.test.ts",
         "lint:fix": "oxlint src --fix",
         "prepare": "git config core.hooksPath .githooks || true"
     },

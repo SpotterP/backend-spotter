@@ -49,16 +49,25 @@ const storedFields = {
 // sale del modelo, así que se documenta con los mismos valores: ADMIN y USER.
 const { password: _password, ...userFields } = userInput.properties;
 
-const userSchema = { type: 'object', properties: { ...storedFields, ...userFields } };
+// required: los campos que la API devuelve siempre. Los tests de contrato fallan si falta alguno
+const userSchema = {
+    type: 'object',
+    required: ['_id', 'name', 'email', 'role'],
+    properties: { ...storedFields, ...userFields }
+};
 
 const exerciseSchema = {
     type: 'object',
+    required: ['_id', 'name', 'category'],
     properties: {
         ...storedFields,
         ...exerciseInput.properties,
+        // Sin traducción, el nombre en ese idioma es null
+        nameEn: { type: 'string', nullable: true, example: 'Bench press' },
+        nameCa: { type: 'string', nullable: true, example: 'Press de banca' },
         // La imagen es opcional: un ejercicio sin ella lleva los dos campos en null
         mediaUrl: { type: 'string', nullable: true, example: 'http://localhost:9000/exercise-media/sentadilla-bulgara.gif' },
-        mediaType: { type: 'string', enum: ['IMAGE', 'GIF'], nullable: true, example: 'GIF' },
+        mediaType: { type: 'string', enum: ['IMAGE', 'GIF', null], nullable: true, example: 'GIF' },
         // Datos del catálogo importado: los escribe el importador, la API no los acepta
         source: { type: 'string', enum: ['manual', 'gymgifsdb'], example: 'gymgifsdb' },
         externalId: { type: 'string', nullable: true, example: 'biceps/barbell-curl' },
@@ -81,6 +90,7 @@ const workoutSchema = {
 // junto con las series y repeticiones de esa rutina.
 const populatedWorkoutSchema = {
     type: 'object',
+    required: ['_id', 'name', 'owner', 'days', 'exercises'],
     properties: {
         ...workoutSchema.properties,
         exercises: {
@@ -123,6 +133,7 @@ const progressPhotoSchema = {
 
 const sessionSchema = {
     type: 'object',
+    required: ['_id', 'user', 'startedAt', 'finishedAt', 'exercises'],
     properties: {
         _id: storedFields._id,
         createdAt: storedFields.createdAt,
@@ -149,7 +160,8 @@ const sessionSchema = {
             items: {
                 type: 'object',
                 properties: {
-                    exercise: exerciseSchema,
+                    // La exportación de datos solo trae el id y el nombre del ejercicio
+                    exercise: { ...exerciseSchema, required: ['_id', 'name'] },
                     sets: {
                         type: 'array',
                         items: {
@@ -169,6 +181,24 @@ const sessionSchema = {
                     height: { type: 'number', minimum: 0, maximum: 500, description: 'Opcional. Altura a la que se dejo la maquina en este ejercicio (el numero que marca la maquina)', example: 7 },
                     // Calorias estimadas de este ejercicio. La suma de todos es el caloriesBurned del entrenamiento
                     caloriesBurned: { type: 'integer', nullable: true, example: 186 }
+                }
+            }
+        }
+    }
+};
+
+// Al guardar un entrenamiento, cada ejercicio vuelve solo con su id. Entero sale al leerlo
+const createdSessionSchema = {
+    ...sessionSchema,
+    properties: {
+        ...sessionSchema.properties,
+        exercises: {
+            type: 'array',
+            items: {
+                type: 'object',
+                properties: {
+                    ...sessionSchema.properties.exercises.items.properties,
+                    exercise: { type: 'string', example: '6ab3f2fe9c500204a7d5f8b1' }
                 }
             }
         }
@@ -354,6 +384,7 @@ const errorResponse = (description: string, message: string) => ({
         'application/json': {
             schema: {
                 type: 'object',
+                required: ['message'],
                 properties: { message: { type: 'string' } }
             },
             example: { message }
@@ -373,6 +404,7 @@ const unauthorizedResponse = (description: string, message: string, code: string
         'application/json': {
             schema: {
                 type: 'object',
+                required: ['message', 'code'],
                 properties: {
                     message: { type: 'string' },
                     code: { type: 'string', enum: unauthorizedCodes }
@@ -531,6 +563,7 @@ const swaggerDocument = swaggerJsdoc({
                 PetSpecies: petSpeciesSchema,
                 PetChooseInput: petChooseInput,
                 Session: sessionSchema,
+                SessionCreated: createdSessionSchema,
                 MusicConnectInput: musicConnectInput,
                 MusicPlaylistInput: musicPlaylistInput,
                 SessionPhoto: sessionPhotoSchema,
@@ -542,6 +575,7 @@ const swaggerDocument = swaggerJsdoc({
                     'Sesión iniciada: el access token y el usuario. El refresh token va en la cookie HttpOnly refreshToken (en el cuerpo solo con X-Client: mobile)',
                     {
                         type: 'object',
+                        required: ['token', 'user'],
                         properties: {
                             token: { type: 'string' },
                             refreshToken: { type: 'string' },
@@ -554,10 +588,10 @@ const swaggerDocument = swaggerJsdoc({
                 Unauthorized: unauthorizedResponse('Falta el token, ha caducado o no es válido', 'El token ha caducado', 'TOKEN_EXPIRED'),
                 Forbidden: errorResponse('El usuario no tiene el rol necesario', 'Necesitas el rol ADMIN'),
                 UserOne: okResponse('Un usuario, con la contraseña ya quitada', { type: 'object', properties: { user: userSchema } }, { user: userExample }),
-                ExerciseOne: okResponse('Un ejercicio', { type: 'object', properties: { exercise: exerciseSchema } }, { exercise: exerciseExample }),
+                ExerciseOne: okResponse('Un ejercicio', { type: 'object', required: ['exercise'], properties: { exercise: exerciseSchema } }, { exercise: exerciseExample }),
                 WorkoutOne: okResponse(
                     'Una rutina con sus ejercicios completos',
-                    { type: 'object', properties: { workout: populatedWorkoutSchema } },
+                    { type: 'object', required: ['workout'], properties: { workout: populatedWorkoutSchema } },
                     { workout: populatedWorkoutExample }
                 ),
                 BadRequest: errorResponse('El id de la URL no tiene forma de id de MongoDB', 'exerciseId no es un id válido'),

@@ -46,9 +46,11 @@ router.get('/muscle-ranks', controller.readMuscleRanks);
  *           application/json:
  *             schema:
  *               type: object
+ *               required: [progress]
  *               properties:
  *                 progress:
  *                   type: object
+ *                   required: [totalSessions, trainedDays, exercises]
  *                   properties:
  *                     totalSessions: { type: integer, example: 3 }
  *                     trainedDays:
@@ -221,9 +223,11 @@ router.get('/muscles', ValidateQuery(Schemas.query.muscles), controller.readMusc
  *           application/json:
  *             schema:
  *               type: object
+ *               required: [summary]
  *               properties:
  *                 summary:
  *                   type: object
+ *                   required: [streak, weeklyStreak, weekSessions, weeklyGoal, records, weeks]
  *                   properties:
  *                     streak: { type: integer, example: 3 }
  *                     weeklyStreak: { type: integer, example: 2 }

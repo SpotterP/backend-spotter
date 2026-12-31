@@ -67,6 +67,7 @@ const router = express.Router();
  *           application/json:
  *             schema:
  *               type: object
+ *               required: [exercises, pagination]
  *               properties:
  *                 exercises:
  *                   type: array

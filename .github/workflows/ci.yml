@@ -5,9 +5,9 @@ name: CI
 # Al publicar una nueva :dev o :latest, GHCR mueve esa etiqueta a la versión nueva y la anterior conserva su :sha-<corto>.
 on:
   push:
-    branches: [dev, main]
+    branches: [dev, main, minim2_moha]
   pull_request:
-    branches: [dev, main]
+    branches: [dev, main, minim2_moha]
 
 # En pull requests se cancelan runs viejos del mismo ref; en pushes a dev/main se encolan
 # para no cortar publicaciones y asegurar que :dev / :latest queden en el último commit.
@@ -37,11 +37,28 @@ jobs:
       # Los tests levantan la API y un Mongo en memoria: si uno falla, el job falla.
       - run: npm test
 
+  # Comprueba que las respuestas de la API son como dice Swagger
+  contract:
+    name: Contract tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npm run test:contract
+
   image:
     name: Build and push image
     # La imagen solo se publica en push a main (:latest) o dev (:dev), nunca en pull requests.
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
-    needs: verify
+    # Si falla verify o contract, la imagen no se publica
+    needs: [verify, contract]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

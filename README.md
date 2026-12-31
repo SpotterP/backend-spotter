@@ -481,3 +481,26 @@ src/
   utils/
     password.ts      Cifra y comprueba contraseñas con scrypt
 ```
+
+## Tests
+
+```
+npm test
+```
+
+Levanta la API con un MongoDB en memoria y ejecuta la suite de tests de la API.
+
+### Tests de contrato (Minim 2)
+
+```
+npm run test:contract
+```
+
+Comprueban que la API responde con la forma que documenta Swagger en `/api-docs`: llaman a los endpoints
+de verdad y validan el JSON con `ajv` contra el esquema OpenAPI. Si un campo cambia de tipo o desaparece, el
+test falla y dice qué dato no coincide. También cubren las respuestas de error.
+
+El CI los ejecuta en su propio job (`Contract tests`), en paralelo al de lint, build y tests.
+
+El trabajo del Minim 2 (qué había, qué se implementó y el registro de prompts de IA) está en
+[IA_LOG.md](IA_LOG.md).
