@@ -86,15 +86,6 @@ const PhotoSchema = new Schema(
     { toJSON: { transform: hideKey }, toObject: { transform: hideKey } }
 );
 
-// Estado de la sincronizacion de un entrenamiento con Strava:
-// 'not_applicable' si se guardo sin Strava conectado: nunca se manda, tampoco al conectar despues
-// 'pending' si se guardo con Strava conectado y aun no se ha mandado (o fallo y se reintenta)
-// 'syncing' mientras una peticion lo esta mandando (lo reclama en exclusiva)
-// 'synced' si la actividad de Strava esta creada
-export const STRAVA_SYNC_STATUSES = ['not_applicable', 'pending', 'syncing', 'synced'] as const;
-
-export type StravaSyncStatus = (typeof STRAVA_SYNC_STATUSES)[number];
-
 // Definimos los datos que puede tener un entrenamiento realizado
 export interface IWorkoutSession {
 
@@ -123,17 +114,6 @@ export interface IWorkoutSession {
 
     // Hasta 5 fotos. Los entrenamientos antiguos se leen con la lista vacia
     photos: ISessionPhoto[];
-
-    // Estado de la sincronizacion con Strava. Los entrenamientos anteriores a la integracion
-    // no lo tienen y se leen como 'pending'
-    stravaSyncStatus?: StravaSyncStatus;
-
-    // Id de la actividad de Strava. Solo existe cuando la sincronizacion ha salido bien:
-    // con ese id nunca se vuelve a mandar el mismo entrenamiento
-    stravaActivityId?: string;
-
-    // Cuando empezo el ultimo envio a Strava del que no sabemos el resultado
-    stravaAttemptAt?: Date;
 
 }
 
@@ -173,17 +153,6 @@ const WorkoutSessionSchema: Schema = new Schema(
 
         photos: [PhotoSchema],
 
-        // Sincronizacion con Strava (ver STRAVA_SYNC_STATUSES). Por defecto 'not_applicable': solo
-        // pasa a 'pending' si el entrenamiento se guarda con Strava conectado (ver StravaService)
-        stravaSyncStatus: { type: String, enum: STRAVA_SYNC_STATUSES, default: 'not_applicable' },
-
-        // Id de la actividad de Strava que se creo para este entrenamiento. Solo existe si la
-        // sincronizacion salio bien
-        stravaActivityId: { type: String, trim: true },
-
-        // Cuando empezo el ultimo envio sin confirmar. Si Strava lo rechaza, se quita. Es interno: no sale en la API
-        stravaAttemptAt: { type: Date, select: false },
-
         // Cada ejercicio lleva sus series. _id: false porque no necesitan id propio
         exercises: [
             {
@@ -213,9 +182,6 @@ const WorkoutSessionSchema: Schema = new Schema(
     }
 
 );
-
-// Los reintentos de la sincronizacion buscan los entrenamientos pendientes de un usuario
-WorkoutSessionSchema.index({ user: 1, stravaSyncStatus: 1 });
 
 // Creamos y exportamos el modelo WorkoutSession a partir del esquema
 export default mongoose.model<IWorkoutSessionModel>('WorkoutSession', WorkoutSessionSchema);

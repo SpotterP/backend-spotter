@@ -35,10 +35,8 @@ describe('suite offline sin red ni claves externas', () => {
         // Aunque el proceso padre tuviera claves reales, startTestServer las neutraliza por defecto
         const prevHelm = process.env.HELMCODE_API_KEY;
         const prevKeycloak = process.env.KEYCLOAK_URL;
-        const prevStrava = process.env.STRAVA_CLIENT_ID;
         process.env.HELMCODE_API_KEY = 'clave-que-no-debe-usarse';
         process.env.KEYCLOAK_URL = 'https://keycloak.invalid';
-        process.env.STRAVA_CLIENT_ID = 'strava-id-que-no-debe-usarse';
 
         try {
             server = await startTestServer();
@@ -47,8 +45,6 @@ describe('suite offline sin red ni claves externas', () => {
             else process.env.HELMCODE_API_KEY = prevHelm;
             if (prevKeycloak === undefined) delete process.env.KEYCLOAK_URL;
             else process.env.KEYCLOAK_URL = prevKeycloak;
-            if (prevStrava === undefined) delete process.env.STRAVA_CLIENT_ID;
-            else process.env.STRAVA_CLIENT_ID = prevStrava;
         }
 
         const reg = await fetch(`${server.baseUrl}/auth/register`, {
@@ -72,14 +68,7 @@ describe('suite offline sin red ni claves externas', () => {
         await server?.close();
     });
 
-    it('neutraliza proveedores externos (IA, Keycloak y Strava) sin salir a red', async () => {
-        const strava = await fetch(`${server.baseUrl}/users/me/strava`, {
-            headers: { Authorization: `Bearer ${token}` }
-        });
-        assert.equal(strava.status, 200);
-        const stravaBody = (await strava.json()) as { configured: boolean };
-        assert.equal(stravaBody.configured, false);
-
+    it('neutraliza proveedores externos (IA y Keycloak) sin salir a red', async () => {
         const keycloak = await fetch(`${server.baseUrl}/auth/keycloak`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },

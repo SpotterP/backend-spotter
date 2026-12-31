@@ -23,7 +23,6 @@ const { swagger: exerciseInput } = j2s(Schemas.exercise.create);
 const { swagger: workoutInput } = j2s(Schemas.workout.create);
 const { swagger: workoutAdminInput } = j2s(Schemas.workout.adminCreate);
 const { swagger: sessionInput } = j2s(Schemas.session.create);
-const { swagger: stravaConnectInput } = j2s(Schemas.strava.connect);
 const { swagger: mealInput } = j2s(Schemas.meal.create);
 const { swagger: bodyWeightInput } = j2s(Schemas.bodyWeight.create);
 const { swagger: heartRateInput } = j2s(Schemas.heartRate.create);
@@ -428,7 +427,6 @@ const swaggerDocument = swaggerJsdoc({
             { name: 'My body measurements', description: 'Medidas corporales que apunta el propio usuario' },
             { name: 'My progress photos', description: 'Fotos de progreso del propio usuario, privadas' },
             { name: 'My workouts', description: 'Rutinas del propio usuario: crea, ve y toca solo las suyas' },
-            { name: 'My strava', description: 'Conexión de la cuenta del usuario con Strava y envío de entrenamientos' },
             { name: 'Pets', description: 'Catálogo de mascotas: especies con su nombre y su estilo' },
             { name: 'My pet', description: 'La mascota que ha elegido el propio usuario' }
         ],
@@ -460,7 +458,6 @@ const swaggerDocument = swaggerJsdoc({
                 Workout: workoutSchema,
                 WorkoutPopulated: populatedWorkoutSchema,
                 SessionInput: sessionInput,
-                StravaConnectInput: stravaConnectInput,
                 MealInput: mealInput,
                 Food: foodSchema,
                 Meal: mealSchema,
