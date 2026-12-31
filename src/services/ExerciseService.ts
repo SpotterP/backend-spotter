@@ -60,6 +60,8 @@ export const findCatalogMedia = async (names: (string | null | undefined)[]): Pr
         $or: [{ nameEn: { $in: wanted } }, { name: { $in: wanted } }]
     })
         .collation({ locale: 'es', strength: 1 })
+        // Si hay dos parecidos, siempre el mismo (el mas antiguo)
+        .sort({ _id: 1 })
         .select('mediaUrl mediaType');
 
     return match ? { mediaUrl: match.mediaUrl, mediaType: match.mediaType } : null;
