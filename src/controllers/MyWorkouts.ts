@@ -56,6 +56,21 @@ const updateMyWorkout = async (req: Request<{ workoutId: string }>, res: Respons
     }
 };
 
+// Cambia solo el orden de los ejercicios de una rutina del usuario
+const reorderMyWorkoutExercises = async (req: Request<{ workoutId: string }>, res: Response, next: NextFunction) => {
+    try {
+        const workout = await WorkoutService.reorderMyWorkoutExercises(req.user!.id, req.params.workoutId, req.body.exerciseIds);
+
+        if (workout) {
+            res.status(200).json({ workout });
+        } else {
+            res.status(404).json({ message: 'not found' });
+        }
+    } catch (error) {
+        next(error);
+    }
+};
+
 // Borrado logico de una rutina del usuario
 const deleteMyWorkout = async (req: Request<{ workoutId: string }>, res: Response, next: NextFunction) => {
     try {
@@ -82,4 +97,4 @@ const readMyWorkoutHistory = async (req: Request<{ workoutId: string }>, res: Re
     }
 };
 
-export default { listMyWorkouts, createMyWorkout, readMyWorkout, updateMyWorkout, deleteMyWorkout, readMyWorkoutHistory };
+export default { listMyWorkouts, createMyWorkout, readMyWorkout, updateMyWorkout, reorderMyWorkoutExercises, deleteMyWorkout, readMyWorkoutHistory };

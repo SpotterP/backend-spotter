@@ -7,6 +7,7 @@ import { EXERCISE_CATEGORIES,  IExercise } from '../models/Exercise';
 import { SET_TYPES, PHOTO_VISIBILITIES } from '../models/WorkoutSession';
 import { DAYS_OF_WEEK } from '../models/Workout';
 import { MEAL_TIMES } from '../models/Meal';
+import { PET_SPECIES_IDS } from '../data/pets';
 import { IUser, USER_ROLES, USERNAME_PATTERN } from '../models/User';
 import { checkPassword } from '../utils/passwordRules';
 import { MEASURES } from '../models/BodyMeasurement';
@@ -56,6 +57,41 @@ const validDay = (value: string, helpers: Joi.CustomHelpers) => {
 
     return value;
 };
+
+// Rango razonable para apuntar una comida: hasta 3 años atras y hasta 7 dias adelante
+// (cubre zonas horarias UTC+14 y planificacion semanal, pero rechaza errores como 2030-01-01 o hace 4 años)
+const MAX_MEAL_PAST_YEARS = 3;
+const MAX_MEAL_FUTURE_DAYS = 7;
+
+const mealDateBounds = () => {
+    const now = new Date();
+    const min = new Date(Date.UTC(now.getUTCFullYear() - MAX_MEAL_PAST_YEARS, now.getUTCMonth(), now.getUTCDate()));
+    const max = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + MAX_MEAL_FUTURE_DAYS));
+
+    return { minDay: min.toISOString().slice(0, 10), maxDay: max.toISOString().slice(0, 10) };
+};
+
+// Fecha valida y dentro del rango permitido para apuntar comidas
+const validMealDay = (value: string, helpers: Joi.CustomHelpers) => {
+    const checked = validDay(value, helpers);
+
+    if (checked !== value) {
+        return checked;
+    }
+
+    const { minDay, maxDay } = mealDateBounds();
+
+    if (value < minDay || value > maxDay) {
+        return helpers.message({
+            custom: `La fecha de la comida debe estar entre ${minDay} y ${maxDay}`
+        });
+    }
+
+    return value;
+};
+
+// Techo razonable para el peso corporal en kg (igual que en el perfil de usuario)
+const MAX_BODY_WEIGHT_KG = 400;
 
 // Las cinco medidas del cuerpo, cada una entre 10 y 300 cm. Ninguna es obligatoria por si sola
 const bodyMeasures = Object.fromEntries(MEASURES.map((name) => [name, Joi.number().min(10).max(300)]));
@@ -221,10 +257,10 @@ const importFile = Joi.object({
         }).unknown(true)
     ),
 
-    // Los pesos tambien son opcionales: kilos entre 0 y 500 y un dia que existe de verdad
+    // Los pesos tambien son opcionales: kilos mayores que 0 y hasta 400, y un dia que existe de verdad
     bodyWeights: Joi.array().items(
         Joi.object({
-            weightKg: Joi.number().greater(0).max(500).required(),
+            weightKg: Joi.number().greater(0).max(MAX_BODY_WEIGHT_KG).required(),
             date: Joi.string().custom(validDay).required()
         }).unknown(true)
     ),
@@ -391,6 +427,11 @@ export const Schemas = {
         // Esquema que se utiliza para actualizar una rutina (nombre, ejercicios, orden, series, repeticiones y dias)
         update: workoutUpdate,
 
+        // Esquema para cambiar solo el orden de los ejercicios de una rutina
+        reorder: Joi.object({
+            exerciseIds: Joi.array().items(Joi.string().pattern(OBJECT_ID)).required().example(['6ab2d1ad9ada2730451295a7'])
+        }),
+
         // Igual que los anteriores, pero el ADMIN tambien puede indicar el dueño (owner) de la rutina
         adminCreate: workoutCreate.keys({ owner: workoutOwner }),
         adminUpdate: workoutUpdate.keys({ owner: workoutOwner })
@@ -416,8 +457,8 @@ export const Schemas = {
             food: Joi.string().pattern(OBJECT_ID).required().example('6ab2d1ad9ada2730451295a7'),
             // Los gramos que ha comido
             grams: Joi.number().greater(0).max(5000).required().example(150),
-            // El dia (AAAA-MM-DD). Opcional: si no se envia, es hoy
-            date: Joi.string().custom(validDay).example('2026-12-02'),
+            // El dia (AAAA-MM-DD), dentro de un rango razonable. Opcional: si no se envia, es hoy
+            date: Joi.string().custom(validMealDay).example('2026-12-02'),
             // Desayuno, comida, cena o snack. Opcional: si no se envia, es snack
             mealTime: Joi.string().valid(...MEAL_TIMES).example('comida')
         }),
@@ -428,16 +469,37 @@ export const Schemas = {
                 estimateToken: Joi.string().max(4096),
                 grams: Joi.number().greater(0).max(5000).required().example(150)
             }).xor('food', 'estimateToken')).min(1).max(8).required(),
-            date: Joi.string().custom(validDay).example('2026-12-02'),
+            date: Joi.string().custom(validMealDay).example('2026-12-02'),
             mealTime: Joi.string().valid(...MEAL_TIMES).example('comida')
+        })
+    },
+
+    // Validaciones de la mascota que elige el usuario
+    pet: {
+        // La especie debe ser el id de una especie del catalogo estatico (src/data/pets.ts).
+        // Una especie que no existe responde 422 con mensaje en español
+        choose: Joi.object({
+            species: Joi.string()
+                .valid(...PET_SPECIES_IDS)
+                .required()
+                .messages({ 'any.only': 'Esa especie no existe en el catalogo de mascotas' })
+                .example('dragon')
         })
     },
 
     // Validaciones del peso corporal que apunta el usuario
     bodyWeight: {
         create: Joi.object({
-            // El peso en kg. Cero, negativo o mas de 500 no valen (responde 422)
-            weightKg: Joi.number().greater(0).max(500).required().example(78.5),
+            // El peso en kg. Cero, negativo o mas de 400 no valen (responde 422)
+            weightKg: Joi.number()
+                .greater(0)
+                .max(MAX_BODY_WEIGHT_KG)
+                .required()
+                .messages({
+                    'number.greater': 'El peso corporal debe ser mayor que 0 kg',
+                    'number.max': `El peso corporal no puede superar los ${MAX_BODY_WEIGHT_KG} kg`
+                })
+                .example(78.5),
             // El dia del pesaje (AAAA-MM-DD). Opcional: si no se envia, es hoy
             date: Joi.string().custom(validDay).example('2026-12-02')
         })
@@ -538,15 +600,6 @@ export const Schemas = {
                     supersetGroup
                 })
             )
-        })
-    },
-
-    // Validaciones de la conexion con Strava del usuario
-    strava: {
-        // Conectar: el codigo de autorizacion que Strava mando a la web.
-        // Vacio, ausente o que no es texto responde 422 (no se llega a llamar a Strava)
-        connect: Joi.object({
-            code: Joi.string().trim().min(1).max(500).required().example('9f8e7d6c-5b4a-3210-fedc-ba9876543210')
         })
     },
 

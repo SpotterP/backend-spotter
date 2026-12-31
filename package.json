@@ -16,7 +16,7 @@
         "migrate-roles": "tsx src/migrate-roles.ts",
         "migrate-food-macros": "tsx src/migrate-food-macros.ts",
         "lint": "oxlint src",
-        "test": "node --import tsx --test --test-concurrency=4 test/*.test.ts",
+        "test": "tsx test/helper/run-tests.ts",
         "lint:fix": "oxlint src --fix",
         "prepare": "git config core.hooksPath .githooks || true"
     },
