@@ -473,7 +473,8 @@ const swaggerDocument = swaggerJsdoc({
             { name: 'My workouts', description: 'Rutinas del propio usuario: crea, ve y toca solo las suyas' },
             { name: 'My music', description: 'Conexión con la cuenta de música, playlist del entreno y canciones' },
             { name: 'Pets', description: 'Catálogo de mascotas: especies con su nombre y su estilo' },
-            { name: 'My pet', description: 'La mascota que ha elegido el propio usuario' }
+            { name: 'My pet', description: 'La mascota que ha elegido el propio usuario' },
+            { name: 'My groups', description: 'Entrenamientos en grupo: invitaciones, chat y gráficas del grupo' }
         ],
         // Por defecto todas las rutas piden el token (el candado de Swagger).
         // Las rutas públicas lo quitan con security: [] en su comentario @openapi.

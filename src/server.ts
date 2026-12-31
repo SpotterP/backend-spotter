@@ -32,6 +32,7 @@ import readinessSignalRoutes from './routes/ReadinessSignal';
 import readinessRoutes from './routes/Readiness';
 import friendRoutes from './routes/Friend';
 import musicRoutes from './routes/Music';
+import groupRoutes from './routes/Group';
 import progressPhotoRoutes from './routes/ProgressPhoto';
 import petCatalogRoutes from './routes/Pets';
 import myPetRoutes from './routes/MyPet';
@@ -141,6 +142,8 @@ const StartServer = () => {
     router.use('/users/me/friends', VerifyToken, friendRoutes);
     // Musica del usuario (tarjeta #276): conectar con Spotify, playlist del entreno y canciones
     router.use('/users/me/music', VerifyToken, musicRoutes);
+    // Entrenamientos en grupo: grupos, invitaciones, chat y graficas del grupo
+    router.use('/users/me/groups', VerifyToken, groupRoutes);
     // Fotos de progreso: privadas, solo con la sesion de su dueña
     router.use('/users/me/progress-photos', VerifyToken, progressPhotoRoutes);
     // La mascota del usuario: antes que /users, para que "me" no se confunda con un :userId
