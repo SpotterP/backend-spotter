@@ -37,6 +37,10 @@ export interface ISessionExercise {
     // Opcional: los ejercicios con el mismo numero se hicieron en superserie
     supersetGroup?: number;
 
+    // Opcional: la altura a la que se dejo la maquina de este ejercicio (el numero que marca la maquina,
+    // sin unidad, porque cada una tiene la suya). Los entrenamientos antiguos no la tienen
+    height?: number;
+
 }
 
 // Una molestia muscular: el grupo (una categoria de ejercicio) y cuanto duele, de 1 (poco) a 5 (mucho)
@@ -193,7 +197,10 @@ const WorkoutSessionSchema: Schema = new Schema(
                         type: { type: String, enum: SET_TYPES, default: 'NORMAL' }
                     }
                 ],
-                supersetGroup: { type: Number, min: 1 }
+                supersetGroup: { type: Number, min: 1 },
+                // La altura de la maquina es opcional. El rango bueno lo valida Joi; aqui solo se repite
+                // para que la base tampoco acepte un numero imposible
+                height: { type: Number, min: 0, max: 500 }
             }
         ]
 

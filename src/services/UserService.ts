@@ -6,6 +6,7 @@ import ReadinessSignal from '../models/ReadinessSignal';
 import Friendship from '../models/Friendship';
 import HeartRate from '../models/HeartRate';
 import Meal from '../models/Meal';
+import Supplement from '../models/Supplement';
 import User, { freeUsername, IUser, IUserModel } from '../models/User';
 import Workout from '../models/Workout';
 import WorkoutSession from '../models/WorkoutSession';
@@ -238,6 +239,7 @@ const purgeUserData = async (userId: string, avatarUrl?: string | null): Promise
         Meal.deleteMany({ user: userId }),
         // Sus tokens de musica se van con la cuenta, si o si
         MusicConnection.deleteMany({ userId }),
+        Supplement.deleteMany({ owner: userId }),
         Friendship.deleteMany({ $or: [{ requester: userId }, { recipient: userId }] })
     ]);
 
