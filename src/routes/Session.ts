@@ -23,7 +23,8 @@ router.use(RequireRole('USER'));
  *       La app lo envía entero al pulsar finalizar. El usuario es el de la sesión. `workout` es
  *       opcional: se omite si el entrenamiento se empezó de cero; si se envía, tiene que ser una rutina mía. Si la rutina o algún ejercicio no existe, responde 404. Cada ejercicio lleva las series
  *       que se han hecho, con sus repeticiones y su peso en kg. Cada serie puede llevar un RPE opcional de 1 a 10
- *       y una nota breve de texto. El entrenamiento también admite una nota general y una valoración de 1 a 5.
+ *       y una nota breve de texto. Cada ejercicio puede llevar además `height`, la altura a la que se dejó la máquina
+ *       (un número de 0 a 500; si no se envía, no se guarda). El entrenamiento también admite una nota general y una valoración de 1 a 5.
  *       La respuesta trae también `newAchievements`: los logros de peso (25, 50, 75, 100, 125, 150 y 200 kg en un ejercicio)
  *       que este entrenamiento consigue por primera vez; si salta varios hitos de golpe, salen todos, y si no hay ninguno, la lista viene vacía.
  *     requestBody:

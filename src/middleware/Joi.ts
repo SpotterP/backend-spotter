@@ -578,7 +578,10 @@ export const Schemas = {
                         }))
                         .required(),
                     // En un entrenamiento no se exige la pareja: si Marta se salta un ejercicio, no se envia
-                    supersetGroup
+                    supersetGroup,
+                    // Opcional: la altura a la que se dejo la maquina de ese ejercicio. Cero es válido
+                    // (la maquina se dejo abajo del todo); sin ella, el campo no se guarda
+                    height: Joi.number().min(0).max(500).example(7)
                 })
             )
         })

@@ -8,7 +8,7 @@ import { buildPageInfo, getSkip } from '../utils/pagination';
 import { assertExercisesExist, assertWorkoutOfUser } from '../utils/references';
 
 // Un ejercicio del entrenamiento tal y como llega en el body: el id del ejercicio (texto) y sus series
-export type SessionExerciseInput = { exercise: string; sets: { reps: number; weight: number; rpe?: number; note?: string; type?: SetType }[]; supersetGroup?: number };
+export type SessionExerciseInput = { exercise: string; sets: { reps: number; weight: number; rpe?: number; note?: string; type?: SetType }[]; supersetGroup?: number; height?: number };
 
 // Datos necesarios para guardar un entrenamiento. El usuario no viene en el body: es el del token
 export type NewSession = {
@@ -37,8 +37,8 @@ export const createSession = async (data: NewSession, userId: string): Promise<S
         user: new mongoose.Types.ObjectId(userId),
         // Solo se guardan los grupos que duelen (nivel mayor que 0)
         soreness: (data.soreness ?? []).filter(({ level }) => level > 0),
-        // Convertimos los ids de los ejercicios (texto) a ObjectId
-        exercises: (data.exercises ?? []).map(({ exercise, sets, supersetGroup }) => ({ exercise: new mongoose.Types.ObjectId(exercise), sets, supersetGroup }))
+        // Convertimos los ids de los ejercicios (texto) a ObjectId. La altura de la maquina, si viene, viaja tal cual
+        exercises: (data.exercises ?? []).map(({ exercise, sets, supersetGroup, height }) => ({ exercise: new mongoose.Types.ObjectId(exercise), sets, supersetGroup, height }))
     });
 
     return session.save();
