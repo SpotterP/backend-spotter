@@ -4,10 +4,10 @@ import { after, before, describe, it } from 'node:test';
 import { setUserRole, startTestServer, TestServer } from './helper/server';
 
 // Tests del catálogo de mascotas y de la mascota actual del usuario, por HTTP contra la API de verdad.
-// Lo que se comprueba: que el catálogo trae más de una especie (con Dragón y Panda) y cada una con su
-// nombre y su estilo; que la especie elegida se guarda para el usuario del token (nunca para un id del
-// cuerpo); que una especie inexistente responde 422; que quien no ha elegido ninguna ve null; y que
-// sin sesión se responde 401.
+// Lo que se comprueba: que el catálogo trae las 29 especies (las 13 de antes más las 16 nuevas del
+// artboard) y cada una con su id, su nombre y su estilo; que la especie elegida se guarda para el
+// usuario del token (nunca para un id del cuerpo); que una especie inexistente responde 422; que quien
+// no ha elegido ninguna ve null; y que sin sesión se responde 401.
 
 type Json = Record<string, any>;
 
@@ -107,6 +107,58 @@ describe('GET /pets', () => {
         }
     });
 
+    it('el catálogo sirve las 29 especies con su id, nombre y estilo exactos', async () => {
+        const reply = await call(server.baseUrl, 'GET', CATALOG_ROUTE, marta.token);
+
+        assert.equal(reply.status, 200);
+
+        const pets = reply.body.pets as Json[];
+
+        assert.equal(pets.length, 29, `el catálogo debería traer 29 especies y trae ${pets.length}`);
+        assert.equal(new Set(pets.map((pet) => pet.id)).size, 29, 'el catálogo no puede repetir una especie');
+
+        // Las 13 de antes (sin tocar) y las 16 nuevas, con el id, el nombre y el estilo del artboard
+        const esperadas: Array<[string, string, string]> = [
+            ['dragon', 'Dragón', 'masculino'],
+            ['panda', 'Panda', 'mono'],
+            ['perro', 'Perro', 'masculino'],
+            ['gato', 'Gato', 'mono'],
+            ['tigre', 'Tigre', 'masculino'],
+            ['zorro', 'Zorro', 'mono'],
+            ['lobo', 'Lobo', 'masculino'],
+            ['conejo', 'Conejo', 'mono'],
+            ['tiburon', 'Tiburón', 'masculino'],
+            ['buho', 'Búho', 'mono'],
+            ['pinguino', 'Pingüino', 'mono'],
+            ['unicornio', 'Unicornio', 'mono'],
+            ['koala', 'Koala', 'mono'],
+            ['leon', 'León', 'masculino'],
+            ['elefante', 'Elefante', 'masculino'],
+            ['jirafa', 'Jirafa', 'mono'],
+            ['mono', 'Mono', 'masculino'],
+            ['rana', 'Rana', 'mono'],
+            ['tortuga', 'Tortuga', 'masculino'],
+            ['ballena', 'Ballena', 'masculino'],
+            ['delfin', 'Delfín', 'mono'],
+            ['pulpo', 'Pulpo', 'masculino'],
+            ['abeja', 'Abeja', 'mono'],
+            ['mariposa', 'Mariposa', 'mono'],
+            ['dinosaurio', 'Dinosaurio', 'masculino'],
+            ['hipopotamo', 'Hipopótamo', 'masculino'],
+            ['canguro', 'Canguro', 'mono'],
+            ['erizo', 'Erizo', 'masculino'],
+            ['mapache', 'Mapache', 'mono']
+        ];
+
+        for (const [id, name, style] of esperadas) {
+            const pet = pets.find((item) => item.id === id);
+
+            assert.ok(pet, `falta la especie ${id} en el catálogo`);
+            assert.equal(pet.name, name, `el nombre de ${id} no es ${name}`);
+            assert.equal(pet.style, style, `el estilo de ${id} no es ${style}`);
+        }
+    });
+
     it('cada especie trae id estable, nombre en español y estilo', async () => {
         const reply = await call(server.baseUrl, 'GET', CATALOG_ROUTE, marta.token);
 
@@ -158,6 +210,28 @@ describe('PUT /users/me/pet', () => {
         assert.equal(actual.status, 200, `la mascota actual falló: ${JSON.stringify(actual.body)}`);
         assert.equal(actual.body.pet.id, 'dragon', 'al volver a pedirla debería devolver el dragón');
         assert.equal(actual.body.pet.style, 'masculino');
+    });
+
+    it('guarda una especie nueva del artboard (mapache) y luego vuelve al dragón', async () => {
+        const mapache = await call(server.baseUrl, 'PUT', MY_PET_ROUTE, marta.token, { species: 'mapache' });
+
+        assert.equal(mapache.status, 200, `no se guardó el mapache: ${JSON.stringify(mapache.body)}`);
+        assert.equal(mapache.body.pet.id, 'mapache');
+        assert.equal(mapache.body.pet.name, 'Mapache');
+        assert.equal(mapache.body.pet.style, 'mono');
+
+        const actual = await call(server.baseUrl, 'GET', MY_PET_ROUTE, marta.token);
+
+        assert.equal(actual.status, 200, `la mascota actual falló: ${JSON.stringify(actual.body)}`);
+        assert.equal(actual.body.pet.id, 'mapache', 'al volver a pedirla debería devolver el mapache');
+        assert.equal(actual.body.pet.name, 'Mapache');
+        assert.equal(actual.body.pet.style, 'mono');
+
+        // Deja la mascota de Marta como estaba (dragón) para el resto de tests
+        const dragon = await call(server.baseUrl, 'PUT', MY_PET_ROUTE, marta.token, { species: 'dragon' });
+
+        assert.equal(dragon.status, 200, `no se pudo volver al dragón: ${JSON.stringify(dragon.body)}`);
+        assert.equal(dragon.body.pet.id, 'dragon');
     });
 
     it('una especie inexistente responde 422 y no cambia la mascota actual', async () => {
