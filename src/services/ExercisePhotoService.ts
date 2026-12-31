@@ -1,5 +1,6 @@
 import { config } from '../config/config';
 import { EXERCISE_CATEGORIES, ExerciseCategory } from '../models/Exercise';
+import { findCatalogMedia } from './ExerciseService';
 import { askModel, PhotoFile, serviceUnavailable, tooManyRequests } from './MealAiService';
 
 // Propuestas de ejercicios a partir de una foto de una maquina o de un espacio de gimnasio.
@@ -19,6 +20,9 @@ export interface ExerciseSuggestion {
     instructions: string[];
     // Lo que se ve en la foto que distingue esta opcion de las otras (el agarre, la posicion...)
     difference?: string;
+    // El GIF del ejercicio del catalogo que se llama igual, si lo hay: es el que tendra al guardarlo
+    mediaUrl?: string;
+    mediaType?: string;
 }
 
 let activeRequests = 0;
@@ -96,7 +100,15 @@ export const suggestExercisesFromPhoto = async (file: PhotoFile) => {
             );
         }
 
-        return { suggestions };
+        // Cada propuesta lleva ya el GIF del catalogo que le tocara, para que la app lo enseñe antes de guardar
+        const withMedia = await Promise.all(
+            suggestions.map(async (suggestion) => {
+                const media = await findCatalogMedia([suggestion.nameEn, suggestion.name]);
+                return media?.mediaUrl ? { ...suggestion, mediaUrl: media.mediaUrl, ...(media.mediaType ? { mediaType: media.mediaType } : {}) } : suggestion;
+            })
+        );
+
+        return { suggestions: withMedia };
     } finally {
         activeRequests -= 1;
     }
