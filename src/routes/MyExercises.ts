@@ -1,6 +1,6 @@
 import express from 'express';
 import controller from '../controllers/MyExercises';
-import { Schemas, ValidateJoi } from '../middleware/Joi';
+import { Schemas, ValidateJoi, ValidateId } from '../middleware/Joi';
 import { RequireRole } from '../middleware/RequireRole';
 import { ExercisePhotoGlobalLimiter, ExercisePhotoUserLimiter } from '../middleware/RateLimit';
 import { uploadMealPhoto } from '../middleware/UploadMealPhoto';
@@ -92,5 +92,50 @@ router.post('/', ValidateJoi(Schemas.exercise.myCreate), controller.createMyExer
  *       503: { description: La IA de imágenes no está configurada o no responde }
  */
 router.post('/suggest-photo', ExercisePhotoGlobalLimiter, ExercisePhotoUserLimiter, uploadMealPhoto, controller.suggestFromPhoto);
+
+/**
+ * @openapi
+ * /users/me/exercises/{exerciseId}/image:
+ *   post:
+ *     tags: [My exercises]
+ *     summary: Genera la imagen del ejercicio a partir de la foto de la máquina
+ *     description: >
+ *       Recibe una foto de la máquina (multipart/form-data, campo `photo`). La IA genera un GIF 360x360
+ *       con ilustración anatómica en grises sobre fondo blanco, igual que los del catálogo. Se guarda en el
+ *       ejercicio (mediaUrl y mediaType: GIF). Si la generación falla, el ejercicio se queda sin imagen.
+ *       422 si la foto no es imagen, falta o es demasiado grande. 503 si el servicio no está configurado.
+ *     parameters:
+ *       - in: path
+ *         name: exerciseId
+ *         required: true
+ *         schema: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         multipart/form-data:
+ *           schema:
+ *             type: object
+ *             required: [photo]
+ *             properties:
+ *               photo:
+ *                 type: string
+ *                 format: binary
+ *     responses:
+ *       200:
+ *         description: El ejercicio con su nueva imagen
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 exercise: { $ref: '#/components/schemas/Exercise' }
+ *       400: { $ref: '#/components/responses/BadRequest' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ *       422: { $ref: '#/components/responses/Unprocessable' }
+ *       503: { description: Servicio de imágenes no disponible }
+ */
+router.post('/:exerciseId/image', ValidateId('exerciseId'), uploadMealPhoto, controller.generatePhotoImage);
 
 export = router;
