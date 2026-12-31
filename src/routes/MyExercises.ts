@@ -27,6 +27,9 @@ router.get('/', controller.listMyExercises);
  *   post:
  *     tags: [My exercises]
  *     summary: Guarda un ejercicio propio
+ *     description: >
+ *       Si llega sin `mediaUrl` y se llama como un ejercicio del catálogo que tiene imagen (en inglés o en español,
+ *       sin mirar mayúsculas ni acentos), se guarda con ese mismo GIF. Si no, queda sin imagen.
  *     requestBody:
  *       required: true
  *       content:
@@ -85,6 +88,8 @@ router.post('/', ValidateJoi(Schemas.exercise.myCreate), controller.createMyExer
  *                       equipment: { type: string, example: polea alta }
  *                       instructions: { type: array, items: { type: string } }
  *                       difference: { type: string, example: Agarre ancho y torso inclinado hacia atrás }
+ *                       mediaUrl: { type: string, description: 'GIF del ejercicio del catálogo que se llama igual, si lo hay. Es el que tendrá al guardarlo' }
+ *                       mediaType: { type: string, enum: [IMAGE, GIF] }
  *       401: { $ref: '#/components/responses/Unauthorized' }
  *       403: { $ref: '#/components/responses/Forbidden' }
  *       422: { description: Falta la foto, el formato no vale, se pasa de tamaño o no se reconoce ningún ejercicio (con el motivo) }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { after, before, describe, it } from 'node:test';
 
-import { countRawDocuments, startTestServer, TestServer } from './helper/server';
+import { countRawDocuments, insertRawDocument, startTestServer, TestServer } from './helper/server';
 
 // Tests de las propuestas de ejercicios por foto (POST /users/me/exercises/suggest-photo), por HTTP.
 // El doble imita a la IA de vision (Helmcode): nunca se llama al servicio real. Segun el texto del
@@ -155,6 +155,22 @@ describe('POST /users/me/exercises/suggest-photo', () => {
         assert.match(reply.body!.suggestions[0].difference, /Agarre ancho/);
         assert.match(reply.body!.suggestions[1].difference, /Agarre cerrado/);
         assert.ok(reply.body!.suggestions.every((s: Json) => s.equipment && s.instructions.length > 0));
+    });
+
+    it('cada propuesta lleva el GIF del ejercicio del catálogo que se llama igual', async () => {
+        const gif = 'http://localhost:9000/exercise-media/catalog-lat-pulldown.gif';
+        await insertRawDocument(server.mongoUrl, 'exercises', {
+            name: 'Jalón al pecho con polea', nameEn: 'Lat pulldown', category: 'BACK', mediaUrl: gif, mediaType: 'GIF',
+            owner: null, isDeleted: false, deletedAt: null, createdAt: new Date(), updatedAt: new Date()
+        });
+
+        const reply = await suggest(server.baseUrl, token, photoForm('polea'));
+
+        assert.equal(reply.status, 200, JSON.stringify(reply.body));
+        const [jalon, remo] = reply.body!.suggestions;
+        assert.equal(jalon.mediaUrl, gif);
+        assert.equal(jalon.mediaType, 'GIF');
+        assert.equal(remo.mediaUrl, undefined, 'una propuesta sin ejercicio parecido no lleva imagen');
     });
 
     it('una foto borrosa o sin máquinas responde 422 con el motivo', async () => {
