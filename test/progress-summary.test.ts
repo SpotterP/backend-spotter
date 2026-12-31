@@ -137,10 +137,22 @@ describe('resumen del progreso', () => {
 
         it('suma minutos y repeticiones efectivas e incluye semanas vacias', async () => {
             const { weeks } = (await summary(ana)).body.summary;
+            const currentMonday = new Date();
+            currentMonday.setUTCHours(0, 0, 0, 0);
+            currentMonday.setUTCDate(currentMonday.getUTCDate() - ((currentMonday.getUTCDay() + 6) % 7));
+            const thisWeek = weeks.find((week: Json) => week.weekStart === currentMonday.toISOString().slice(0, 10));
 
-            // Las tres sesiones de esta semana (o de la anterior, si hoy es lunes o martes)
-            assert.equal(weeks.slice(1).reduce((sum: number, w: Json) => sum + w.durationMinutes, 0), 210);
-            assert.equal(weeks.slice(1).reduce((sum: number, w: Json) => sum + w.repetitions, 0), 25);
+            // Los entrenamientos de hoy, ayer y anteayer: minutos y repeticiones (el calentamiento no cuenta).
+            // Segun el dia de la semana, ayer y anteayer pueden caer en la semana anterior (lunes o martes),
+            // asi que solo se suman los que empiezan desde el lunes de esta semana.
+            const entrenos = [
+                { dias: 2, minutos: 60, repeticiones: 10 },
+                { dias: 1, minutos: 60, repeticiones: 10 },
+                { dias: 0, minutos: 90, repeticiones: 5 }
+            ].filter((entreno) => new Date(daysAgo(entreno.dias)) >= currentMonday);
+
+            assert.equal(thisWeek.durationMinutes, entrenos.reduce((sum, entreno) => sum + entreno.minutos, 0));
+            assert.equal(thisWeek.repetitions, entrenos.reduce((sum, entreno) => sum + entreno.repeticiones, 0));
             assert.ok(weeks.slice(1, -1).some((week: Json) => week.durationMinutes === 0 && week.repetitions === 0));
         });
 

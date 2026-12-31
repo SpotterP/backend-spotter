@@ -11,7 +11,7 @@ import { config } from './config';
 // peticiones, así que no se pueden quedar desfasados.
 const { swagger: registerInput } = j2s(Schemas.auth.register);
 const { swagger: loginInput } = j2s(Schemas.auth.login);
-const { swagger: googleLoginInput } = j2s(Schemas.auth.google);
+const { swagger: keycloakLoginInput } = j2s(Schemas.auth.keycloak);
 const { swagger: refreshInput } = j2s(Schemas.auth.refresh);
 const { swagger: forgotPasswordInput } = j2s(Schemas.auth.forgotPassword);
 const { swagger: resetPasswordInput } = j2s(Schemas.auth.resetPassword);
@@ -26,9 +26,14 @@ const { swagger: sessionInput } = j2s(Schemas.session.create);
 const { swagger: mealInput } = j2s(Schemas.meal.create);
 const { swagger: bodyWeightInput } = j2s(Schemas.bodyWeight.create);
 const { swagger: heartRateInput } = j2s(Schemas.heartRate.create);
+const { swagger: readinessSignalInput } = j2s(Schemas.readinessSignal.save);
 const { swagger: bodyMeasurementInput } = j2s(Schemas.bodyMeasurement.create);
 const { swagger: sessionPhotoUpdate } = j2s(Schemas.sessionPhoto.update);
 const { swagger: friendInput } = j2s(Schemas.friend.create);
+const { swagger: supplementInput } = j2s(Schemas.supplement.create);
+const { swagger: petChooseInput } = j2s(Schemas.pet.choose);
+const { swagger: musicConnectInput } = j2s(Schemas.music.connect);
+const { swagger: musicPlaylistInput } = j2s(Schemas.music.playlist);
 
 // Lo que devuelve la API no es igual a lo que se envía: lleva el _id, las fechas que
 // pone MongoDB y las marcas del borrado lógico, que no se envían nunca en el body.
@@ -138,6 +143,18 @@ const sessionSchema = {
         // Calorias estimadas (MET x peso x horas). Es null si el usuario no ha puesto su peso
         caloriesBurned: { type: 'integer', nullable: true, example: 310 },
         photos: { type: 'array', items: sessionPhotoSchema },
+        // Canciones que sonaron durante el entrenamiento. Vacia si no tiene o es un entrenamiento antiguo
+        tracks: {
+            type: 'array',
+            items: {
+                type: 'object',
+                properties: {
+                    title: { type: 'string', example: 'La canción del entreno' },
+                    artist: { type: 'string', example: 'Marta y los suyos' },
+                    playedAt: { type: 'string', format: 'date-time', example: '2026-12-30T18:10:00.000Z' }
+                }
+            }
+        },
         exercises: {
             type: 'array',
             items: {
@@ -160,6 +177,8 @@ const sessionSchema = {
                         }
                     },
                     supersetGroup: { type: 'integer', description: 'Opcional. Los ejercicios con el mismo numero se hicieron en superserie', example: 1 },
+                    // Altura a la que se dejo la maquina en ese ejercicio. Opcional: los entrenamientos antiguos no la tienen
+                    height: { type: 'number', minimum: 0, maximum: 500, description: 'Opcional. Altura a la que se dejo la maquina en este ejercicio (el numero que marca la maquina)', example: 7 },
                     // Calorias estimadas de este ejercicio. La suma de todos es el caloriesBurned del entrenamiento
                     caloriesBurned: { type: 'integer', nullable: true, example: 186 }
                 }
@@ -193,7 +212,11 @@ const foodSchema = {
         createdAt: storedFields.createdAt,
         updatedAt: storedFields.updatedAt,
         name: { type: 'string', example: 'Pollo a la plancha' },
-        caloriesPer100g: { type: 'number', example: 165 }
+        caloriesPer100g: { type: 'number', example: 165 },
+        // Faltan en los alimentos del catalogo antiguo
+        proteinPer100g: { type: 'number', nullable: true, example: 31 },
+        carbsPer100g: { type: 'number', nullable: true, example: 0 },
+        fatPer100g: { type: 'number', nullable: true, example: 3.6 }
     }
 };
 
@@ -212,7 +235,12 @@ const mealSchema = {
         grams: { type: 'number', example: 150 },
         date: { type: 'string', example: '2026-12-02' },
         mealTime: { type: 'string', enum: ['desayuno', 'comida', 'cena', 'snack'], example: 'comida' },
-        calories: { type: 'integer', example: 248 }
+        calories: { type: 'integer', example: 248 },
+        // Gramos de proteina, hidratos y grasa de la comida. Faltan en las comidas de antes y en
+        // los alimentos sin macros: no se les inventa un 0.
+        protein: { type: 'number', nullable: true, example: 46.5 },
+        carbs: { type: 'number', nullable: true, example: 0 },
+        fat: { type: 'number', nullable: true, example: 5.4 }
     }
 };
 
@@ -229,6 +257,73 @@ const bodyWeightSchema = {
         isDeleted: storedFields.isDeleted,
         deletedAt: storedFields.deletedAt
     }
+};
+
+// Una especie del catalogo de mascotas: id estable, nombre en español y estilo
+const petSpeciesSchema = {
+    type: 'object',
+    properties: {
+        id: { type: 'string', example: 'dragon', description: 'Id estable de la especie: lo que se guarda al elegirla' },
+        name: { type: 'string', example: 'Dragón' },
+        style: { type: 'string', enum: ['masculino', 'mono'], example: 'masculino' }
+    }
+};
+
+// Las señales de un dia para la readiness: solo salen los datos que la persona compartio
+const readinessSignalSchema = {
+    type: 'object',
+    properties: {
+        _id: storedFields._id,
+        createdAt: storedFields.createdAt,
+        updatedAt: storedFields.updatedAt,
+        owner: { type: 'string', example: '6ab3f2fe9c500204a7d5f8a2' },
+        date: { type: 'string', example: '2026-12-28' },
+        sleepHours: { type: 'number', example: 7 },
+        hrvMs: { type: 'number', example: 62 },
+        mood: { type: 'integer', example: 4 },
+        source: { type: 'string', enum: ['HEALTH_CONNECT', 'APPLE_HEALTH', 'MANUAL'], example: 'MANUAL' }
+    }
+};
+
+// La readiness del dia: nivel, recomendacion, señales usadas con su motivo y lo que falta
+const readinessSchema = {
+    type: 'object',
+    properties: {
+        date: { type: 'string', example: '2026-12-28' },
+        level: { type: 'string', nullable: true, enum: ['GREEN', 'YELLOW', 'RED'], example: 'GREEN' },
+        enoughData: { type: 'boolean', example: true },
+        recommendation: { type: 'string', nullable: true, enum: ['INCREASE_MODERATE', 'MAINTAIN', 'REDUCE'], example: 'MAINTAIN' },
+        summary: { type: 'string', example: 'Tus señales son normales: mantén tu plan.' },
+        signals: {
+            type: 'array',
+            items: {
+                type: 'object',
+                properties: {
+                    key: { type: 'string', enum: ['sleep', 'hrv', 'mood', 'load', 'meals', 'weight'], example: 'sleep' },
+                    value: { type: 'number', example: 7 },
+                    unit: { type: 'string', example: 'h' },
+                    effect: { type: 'string', enum: ['FAVOR', 'CONTRA', 'NEUTRAL'], example: 'FAVOR' },
+                    reason: { type: 'string', example: 'Has dormido 7 h, suficiente para recuperarte' }
+                }
+            }
+        },
+        missing: { type: 'array', items: { type: 'string' }, example: [] },
+        note: { type: 'string', example: 'Es una orientación a partir de tus datos: no diagnostica lesiones ni cambia tu plan por sí sola.' }
+    }
+};
+
+const readinessExample = {
+    date: '2026-12-28',
+    level: 'GREEN',
+    enoughData: true,
+    recommendation: 'INCREASE_MODERATE',
+    summary: 'Llegas descansado: puedes mantener tu plan y, si te encuentras bien, subir un poco la intensidad.',
+    signals: [
+        { key: 'sleep', value: 7.5, unit: 'h', effect: 'FAVOR', reason: 'Has dormido 7.5 h, suficiente para recuperarte' },
+        { key: 'mood', value: 4, unit: '/5', effect: 'FAVOR', reason: 'Te sientes bien (ánimo 4 de 5)' }
+    ],
+    missing: ['hrv'],
+    note: 'Es una orientación a partir de tus datos: no diagnostica lesiones ni cambia tu plan por sí sola.'
 };
 
 // Unas medidas apuntadas: solo salen las que se rellenaron
@@ -331,11 +426,50 @@ const userExample = {
     deletedAt: null
 };
 
+const readinessSignalExample = {
+    _id: '6ab3f2fe9c500204a7d5f8c9',
+    owner: '6ab3f2fe9c500204a7d5f8a2',
+    date: '2026-12-28',
+    sleepHours: 7,
+    hrvMs: 62,
+    mood: 4,
+    source: 'MANUAL',
+    createdAt: '2026-12-28T07:30:00.000Z',
+    updatedAt: '2026-12-28T07:30:00.000Z'
+};
+
 const bodyWeightExample = {
     _id: '6ab3f2fe9c500204a7d5f8c4',
     owner: '6ab3f2fe9c500204a7d5f8a2',
     weightKg: 78.5,
     date: '2026-12-02',
+    createdAt: '2026-12-02T07:30:00.000Z',
+    updatedAt: '2026-12-02T07:30:00.000Z',
+    isDeleted: false,
+    deletedAt: null
+};
+
+// Un suplemento guardado lleva el dueño, el nombre y, si los hay, la dosis, la hora y la nota
+const supplementSchema = {
+    type: 'object',
+    properties: {
+        _id: storedFields._id,
+        createdAt: storedFields.createdAt,
+        updatedAt: storedFields.updatedAt,
+        owner: { type: 'string', example: '6ab3f2fe9c500204a7d5f8a2' },
+        ...supplementInput.properties,
+        isDeleted: storedFields.isDeleted,
+        deletedAt: storedFields.deletedAt
+    }
+};
+
+const supplementExample = {
+    _id: '6ab3f2fe9c500204a7d5f8c9',
+    owner: '6ab3f2fe9c500204a7d5f8a2',
+    name: 'Creatina',
+    dose: '5 g',
+    reminderTime: '08:30',
+    notes: 'En ayunas',
     createdAt: '2026-12-02T07:30:00.000Z',
     updatedAt: '2026-12-02T07:30:00.000Z',
     isDeleted: false,
@@ -365,9 +499,14 @@ const swaggerDocument = swaggerJsdoc({
             { name: 'Foods', description: 'Catálogo de alimentos con sus calorías por 100 g' },
             { name: 'My meals', description: 'Comidas que apunta el propio usuario, con sus calorías' },
             { name: 'My body weight', description: 'Peso corporal que apunta el propio usuario' },
+            { name: 'My readiness', description: 'Señales diarias de sueño, HRV y ánimo que comparte el propio usuario' },
             { name: 'My body measurements', description: 'Medidas corporales que apunta el propio usuario' },
             { name: 'My progress photos', description: 'Fotos de progreso del propio usuario, privadas' },
-            { name: 'My workouts', description: 'Rutinas del propio usuario: crea, ve y toca solo las suyas' }
+            { name: 'My workouts', description: 'Rutinas del propio usuario: crea, ve y toca solo las suyas' },
+            { name: 'My music', description: 'Conexión con la cuenta de música, playlist del entreno y canciones' },
+            { name: 'Pets', description: 'Catálogo de mascotas: especies con su nombre y su estilo' },
+            { name: 'My pet', description: 'La mascota que ha elegido el propio usuario' },
+            { name: 'My groups', description: 'Entrenamientos en grupo: invitaciones, chat y gráficas del grupo' }
         ],
         // Por defecto todas las rutas piden el token (el candado de Swagger).
         // Las rutas públicas lo quitan con security: [] en su comentario @openapi.
@@ -381,7 +520,7 @@ const swaggerDocument = swaggerJsdoc({
             schemas: {
                 RegisterInput: registerInput,
                 LoginInput: loginInput,
-                GoogleLoginInput: googleLoginInput,
+                KeycloakLoginInput: keycloakLoginInput,
                 RefreshInput: refreshInput,
                 ForgotPasswordInput: forgotPasswordInput,
                 ResetPasswordInput: resetPasswordInput,
@@ -403,7 +542,12 @@ const swaggerDocument = swaggerJsdoc({
                 BodyWeightInput: bodyWeightInput,
                 FriendInput: friendInput,
                 BodyWeight: bodyWeightSchema,
+                SupplementInput: supplementInput,
+                Supplement: supplementSchema,
                 HeartRateInput: heartRateInput,
+                ReadinessSignalInput: readinessSignalInput,
+                ReadinessSignal: readinessSignalSchema,
+                Readiness: readinessSchema,
                 HeartRate: {
                     type: 'object',
                     properties: {
@@ -416,8 +560,12 @@ const swaggerDocument = swaggerJsdoc({
                 },
                 BodyMeasurementInput: bodyMeasurementInput,
                 BodyMeasurement: bodyMeasurementSchema,
+                PetSpecies: petSpeciesSchema,
+                PetChooseInput: petChooseInput,
                 Session: sessionSchema,
                 SessionCreated: createdSessionSchema,
+                MusicConnectInput: musicConnectInput,
+                MusicPlaylistInput: musicPlaylistInput,
                 SessionPhoto: sessionPhotoSchema,
                 SessionPhotoUpdate: sessionPhotoUpdate,
                 ProgressPhoto: progressPhotoSchema
@@ -451,6 +599,21 @@ const swaggerDocument = swaggerJsdoc({
                     'El peso apuntado, con su día',
                     { type: 'object', properties: { bodyWeight: bodyWeightSchema } },
                     { bodyWeight: bodyWeightExample }
+                ),
+                SupplementOne: okResponse(
+                    'El suplemento guardado, con su dosis y su hora',
+                    { type: 'object', properties: { supplement: supplementSchema } },
+                    { supplement: supplementExample }
+                ),
+                ReadinessOne: okResponse(
+                    'La readiness del día con su recomendación y los motivos',
+                    { type: 'object', properties: { readiness: readinessSchema } },
+                    { readiness: readinessExample }
+                ),
+                ReadinessSignalOne: okResponse(
+                    'Las señales del día, con sus datos y su fuente',
+                    { type: 'object', properties: { signal: readinessSignalSchema } },
+                    { signal: readinessSignalExample }
                 ),
                 NotFound: errorResponse('No existe ningún recurso con ese id', 'not found'),
                 Conflict: errorResponse('Ya existe otro recurso con ese email o ese nombre', 'name ya existe'),

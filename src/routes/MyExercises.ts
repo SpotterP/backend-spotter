@@ -2,6 +2,8 @@ import express from 'express';
 import controller from '../controllers/MyExercises';
 import { Schemas, ValidateJoi } from '../middleware/Joi';
 import { RequireRole } from '../middleware/RequireRole';
+import { ExercisePhotoGlobalLimiter, ExercisePhotoUserLimiter } from '../middleware/RateLimit';
+import { uploadMealPhoto } from '../middleware/UploadMealPhoto';
 
 const router = express.Router();
 router.use(RequireRole('USER'));
@@ -38,5 +40,57 @@ router.get('/', controller.listMyExercises);
  *       422: { $ref: '#/components/responses/Unprocessable' }
  */
 router.post('/', ValidateJoi(Schemas.exercise.myCreate), controller.createMyExercise);
+
+/**
+ * @openapi
+ * /users/me/exercises/suggest-photo:
+ *   post:
+ *     tags: [My exercises]
+ *     summary: Propone ejercicios a partir de una foto
+ *     description: >
+ *       Recibe una foto de una máquina o de un espacio de gimnasio (multipart/form-data, campo `photo`).
+ *       La IA de visión propone de uno a tres ejercicios con nombre, categoría, músculo, material e instrucciones
+ *       cuando los conoce. Si la máquina permite varios, cada propuesta explica en `difference` lo que se ve que la
+ *       distingue (el agarre, la posición). La foto no se guarda y esta ruta no guarda ningún ejercicio: para tener
+ *       una propuesta como ejercicio propio se envía a POST /users/me/exercises.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         multipart/form-data:
+ *           schema:
+ *             type: object
+ *             required: [photo]
+ *             properties:
+ *               photo:
+ *                 type: string
+ *                 format: binary
+ *                 description: Foto (jpg, png o webp) de hasta 10 MB
+ *     responses:
+ *       200:
+ *         description: Las propuestas
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 suggestions:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       name: { type: string, example: Jalón al pecho }
+ *                       nameEn: { type: string, example: Lat pulldown }
+ *                       category: { type: string, enum: [CHEST, BACK, LEGS, SHOULDERS, ARMS, CORE, CARDIO], example: BACK }
+ *                       muscle: { type: string, example: dorsal ancho }
+ *                       equipment: { type: string, example: polea alta }
+ *                       instructions: { type: array, items: { type: string } }
+ *                       difference: { type: string, example: Agarre ancho y torso inclinado hacia atrás }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       422: { description: Falta la foto, el formato no vale, se pasa de tamaño o no se reconoce ningún ejercicio (con el motivo) }
+ *       429: { description: Límite de propuestas por foto alcanzado }
+ *       503: { description: La IA de imágenes no está configurada o no responde }
+ */
+router.post('/suggest-photo', ExercisePhotoGlobalLimiter, ExercisePhotoUserLimiter, uploadMealPhoto, controller.suggestFromPhoto);
 
 export = router;

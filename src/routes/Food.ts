@@ -14,9 +14,9 @@ const router = express.Router();
  *     tags: [Foods]
  *     summary: Busca alimentos del catálogo
  *     description: >
- *       Devuelve los alimentos por orden alfabético, con sus calorías por cada 100 g. Con `search` solo salen
+ *       Devuelve los alimentos por orden alfabético, con sus calorías y sus macros (proteína, hidratos y grasas) por cada 100 g. Con `search` solo salen
  *       los que llevan ese texto en el nombre, sin fijarse en mayúsculas ni tildes (buscar `salmon` encuentra
- *       Salmón). Si no hay ninguno, la lista va vacía.
+ *       Salmón). Los alimentos del catálogo antiguo solo tienen calorías: los macros faltan en vez de ser 0. Si no hay ninguno, la lista va vacía.
  *     parameters:
  *       - { in: query, name: search, schema: { type: string }, example: pollo }
  *       - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }

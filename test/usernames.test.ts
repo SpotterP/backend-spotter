@@ -88,3 +88,42 @@ describe('nombre de usuario', () => {
         assert.equal((await call(server.baseUrl, 'POST', '/users/me/friends', marta, {})).status, 422);
     });
 });
+
+describe('registro simultaneo', () => {
+    it('dos personas con el mismo nombre se registran a la vez y las dos se crean', async () => {
+        const local = await startTestServer();
+
+        try {
+            const respuestas = await Promise.all(
+                ['a', 'b', 'c'].map((letra) =>
+                    call(local.baseUrl, 'POST', '/auth/register', undefined, {
+                        name: 'Marta Simultanea',
+                        email: `simultanea.${letra}.${stamp}@example.com`,
+                        password: PASSWORD
+                    })
+                )
+            );
+
+            assert.deepEqual(respuestas.map((r) => r.status), [201, 201, 201]);
+
+            const nombres = respuestas.map((r) => r.body.user.username);
+
+            assert.equal(new Set(nombres).size, 3);
+        } finally {
+            await local.close();
+        }
+    });
+
+    it('con el email repetido sigue respondiendo 409', async () => {
+        const local = await startTestServer();
+
+        try {
+            const body = { name: 'Marta Repetida', email: `repetida.${stamp}@example.com`, password: PASSWORD };
+
+            assert.equal((await call(local.baseUrl, 'POST', '/auth/register', undefined, body)).status, 201);
+            assert.equal((await call(local.baseUrl, 'POST', '/auth/register', undefined, body)).status, 409);
+        } finally {
+            await local.close();
+        }
+    });
+});

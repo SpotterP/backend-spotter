@@ -9,12 +9,12 @@ type FriendshipDocument = HydratedDocument<IFriendship>;
 type Person = { _id: mongoose.Types.ObjectId; name: string; username?: string };
 
 // Errores con status: el ErrorHandler los convierte en la respuesta
-const notFound = () => Object.assign(new Error('not found'), { status: 404 });
+const badRequest = (message: string) => Object.assign(new Error(message), { status: 400 });
+const notFound = () => Object.assign(new Error('Usuario no encontrado'), { status: 404 });
 const conflict = (message: string) => Object.assign(new Error(message), { status: 409 });
-const unprocessable = (message: string) => Object.assign(new Error(message), { status: 422 });
 
 // Envia una solicitud de amistad a la persona que tiene ese nombre de usuario (o ese email).
-// Si no existe, 404 sin decir mas. Si es el suyo, 422. Si ya hay solicitud o ya son amigos, 409.
+// Si no existe, 404. Si es el suyo, 400 con un mensaje claro. Si ya hay solicitud o ya son amigos, 409.
 export const sendRequest = async ({ username, email }: { username?: string; email?: string }, requesterId: string): Promise<FriendshipDocument> => {
 
     // La @ del principio no forma parte del nombre
@@ -26,7 +26,7 @@ export const sendRequest = async ({ username, email }: { username?: string; emai
     }
 
     if (recipient.id === requesterId) {
-        throw unprocessable('No puedes añadirte a ti mismo');
+        throw badRequest('No puedes pedir amistad a ti misma');
     }
 
     // Miramos las dos direcciones: que yo ya la enviara o que ella ya me la enviara a mi

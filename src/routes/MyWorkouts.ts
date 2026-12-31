@@ -113,6 +113,43 @@ router.put('/:workoutId', ValidateId('workoutId'), ValidateJoi(Schemas.workout.u
 
 /**
  * @openapi
+ * /users/me/workouts/{workoutId}/order:
+ *   patch:
+ *     tags: [My workouts]
+ *     summary: Reordena los ejercicios de una rutina mía
+ *     description: >
+ *       Cambia únicamente el orden de los ejercicios ya guardados en la rutina, conservando el nombre,
+ *       los días, las series, las repeticiones y las superseries. Debe enviarse la lista exacta de ids
+ *       de los ejercicios de la rutina en el orden deseado. Si falta o sobra alguno responde 422; si la
+ *       rutina es de otro usuario o no existe, responde 404.
+ *     parameters:
+ *       - in: path
+ *         name: workoutId
+ *         required: true
+ *         schema: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [exerciseIds]
+ *             properties:
+ *               exerciseIds:
+ *                 type: array
+ *                 items: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+ *     responses:
+ *       200: { $ref: '#/components/responses/WorkoutOne' }
+ *       400: { $ref: '#/components/responses/BadRequest' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ *       422: { $ref: '#/components/responses/Unprocessable' }
+ */
+router.patch('/:workoutId/order', ValidateId('workoutId'), ValidateJoi(Schemas.workout.reorder), controller.reorderMyWorkoutExercises);
+
+/**
+ * @openapi
  * /users/me/workouts/{workoutId}:
  *   delete:
  *     tags: [My workouts]

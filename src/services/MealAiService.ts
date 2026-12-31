@@ -1,6 +1,7 @@
 import { config } from '../config/config';
 import { createHmac } from 'node:crypto';
 import { MEAL_TIMES, MealTime } from '../models/Meal';
+import { dayMacros, macrosOf, sumMacros } from '../utils/macros';
 
 type ProviderReply = { choices?: Array<{ message?: { content?: unknown } }> };
 type SearchFood = {
@@ -9,14 +10,18 @@ type SearchFood = {
     dataType: string;
     foodNutrients?: Array<{ nutrientId?: number; nutrientName?: string; value?: number; unitName?: string }>;
 };
-type FdcCandidate = { fdcId: number; name: string; dataType: string; caloriesPer100g: number };
+type FdcCandidate = { fdcId: number; name: string; dataType: string; caloriesPer100g: number; proteinPer100g?: number; carbsPer100g?: number; fatPer100g?: number };
 
 // Un alimento ya estimado. En el audio lleva su comida; en el texto se omite para no cambiar la respuesta.
 type EstimatedItem = {
     mealTime?: MealTime;
-    food: { _id: string; name: string; caloriesPer100g: number };
+    food: { _id: string; name: string; caloriesPer100g: number; proteinPer100g?: number; carbsPer100g?: number; fatPer100g?: number };
     grams: number;
     calories: number;
+    // Los macros de esos gramos; faltan si la referencia USDA no los trae
+    protein?: number;
+    carbs?: number;
+    fat?: number;
     estimateToken: string;
     source: { name: string; dataType: string; foodId: number; url: string };
 };
@@ -38,8 +43,8 @@ const signEstimate = (food: FdcCandidate) => {
 
 let activeRequests = 0;
 
-const serviceUnavailable = () => Object.assign(new Error('La estimación no está disponible ahora'), { status: 503 });
-const tooManyRequests = () => Object.assign(new Error('Hay demasiadas estimaciones en curso. Espera un poco y vuelve a probar'), { status: 429 });
+export const serviceUnavailable = () => Object.assign(new Error('La estimación no está disponible ahora'), { status: 503 });
+export const tooManyRequests = () => Object.assign(new Error('Hay demasiadas estimaciones en curso. Espera un poco y vuelve a probar'), { status: 429 });
 const readJson = (content: string) => {
     // Qwen 4 a veces añade explicaciones después del JSON; no basta con quitar las vallas del principio y el final.
     // Se busca el primer objeto JSON y se corta en su llave de cierre, respetando las cadenas.
@@ -74,7 +79,7 @@ const normalizeMealTime = (value: unknown): MealTime =>
     typeof value === 'string' && (MEAL_TIMES as readonly string[]).includes(value) ? (value as MealTime) : 'snack';
 
 // Peticion a la IA (Helmcode, compatible con OpenAI). Qwen 4 devuelve el JSON que se le pide.
-const askModel = async (system: string, user: UserContent, maxTokens: number) => {
+export const askModel = async (system: string, user: UserContent, maxTokens: number) => {
     let response: Response;
     try {
         response = await fetch(`${config.helmcode.baseUrl}/chat/completions`, {
@@ -176,7 +181,14 @@ const searchTrustedFoods = async (query: string): Promise<FdcCandidate[]> => {
         if (!Number.isFinite(food.fdcId) || !food.description || !energy || !Number.isFinite(energy.value) || energy.value! < 0 || energy.value! > 1000) {
             return [];
         }
-        return [{ fdcId: food.fdcId, name: food.description, dataType: food.dataType, caloriesPer100g: Math.round(energy.value!) }];
+        // 1003 proteina, 1005 hidratos y 1004 grasa total, todos en gramos por 100 g.
+        // Si USDA no trae uno de los tres, ese macro se queda fuera en vez de inventar un 0.
+        const candidate: FdcCandidate = { fdcId: food.fdcId, name: food.description, dataType: food.dataType, caloriesPer100g: Math.round(energy.value!) };
+        for (const [key, nutrientId] of [['proteinPer100g', 1003], ['carbsPer100g', 1005], ['fatPer100g', 1004]] as const) {
+            const grams = nutrients.find((nutrient) => nutrient.nutrientId === nutrientId && nutrient.unitName?.toLowerCase() === 'g');
+            if (Number.isFinite(grams?.value) && grams!.value! >= 0 && grams!.value! <= 100) candidate[key] = Math.round(grams!.value! * 10) / 10;
+        }
+        return [candidate];
     });
 };
 
@@ -278,9 +290,17 @@ const runEstimate = async (description: string, options: EstimateOptions) => {
         // En el audio cada alimento conserva su comida; en el texto el campo no se incluye.
         return {
             ...(allowMealTime ? { mealTime } : {}),
-            food: { _id: `fdc-${food.fdcId}`, name: food.name, caloriesPer100g: food.caloriesPer100g },
+            food: {
+                _id: `fdc-${food.fdcId}`,
+                name: food.name,
+                caloriesPer100g: food.caloriesPer100g,
+                ...(food.proteinPer100g !== undefined ? { proteinPer100g: food.proteinPer100g } : {}),
+                ...(food.carbsPer100g !== undefined ? { carbsPer100g: food.carbsPer100g } : {}),
+                ...(food.fatPer100g !== undefined ? { fatPer100g: food.fatPer100g } : {})
+            },
             grams,
             calories: Math.round((food.caloriesPer100g * grams) / 100),
+            ...macrosOf(food, grams),
             estimateToken: signEstimate(food),
             source: { name: 'USDA FoodData Central', dataType: food.dataType, foodId: food.fdcId, url: `https://fdc.nal.usda.gov/food-details/${food.fdcId}/nutrients` }
         } as EstimatedItem;
@@ -305,6 +325,8 @@ export const estimateMeal = async (description: string) => {
         return {
             items: result.items,
             totalCalories: result.items.reduce((total, item) => total + item.calories, 0),
+            // Los macros del total, con los mismos nombres que el dia de comidas
+            ...dayMacros(result.items),
             source: result.source,
             attribution: result.attribution
         };
@@ -348,6 +370,8 @@ export const estimateMealFromAudio = async (file: AudioFile) => {
                 cena: sum(byMeal.cena),
                 snack: sum(byMeal.snack)
             },
+            // Los macros del dia entero; cada alimento lleva ademas los suyos
+            macros: sumMacros(items),
             source: result.source,
             attribution: result.attribution
         };
@@ -390,6 +414,8 @@ export const estimateMealFromPhoto = async (file: PhotoFile) => {
                 cena: sum(byMeal.cena),
                 snack: sum(byMeal.snack)
             },
+            // Los macros del dia entero; cada alimento lleva ademas los suyos
+            macros: sumMacros(items),
             source: result.source,
             attribution: result.attribution
         };

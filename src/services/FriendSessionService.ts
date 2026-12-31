@@ -8,7 +8,7 @@ import StorageService from './StorageService';
 
 const notFound = () => Object.assign(new Error('not found'), { status: 404 });
 
-const assertFriend = async (userId: string, friendId: string) => {
+export const assertFriend = async (userId: string, friendId: string) => {
 
     const friend = await FriendshipService.findFriend(userId, friendId);
 
@@ -32,6 +32,8 @@ const forFriend = (session: IWorkoutSessionModel) => {
         finishedAt: json.finishedAt,
         workoutName: workout?.name ?? null,
         exercises: json.exercises,
+        // Las canciones del entreno se ven igual que el resto del entrenamiento compartido
+        tracks: json.tracks ?? [],
         photos: (json.photos as { visibility: string }[]).filter((photo) => photo.visibility === 'FRIENDS')
     };
 };

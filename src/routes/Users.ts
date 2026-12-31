@@ -204,6 +204,8 @@ router.delete('/hard', RequireRole('ADMIN'), ValidateJoi(Schemas.bulkDelete), co
  *                 bodyMeasurements: { type: array, items: { $ref: '#/components/schemas/BodyMeasurement' } }
  *                 progressPhotos: { type: array, items: { $ref: '#/components/schemas/ProgressPhoto' } }
  *                 heartRates: { type: array, items: { $ref: '#/components/schemas/HeartRate' } }
+ *                 readinessSignals: { type: array, items: { $ref: '#/components/schemas/ReadinessSignal' } }
+ *                 supplements: { type: array, items: { $ref: '#/components/schemas/Supplement' } }
  *           text/csv:
  *             schema: { type: string }
  *             example: |

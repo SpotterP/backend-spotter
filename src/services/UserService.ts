@@ -2,9 +2,11 @@ import { HydratedDocument } from 'mongoose';
 
 import BodyMeasurement from '../models/BodyMeasurement';
 import BodyWeight from '../models/BodyWeight';
+import ReadinessSignal from '../models/ReadinessSignal';
 import Friendship from '../models/Friendship';
 import HeartRate from '../models/HeartRate';
 import Meal from '../models/Meal';
+import Supplement from '../models/Supplement';
 import User, { freeUsername, IUser, IUserModel } from '../models/User';
 import Workout from '../models/Workout';
 import WorkoutSession from '../models/WorkoutSession';
@@ -14,6 +16,7 @@ import * as StorageService from './StorageService';
 import { buildPageInfo, buildSort, escapeRegex, getSkip } from '../utils/pagination';
 import SessionPhotoService from './SessionPhotoService';
 import ProgressPhotoService from './ProgressPhotoService';
+import MusicConnection from '../models/MusicConnection';
 import { enqueue } from './PendingDeletionService';
 import Logging from '../library/Logging';
 import { config } from '../config/config';
@@ -232,7 +235,11 @@ const purgeUserData = async (userId: string, avatarUrl?: string | null): Promise
         BodyWeight.deleteMany({ owner: userId }),
         BodyMeasurement.deleteMany({ owner: userId }),
         HeartRate.deleteMany({ owner: userId }),
+        ReadinessSignal.deleteMany({ owner: userId }),
         Meal.deleteMany({ user: userId }),
+        // Sus tokens de musica se van con la cuenta, si o si
+        MusicConnection.deleteMany({ userId }),
+        Supplement.deleteMany({ owner: userId }),
         Friendship.deleteMany({ $or: [{ requester: userId }, { recipient: userId }] })
     ]);
 

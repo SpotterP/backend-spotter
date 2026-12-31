@@ -39,6 +39,12 @@ const register = async (server: TestServer, name: string, email: string) => {
 };
 
 const energy = (value: number) => [{ nutrientId: 1008, nutrientName: 'Energy', value, unitName: 'kcal' }];
+// Proteina (1003), hidratos (1005) y grasa (1004) por cada 100 g, como los devuelve USDA
+const macros = (protein: number, carbs: number, fat: number) => [
+    { nutrientId: 1003, nutrientName: 'Protein', value: protein, unitName: 'g' },
+    { nutrientId: 1005, nutrientName: 'Carbohydrate, by difference', value: carbs, unitName: 'g' },
+    { nutrientId: 1004, nutrientName: 'Total lipid (fat)', value: fat, unitName: 'g' }
+];
 
 // El doble imita a Helmcode (Qwen 4) y a USDA. Nunca se llama a los servicios reales.
 let provider: http.Server;
@@ -58,8 +64,8 @@ before(async () => {
         if (pathname.endsWith('/foods/search')) {
             const { query = '' } = JSON.parse(body) as { query?: string };
             const food = /rico|rice/i.test(query)
-                ? { fdcId: 202, description: 'Rice, white, cooked', dataType: 'Survey (FNDDS)', foodNutrients: energy(130) }
-                : { fdcId: 201, description: 'Chicken, breast, grilled', dataType: 'Survey (FNDDS)', foodNutrients: energy(165) };
+                ? { fdcId: 202, description: 'Rice, white, cooked', dataType: 'Survey (FNDDS)', foodNutrients: [...energy(130), ...macros(2.7, 28.2, 0.3)] }
+                : { fdcId: 201, description: 'Chicken, breast, grilled', dataType: 'Survey (FNDDS)', foodNutrients: [...energy(165), ...macros(31, 0, 3.6)] };
             response.writeHead(200, { 'Content-Type': 'application/json' });
             response.end(JSON.stringify({ foods: [food] }));
             return;
@@ -141,6 +147,12 @@ describe('POST /users/me/meals/estimate-photo', () => {
 
         assert.equal(photo.body.totals.comida, 404);
         assert.equal(photo.body.totals.day, 404);
+        // Los macros de cada alimento (pollo 150 g y arroz 120 g) y los del dia
+        assert.equal(photo.body.items[0].food.proteinPer100g, 31);
+        assert.equal(photo.body.items[0].protein, 46.5);
+        assert.equal(photo.body.macros.protein, 49.7);
+        assert.equal(photo.body.macros.carbs, 33.8);
+        assert.equal(photo.body.macros.fat, 5.8);
         assert.equal(photo.body.source, 'USDA FoodData Central');
 
         // La peticion a la IA lleva la imagen como image_url

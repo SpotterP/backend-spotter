@@ -19,7 +19,7 @@ router.use(RequireRole('USER'));
  *     summary: Envía una solicitud de amistad
  *     description: >
  *       Se envía el `username` de la otra persona (o su `email`, solo uno de los dos). La solicitud queda
- *       pendiente hasta que ella la acepte. Si no existe responde 404 sin decir nada más. Si es el propio usuario responde 422.
+ *       pendiente hasta que ella la acepte. Si no existe responde 404. Si es el propio usuario responde 400.
  *       Si ya hay una solicitud (en cualquier sentido) o ya son amigos responde 409.
  *     requestBody:
  *       required: true
@@ -28,6 +28,7 @@ router.use(RequireRole('USER'));
  *           schema: { $ref: '#/components/schemas/FriendInput' }
  *     responses:
  *       201: { description: La solicitud queda pendiente }
+ *       400: { $ref: '#/components/responses/BadRequest' }
  *       401: { $ref: '#/components/responses/Unauthorized' }
  *       403: { $ref: '#/components/responses/Forbidden' }
  *       404: { $ref: '#/components/responses/NotFound' }
@@ -247,6 +248,69 @@ router.get('/:friendId/sessions/:sessionId', ValidateId('friendId'), ValidateId(
  *       404: { $ref: '#/components/responses/NotFound' }
  */
 router.get('/:friendId/sessions/:sessionId/photos/:photoId', ValidateId('friendId'), ValidateId('sessionId'), ValidateId('photoId'), controller.readFriendPhoto);
+
+/**
+ * @openapi
+ * /users/me/friends/{friendId}/workouts:
+ *   get:
+ *     tags: [My friends]
+ *     summary: Las rutinas de una amiga
+ *     description: >
+ *       Sus rutinas activas, ordenadas por nombre, con los ejercicios completos (series, repeticiones y
+ *       superseries). Los ejercicios borrados no salen. Es de solo lectura. Si no son amigas (o la solicitud
+ *       está pendiente) responde 404.
+ *     parameters:
+ *       - in: path
+ *         name: friendId
+ *         required: true
+ *         schema: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+ *     responses:
+ *       200:
+ *         description: '`friend` y `workouts`'
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 friend: { type: object, properties: { _id: { type: string }, name: { type: string } } }
+ *                 workouts: { type: array, items: { $ref: '#/components/schemas/WorkoutPopulated' } }
+ *       400: { $ref: '#/components/responses/BadRequest' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ */
+router.get('/:friendId/workouts', ValidateId('friendId'), controller.listFriendWorkouts);
+
+/**
+ * @openapi
+ * /users/me/friends/{friendId}/workouts/{workoutId}/copy:
+ *   post:
+ *     tags: [My friends]
+ *     summary: Copia una rutina de una amiga a mis rutinas
+ *     description: >
+ *       Crea una rutina nueva que es del usuario de la sesión, con el nombre, la descripción y los ejercicios de la
+ *       original, y sin días. Si ya tiene una con ese nombre, la copia se llama «nombre (2)», «nombre (3)»...
+ *       Los ejercicios propios de la amiga se guardan también como ejercicios míos (si ya tengo uno con ese
+ *       nombre, se usa el mío). La copia es independiente: cambiar o borrar la original no la modifica.
+ *       Si no son amigas, o la rutina no es suya o no existe, responde 404.
+ *     parameters:
+ *       - in: path
+ *         name: friendId
+ *         required: true
+ *         schema: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+ *       - in: path
+ *         name: workoutId
+ *         required: true
+ *         schema: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+ *     responses:
+ *       201: { $ref: '#/components/responses/WorkoutOne' }
+ *       400: { $ref: '#/components/responses/BadRequest' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ *       409: { $ref: '#/components/responses/Conflict' }
+ */
+router.post('/:friendId/workouts/:workoutId/copy', ValidateId('friendId'), ValidateId('workoutId'), controller.copyFriendWorkout);
 
 /**
  * @openapi
