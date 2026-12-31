@@ -104,7 +104,13 @@ export const OFFLINE_PROVIDER_ENV: Record<string, string> = {
     KEYCLOAK_URL: '',
     CATALOG_BASE_URL: 'http://127.0.0.1:1',
     CATALOG_SYNC_HOURS: '0',
-    SMTP_HOST: ''
+    SMTP_HOST: '',
+    SPOTIFY_CLIENT_ID: '',
+    SPOTIFY_CLIENT_SECRET: '',
+    SPOTIFY_REDIRECT_URI: '',
+    SPOTIFY_API_BASE_URL: 'http://127.0.0.1:1/v1',
+    SPOTIFY_ACCOUNTS_BASE_URL: 'http://127.0.0.1:1',
+    SPOTIFY_TIMEOUT_MS: '5000'
 };
 
 // Espera a que la API conteste /ping. Si el proceso se cae antes, se para en el acto y devuelve

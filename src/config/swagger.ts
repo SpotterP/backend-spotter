@@ -32,6 +32,8 @@ const { swagger: sessionPhotoUpdate } = j2s(Schemas.sessionPhoto.update);
 const { swagger: friendInput } = j2s(Schemas.friend.create);
 const { swagger: supplementInput } = j2s(Schemas.supplement.create);
 const { swagger: petChooseInput } = j2s(Schemas.pet.choose);
+const { swagger: musicConnectInput } = j2s(Schemas.music.connect);
+const { swagger: musicPlaylistInput } = j2s(Schemas.music.playlist);
 
 // Lo que devuelve la API no es igual a lo que se envía: lleva el _id, las fechas que
 // pone MongoDB y las marcas del borrado lógico, que no se envían nunca en el body.
@@ -130,6 +132,18 @@ const sessionSchema = {
         // Calorias estimadas (MET x peso x horas). Es null si el usuario no ha puesto su peso
         caloriesBurned: { type: 'integer', nullable: true, example: 310 },
         photos: { type: 'array', items: sessionPhotoSchema },
+        // Canciones que sonaron durante el entrenamiento. Vacia si no tiene o es un entrenamiento antiguo
+        tracks: {
+            type: 'array',
+            items: {
+                type: 'object',
+                properties: {
+                    title: { type: 'string', example: 'La canción del entreno' },
+                    artist: { type: 'string', example: 'Marta y los suyos' },
+                    playedAt: { type: 'string', format: 'date-time', example: '2026-12-30T18:10:00.000Z' }
+                }
+            }
+        },
         exercises: {
             type: 'array',
             items: {
@@ -457,6 +471,7 @@ const swaggerDocument = swaggerJsdoc({
             { name: 'My body measurements', description: 'Medidas corporales que apunta el propio usuario' },
             { name: 'My progress photos', description: 'Fotos de progreso del propio usuario, privadas' },
             { name: 'My workouts', description: 'Rutinas del propio usuario: crea, ve y toca solo las suyas' },
+            { name: 'My music', description: 'Conexión con la cuenta de música, playlist del entreno y canciones' },
             { name: 'Pets', description: 'Catálogo de mascotas: especies con su nombre y su estilo' },
             { name: 'My pet', description: 'La mascota que ha elegido el propio usuario' }
         ],
@@ -515,6 +530,8 @@ const swaggerDocument = swaggerJsdoc({
                 PetSpecies: petSpeciesSchema,
                 PetChooseInput: petChooseInput,
                 Session: sessionSchema,
+                MusicConnectInput: musicConnectInput,
+                MusicPlaylistInput: musicPlaylistInput,
                 SessionPhoto: sessionPhotoSchema,
                 SessionPhotoUpdate: sessionPhotoUpdate,
                 ProgressPhoto: progressPhotoSchema

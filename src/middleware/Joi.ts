@@ -606,6 +606,21 @@ export const Schemas = {
         })
     },
 
+    // Validaciones de la musica del usuario (conectar con Spotify y elegir la playlist del entreno)
+    music: {
+        // Conectar: el codigo de autorizacion que Spotify devolvio a la app y su redirectUri.
+        // Vacio, ausente o que no es texto responde 422 (no se llega a llamar a Spotify)
+        connect: Joi.object({
+            code: Joi.string().trim().min(1).max(1000).required().example('AQBx7f...'),
+            redirectUri: Joi.string().trim().min(1).max(500).required().example('spotter://callback')
+        }),
+
+        // Elegir la playlist del entreno: el id de la playlist en Spotify
+        playlist: Joi.object({
+            playlistId: Joi.string().trim().min(1).max(200).required().example('37i9dQZF1DXcBWIGoYBM5M')
+        })
+    },
+
     // Validaciones relacionadas con los usuarios del backoffice
     user: {
         // Esquema que se utiliza cuando un admin crea un usuario

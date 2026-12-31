@@ -59,6 +59,17 @@ export type PhotoVisibility = (typeof PHOTO_VISIBILITIES)[number];
 
 export const MAX_SESSION_PHOTOS = 5;
 
+// Una cancion que sono durante el entrenamiento (de la app de musica conectada)
+export interface ISessionTrack {
+
+    title: string;
+
+    artist: string;
+
+    playedAt: Date;
+
+}
+
 // Una foto del entrenamiento. El archivo esta en el servidor de ficheros, con el nombre `key`
 export interface ISessionPhoto {
 
@@ -119,6 +130,10 @@ export interface IWorkoutSession {
     // Hasta 5 fotos. Los entrenamientos antiguos se leen con la lista vacia
     photos: ISessionPhoto[];
 
+    // Canciones que sonaron durante el entrenamiento. Los antiguos se leen con la lista vacia.
+    // Se guardan al pedirlas con POST /users/me/sessions/:sessionId/music
+    tracks: ISessionTrack[];
+
 }
 
 // Esta interfaz junta los datos del entrenamiento con las propiedades de un documento de MongoDB
@@ -156,6 +171,16 @@ const WorkoutSessionSchema: Schema = new Schema(
         shareToken: { type: String, unique: true, sparse: true, select: false },
 
         photos: [PhotoSchema],
+
+        // Canciones del entrenamiento. _id: false porque no necesitan id propio
+        tracks: [
+            {
+                _id: false,
+                title: { type: String, required: true },
+                artist: { type: String, required: true, trim: true },
+                playedAt: { type: Date, required: true }
+            }
+        ],
 
         // Cada ejercicio lleva sus series. _id: false porque no necesitan id propio
         exercises: [

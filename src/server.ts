@@ -31,6 +31,7 @@ import heartRateRoutes from './routes/HeartRate';
 import readinessSignalRoutes from './routes/ReadinessSignal';
 import readinessRoutes from './routes/Readiness';
 import friendRoutes from './routes/Friend';
+import musicRoutes from './routes/Music';
 import progressPhotoRoutes from './routes/ProgressPhoto';
 import petCatalogRoutes from './routes/Pets';
 import myPetRoutes from './routes/MyPet';
@@ -87,6 +88,11 @@ const StartServer = () => {
         Logging.warning('Falta HELMCODE_API_KEY: la estimacion de comidas con IA no funcionara. Pide la clave al equipo y ponla en tu .env');
     }
 
+    // Sin las credenciales de Spotify las rutas de musica que hablan con Spotify responden 503: se avisa
+    if (!config.spotify.clientId || !config.spotify.clientSecret) {
+        Logging.warning('Falta SPOTIFY_CLIENT_ID o SPOTIFY_CLIENT_SECRET: conectar la cuenta de musica no funcionara. Ponlas en tu .env');
+    }
+
     router.use(Logger);
 
     router.use(express.urlencoded({ extended: true }));
@@ -133,6 +139,8 @@ const StartServer = () => {
     router.use('/users/me/readiness/signals', VerifyToken, readinessSignalRoutes);
     router.use('/users/me/readiness', VerifyToken, readinessRoutes);
     router.use('/users/me/friends', VerifyToken, friendRoutes);
+    // Musica del usuario (tarjeta #276): conectar con Spotify, playlist del entreno y canciones
+    router.use('/users/me/music', VerifyToken, musicRoutes);
     // Fotos de progreso: privadas, solo con la sesion de su dueña
     router.use('/users/me/progress-photos', VerifyToken, progressPhotoRoutes);
     // La mascota del usuario: antes que /users, para que "me" no se confunda con un :userId

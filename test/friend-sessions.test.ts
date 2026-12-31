@@ -142,7 +142,8 @@ describe('Entrenamientos de una amiga', () => {
 
         assert.equal(one.status, 200);
         assert.equal(one.body.session.workoutName, 'Pierna');
-        assert.deepEqual(Object.keys(one.body.session).sort(), ['_id', 'exercises', 'finishedAt', 'photos', 'startedAt', 'workoutName']);
+        assert.deepEqual(Object.keys(one.body.session).sort(), ['_id', 'exercises', 'finishedAt', 'photos', 'startedAt', 'tracks', 'workoutName']);
+        assert.deepEqual(one.body.session.tracks, []);
         assert.deepEqual(one.body.session.photos.map((photo: Json) => photo._id), [shared]);
         assert.deepEqual(list.body.sessions[0], one.body.session);
 

@@ -174,6 +174,8 @@ export const withCalories = async (userId: string, sessions: SessionDocument[]) 
             // Si esta compartido, sin ensenar nunca el codigo
             shared: Boolean(shareToken),
             caloriesBurned: kcal.total,
+            // Los entrenamientos anteriores a la musica no tienen canciones: salen como lista vacia
+            tracks: json.tracks ?? [],
             exercises: json.exercises.map((item, index) => ({ ...item, caloriesBurned: kcal.exercises[index] }))
         };
 

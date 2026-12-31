@@ -167,10 +167,29 @@ const KEYCLOAK_URL = process.env.KEYCLOAK_URL?.replace(/\/+$/, '');
 const KEYCLOAK_REALM = process.env.KEYCLOAK_REALM || 'spotter';
 const KEYCLOAK_CLIENT_ID = process.env.KEYCLOAK_CLIENT_ID || 'spotter-app';
 
+// Musica en el entreno: Spotify como primer proveedor (el proveedor queda aislado en MusicService).
+// Sin SPOTIFY_CLIENT_ID o SPOTIFY_CLIENT_SECRET las rutas de musica que hablan con Spotify responden 503.
+// Los tokens de Spotify solo viven en el servidor (modelo MusicConnection): nunca se devuelven.
+const SPOTIFY_CLIENT_ID = process.env.SPOTIFY_CLIENT_ID;
+const SPOTIFY_CLIENT_SECRET = process.env.SPOTIFY_CLIENT_SECRET;
+// URL de callback que canjea la app: se documenta aqui y se envia al canjear el codigo
+const SPOTIFY_REDIRECT_URI = process.env.SPOTIFY_REDIRECT_URI || 'spotter://callback';
+const SPOTIFY_API_BASE_URL = (process.env.SPOTIFY_API_BASE_URL || 'https://api.spotify.com/v1').replace(/\/+$/, '');
+const SPOTIFY_ACCOUNTS_BASE_URL = (process.env.SPOTIFY_ACCOUNTS_BASE_URL || 'https://accounts.spotify.com').replace(/\/+$/, '');
+const SPOTIFY_TIMEOUT_MS = process.env.SPOTIFY_TIMEOUT_MS ? Number(process.env.SPOTIFY_TIMEOUT_MS) : 15000;
+
 export const config = {
     keycloak: {
         issuer: KEYCLOAK_URL ? `${KEYCLOAK_URL}/realms/${KEYCLOAK_REALM}` : undefined,
         clientId: KEYCLOAK_CLIENT_ID
+    },
+    spotify: {
+        clientId: SPOTIFY_CLIENT_ID,
+        clientSecret: SPOTIFY_CLIENT_SECRET,
+        redirectUri: SPOTIFY_REDIRECT_URI,
+        apiBaseUrl: SPOTIFY_API_BASE_URL,
+        accountsBaseUrl: SPOTIFY_ACCOUNTS_BASE_URL,
+        timeoutMs: SPOTIFY_TIMEOUT_MS
     },
     mongo: {
         url: MONGO_URL
