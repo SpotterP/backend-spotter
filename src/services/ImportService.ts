@@ -24,6 +24,7 @@ export interface ImportedSession {
     finishedAt: string | Date;
     note?: string;
     rating?: number;
+    location?: string;
     soreness?: { category: ExerciseCategory; level: number }[];
     exercises?: { exercise: string | { _id: string }; sets?: { reps: number; weight: number; rpe?: number; note?: string; type?: SetType }[]; supersetGroup?: number; height?: number }[];
 }
@@ -160,6 +161,7 @@ export const importMyData = async (file: ImportFile, userId: string): Promise<Im
             finishedAt,
             note: session.note,
             rating: session.rating,
+            location: session.location?.trim() || undefined,
             soreness: session.soreness ?? [],
             exercises: (session.exercises ?? []).map((item) => ({
                 exercise: exerciseIdOf(item.exercise),
