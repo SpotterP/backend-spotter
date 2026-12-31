@@ -123,6 +123,9 @@ before(async () => {
         updatedAt: new Date('2026-11-10T10:00:00.000Z')
     });
 
+    // Ana apunta un suplemento: tiene que salir en su archivo
+    assert.equal((await call(server.baseUrl, 'POST', '/users/me/supplements', ana.token, { name: 'Creatina', dose: '5 g', reminderTime: '08:30' })).status, 201);
+
     assert.equal((await call(server.baseUrl, 'POST', '/users/me/workouts', carla.token, { name: 'Brazo de Carla' })).status, 201);
     assert.equal((await call(server.baseUrl, 'POST', '/users/me/body-weights', carla.token, { weightKg: 62 })).status, 201);
 });
@@ -147,6 +150,9 @@ describe('GET /users/me/export', () => {
         assert.equal(data.sessions.length, 1, `entrenamientos: ${JSON.stringify(data.sessions)}`);
         assert.equal(data.bodyWeights.length, 1, `pesos: ${JSON.stringify(data.bodyWeights)}`);
         assert.equal(data.bodyWeights[0].weightKg, 78.5);
+        assert.equal(data.supplements.length, 1, `suplementos: ${JSON.stringify(data.supplements)}`);
+        assert.equal(data.supplements[0].name, 'Creatina');
+        assert.equal(data.supplements[0].reminderTime, '08:30');
     });
 
     it('solo trae los datos del que pide', async () => {

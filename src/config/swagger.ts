@@ -30,6 +30,7 @@ const { swagger: readinessSignalInput } = j2s(Schemas.readinessSignal.save);
 const { swagger: bodyMeasurementInput } = j2s(Schemas.bodyMeasurement.create);
 const { swagger: sessionPhotoUpdate } = j2s(Schemas.sessionPhoto.update);
 const { swagger: friendInput } = j2s(Schemas.friend.create);
+const { swagger: supplementInput } = j2s(Schemas.supplement.create);
 const { swagger: petChooseInput } = j2s(Schemas.pet.choose);
 
 // Lo que devuelve la API no es igual a lo que se envía: lleva el _id, las fechas que
@@ -402,6 +403,33 @@ const bodyWeightExample = {
     deletedAt: null
 };
 
+// Un suplemento guardado lleva el dueño, el nombre y, si los hay, la dosis, la hora y la nota
+const supplementSchema = {
+    type: 'object',
+    properties: {
+        _id: storedFields._id,
+        createdAt: storedFields.createdAt,
+        updatedAt: storedFields.updatedAt,
+        owner: { type: 'string', example: '6ab3f2fe9c500204a7d5f8a2' },
+        ...supplementInput.properties,
+        isDeleted: storedFields.isDeleted,
+        deletedAt: storedFields.deletedAt
+    }
+};
+
+const supplementExample = {
+    _id: '6ab3f2fe9c500204a7d5f8c9',
+    owner: '6ab3f2fe9c500204a7d5f8a2',
+    name: 'Creatina',
+    dose: '5 g',
+    reminderTime: '08:30',
+    notes: 'En ayunas',
+    createdAt: '2026-12-02T07:30:00.000Z',
+    updatedAt: '2026-12-02T07:30:00.000Z',
+    isDeleted: false,
+    deletedAt: null
+};
+
 const swaggerPath = (filePath: string) => filePath.replace(/\\/g, '/');
 
 const swaggerDocument = swaggerJsdoc({
@@ -466,6 +494,8 @@ const swaggerDocument = swaggerJsdoc({
                 BodyWeightInput: bodyWeightInput,
                 FriendInput: friendInput,
                 BodyWeight: bodyWeightSchema,
+                SupplementInput: supplementInput,
+                Supplement: supplementSchema,
                 HeartRateInput: heartRateInput,
                 ReadinessSignalInput: readinessSignalInput,
                 ReadinessSignal: readinessSignalSchema,
@@ -517,6 +547,11 @@ const swaggerDocument = swaggerJsdoc({
                     'El peso apuntado, con su día',
                     { type: 'object', properties: { bodyWeight: bodyWeightSchema } },
                     { bodyWeight: bodyWeightExample }
+                ),
+                SupplementOne: okResponse(
+                    'El suplemento guardado, con su dosis y su hora',
+                    { type: 'object', properties: { supplement: supplementSchema } },
+                    { supplement: supplementExample }
                 ),
                 ReadinessOne: okResponse(
                     'La readiness del día con su recomendación y los motivos',
