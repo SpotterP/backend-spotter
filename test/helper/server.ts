@@ -91,6 +91,22 @@ const freePort = () =>
         });
     });
 
+// Neutraliza claves y direcciones externas por defecto para que ningun test herede el .env local
+// ni intente hablar con Keycloak, Helmcode, USDA, GitHub o SMTP reales.
+// Cada test que prueba un proveedor pasa su propio doble local en extraEnv.
+export const OFFLINE_PROVIDER_ENV: Record<string, string> = {
+    HELMCODE_API_KEY: '',
+    HELMCODE_BASE_URL: 'http://127.0.0.1:1/v1',
+    HELMCODE_TIMEOUT_MS: '5000',
+    HELMCODE_WHISPER_TIMEOUT_MS: '5000',
+    USDA_FDC_API_KEY: '',
+    USDA_FDC_BASE_URL: 'http://127.0.0.1:1/fdc/v1',
+    KEYCLOAK_URL: '',
+    CATALOG_BASE_URL: 'http://127.0.0.1:1',
+    CATALOG_SYNC_HOURS: '0',
+    SMTP_HOST: ''
+};
+
 // Espera a que la API conteste /ping. Si el proceso se cae antes, se para en el acto y devuelve
 // lo que alcanzo a escribir: sin eso, un fallo de arranque se ve como 30 segundos de espera muda.
 const waitForPing = async (baseUrl: string, child: ChildProcess, output: () => string) => {
@@ -102,7 +118,7 @@ const waitForPing = async (baseUrl: string, child: ChildProcess, output: () => s
         }
 
         try {
-            const response = await fetch(`${baseUrl}/ping`);
+            const response = await fetch(`${baseUrl}/ping`, { signal: AbortSignal.timeout(2000) });
 
             if (response.ok) {
                 return;
@@ -128,6 +144,7 @@ export const startTestServer = async (extraEnv: Record<string, string> = {}): Pr
         cwd: projectRoot,
         env: {
             ...process.env,
+            ...OFFLINE_PROVIDER_ENV,
             NODE_ENV: 'test',
             SERVER_PORT: String(port),
             MONGO_URL: mongoUrl,
@@ -155,7 +172,19 @@ export const startTestServer = async (extraEnv: Record<string, string> = {}): Pr
     const close = async () => {
         if (child.exitCode === null) {
             child.kill('SIGTERM');
-            await new Promise((resolve) => child.once('exit', resolve));
+            await new Promise<void>((resolve) => {
+                const forceKill = setTimeout(() => {
+                    if (child.exitCode === null) {
+                        child.kill('SIGKILL');
+                    }
+                    resolve();
+                }, 5_000);
+                forceKill.unref();
+                child.once('close', () => {
+                    clearTimeout(forceKill);
+                    resolve();
+                });
+            });
         }
 
         await cleanUp();

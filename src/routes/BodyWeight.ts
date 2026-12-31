@@ -19,7 +19,7 @@ router.use(RequireRole('USER'));
  *     summary: Apunta mi peso
  *     description: >
  *       Se envía el peso en kg. `date` (AAAA-MM-DD) es opcional: si no se envía es hoy. Un peso de 0,
- *       negativo o mayor de 500 responde 422 y no se guarda. El dueño es siempre el usuario de la sesión.
+ *       negativo o mayor de 400 responde 422 y no se guarda. El dueño es siempre el usuario de la sesión.
  *     requestBody:
  *       required: true
  *       content:

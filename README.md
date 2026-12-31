@@ -94,9 +94,6 @@ Todo salvo `/auth/*`, `/ping` y `/api-docs` pide el token en la cabecera `Author
 | GET | `/workout-templates` | cualquier sesión | Las plantillas de rutina (full body, empuje, tirón, pierna), por nombre, con sus ejercicios completos y sus series y repeticiones |
 | POST | `/workout-templates/:templateId/copy` | `USER` | Copia una plantilla a mis rutinas: 201 `{ workout }` con una rutina nueva que es mía. 404 si la plantilla no existe o está borrada |
 | GET | `/ping` | cualquiera | Healthcheck: `{ hello: 'world' }` |
-| GET | `/users/me/strava` | `USER` | Estado de mi conexión con Strava: `{ connected, configured }`, con `clientId` y `authorizeUrl` si falta conectar, o `athleteId` y `athleteName` si ya está conectada. Los tokens nunca salen (ver "Conectar con Strava") |
-| POST | `/users/me/strava` | `USER` | Conectar con Strava con `{ code }` (el código de autorización que llega de Strava): 200 `{ connected, athleteId, athleteName }`, o 422 si el código falta o Strava lo rechaza |
-| DELETE | `/users/me/strava` | `USER` | Desconectar: borra los tokens guardados y responde 200 `{ connected: false }` |
 
 ### Quién ve qué
 
@@ -150,16 +147,6 @@ Rutinas ya hechas que un usuario copia a las suyas para no montarlas ejercicio a
 - `POST /users/me/heart-rate` con `{ bpm, date? }`: `bpm` entero de 30 a 220. Sin `date`, es hoy.
 - `GET /users/me/heart-rate`: de la más reciente a la más antigua. `DELETE /users/me/heart-rate/:heartRateId`: borra una propia.
 - Solo se guarda el número y el día. Salen en la descarga de datos (JSON) y se borran al eliminar la cuenta.
-
-## Conectar con Strava
-
-- `GET /users/me/strava`: estado de la cuenta. `{ connected, configured }` y, si la integración está configurada pero la cuenta no está conectada, `clientId` y `authorizeUrl` para guiar al usuario al flujo de autorización de Strava; si ya está conectada, `athleteId` y `athleteName`. Sin sesión, 401.
-- `POST /users/me/strava` con `{ code }`: el código de autorización que Strava manda a la web tras autorizar la app. Lo cambia por los tokens de acceso y guarda la conexión. Responde 200 `{ connected, athleteId, athleteName }`; 422 si el código falta, está vacío o Strava lo rechaza, o si la persona desmarcó el permiso para subir actividades (`code: 'STRAVA_SCOPE_MISSING'`).
-- `DELETE /users/me/strava`: borra los tokens guardados, revoca la autorización en Strava (`/oauth/revoke`) y deja sin enviar lo que estuviera pendiente. Responde 200 `{ connected: false }` aunque no estuviera conectada.
-- Cada entrenamiento que se guarda (`POST /users/me/sessions`) con Strava conectado se manda automáticamente a Strava como actividad de fuerza (`WeightTraining`) con su hora local (`STRAVA_TIMEZONE`, por defecto `Europe/Madrid`), su duración y el resumen de ejercicios. El entrenamiento lleva `stravaSyncStatus`: `not_applicable` si se guardó sin Strava conectado (nunca se manda, tampoco al conectar después), `pending` si está pendiente de enviar, `syncing` mientras se envía y `synced` cuando se ha mandado (con `stravaActivityId`). Si Strava falla o no responde, el entrenamiento se guarda igual (201) y queda `pending`: se reintenta al guardar el siguiente entrenamiento. Cada entrenamiento pendiente lo envía una sola petición a la vez.
-- **Duplicados:** Strava no guarda ningún id nuestro. Si un envío se queda sin respuesta o con un 5xx, antes de repetirlo se busca en las actividades de la persona (mismo nombre, hora y duración). Si no se puede buscar, porque no dio el permiso `activity:read`, no se repite y sigue `pending`. Límite: con ese permiso Strava no enseña las actividades privadas ("Solo yo"), así que en ese caso concreto sí podría salir repetida.
-- **Los tokens de Strava solo viven en el servidor** (modelo `StravaConnection`): la API nunca los devuelve. Al eliminar la cuenta, sus tokens de Strava se borran con ella.
-- Configuración: `STRAVA_CLIENT_ID` y `STRAVA_CLIENT_SECRET` de una API app creada en https://www.strava.com/settings/api (ver `env.example`). Sin ellos la integración está desactivada (`configured: false`). Strava solo deja **un dominio de vuelta** por aplicación (*Authorization Callback Domain*): ahí va el de la web. `localhost` está siempre permitido, y es el que usa la app (`spotter://localhost/strava-callback`).
 
 ## Seguridad
 
