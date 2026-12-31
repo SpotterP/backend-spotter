@@ -32,6 +32,8 @@ const forFriend = (session: IWorkoutSessionModel) => {
         finishedAt: json.finishedAt,
         workoutName: workout?.name ?? null,
         exercises: json.exercises,
+        // Las canciones del entreno se ven igual que el resto del entrenamiento compartido
+        tracks: json.tracks ?? [],
         photos: (json.photos as { visibility: string }[]).filter((photo) => photo.visibility === 'FRIENDS')
     };
 };

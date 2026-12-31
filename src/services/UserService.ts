@@ -15,6 +15,7 @@ import * as StorageService from './StorageService';
 import { buildPageInfo, buildSort, escapeRegex, getSkip } from '../utils/pagination';
 import SessionPhotoService from './SessionPhotoService';
 import ProgressPhotoService from './ProgressPhotoService';
+import MusicConnection from '../models/MusicConnection';
 import { enqueue } from './PendingDeletionService';
 import Logging from '../library/Logging';
 import { config } from '../config/config';
@@ -235,6 +236,8 @@ const purgeUserData = async (userId: string, avatarUrl?: string | null): Promise
         HeartRate.deleteMany({ owner: userId }),
         ReadinessSignal.deleteMany({ owner: userId }),
         Meal.deleteMany({ user: userId }),
+        // Sus tokens de musica se van con la cuenta, si o si
+        MusicConnection.deleteMany({ userId }),
         Friendship.deleteMany({ $or: [{ requester: userId }, { recipient: userId }] })
     ]);
 

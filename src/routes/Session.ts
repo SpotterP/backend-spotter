@@ -159,6 +159,51 @@ router.get('/:sessionId', ValidateId('sessionId'), controller.readSession);
 
 /**
  * @openapi
+ * /users/me/sessions/{sessionId}/music:
+ *   post:
+ *     tags: [My sessions]
+ *     summary: Guarda las canciones de un entrenamiento
+ *     description: >
+ *       Coge de la cuenta de música conectada las canciones que sonaron en Spotify entre `startedAt` y
+ *       `finishedAt` del entrenamiento (con 5 minutos de margen y un máximo de 50), las guarda en el
+ *       entrenamiento y lo devuelve con `tracks`. Repetir la llamada sustituye las canciones. Responde
+ *       404 si el entrenamiento no es del usuario o no existe, 409 si no hay cuenta conectada y 503 si
+ *       Spotify no está configurado o no responde.
+ *     parameters:
+ *       - in: path
+ *         name: sessionId
+ *         required: true
+ *         schema: { type: string, pattern: '^[0-9a-fA-F]{24}$' }
+ *     responses:
+ *       200:
+ *         description: El entrenamiento con sus canciones
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 session: { $ref: '#/components/schemas/Session' }
+ *       400: { $ref: '#/components/responses/BadRequest' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       403: { $ref: '#/components/responses/Forbidden' }
+ *       404: { $ref: '#/components/responses/NotFound' }
+ *       409:
+ *         description: No hay ninguna cuenta de música conectada
+ *         content:
+ *           application/json:
+ *             schema: { type: object, properties: { message: { type: string } } }
+ *             example: { message: 'No hay ninguna cuenta de música conectada' }
+ *       503:
+ *         description: Spotify no está configurado o no responde
+ *         content:
+ *           application/json:
+ *             schema: { type: object, properties: { message: { type: string } } }
+ *             example: { message: 'Spotify no responde: inténtalo más tarde' }
+ */
+router.post('/:sessionId/music', ValidateId('sessionId'), controller.attachSessionTracks);
+
+/**
+ * @openapi
  * /users/me/sessions/{sessionId}/photos:
  *   post:
  *     tags: [My sessions]

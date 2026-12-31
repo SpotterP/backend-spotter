@@ -82,6 +82,13 @@ describe('suite offline sin red ni claves externas', () => {
             body: JSON.stringify({ description: '200 g de pollo con arroz' })
         });
         assert.equal(ai.status, 503);
+
+        const music = await fetch(`${server.baseUrl}/users/me/music/spotify`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ code: 'codigo-falso', redirectUri: 'spotter://callback' })
+        });
+        assert.equal(music.status, 503);
     });
 
     it('el runner informa que fichero sigue esperando y corta por timeout duro si uno se cuelga', async () => {

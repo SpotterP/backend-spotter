@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import AchievementService from '../services/AchievementService';
+import music from './Music';
 import SessionService from '../services/SessionService';
 import { emitToUser } from '../socket';
 
@@ -103,4 +104,4 @@ const unshareSession = async (req: Request<{ sessionId: string }>, res: Response
     }
 };
 
-export default { createSession, listSessions, listDays, readSession, shareSession, unshareSession };
+export default { createSession, listSessions, listDays, readSession, shareSession, unshareSession, attachSessionTracks: music.attachSessionTracks };

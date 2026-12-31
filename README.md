@@ -93,6 +93,12 @@ Todo salvo `/auth/*`, `/ping` y `/api-docs` pide el token en la cabecera `Author
 | GET | `/users/me/progress/exercises/:exerciseId` | `USER` | Mis récords y mi evolución en un ejercicio (ver "Estadísticas por ejercicio"). 404 si el ejercicio no existe o está borrado; 200 con todo a 0 si nunca lo he hecho |
 | GET | `/workout-templates` | cualquier sesión | Las plantillas de rutina (full body, empuje, tirón, pierna), por nombre, con sus ejercicios completos y sus series y repeticiones |
 | POST | `/workout-templates/:templateId/copy` | `USER` | Copia una plantilla a mis rutinas: 201 `{ workout }` con una rutina nueva que es mía. 404 si la plantilla no existe o está borrada |
+| GET | `/users/me/music` | `USER` | Estado de mi cuenta de música: `{ music: null }` si no hay ninguna conectada, o `{ music: { provider, accountName, playlist } }` (`playlist` es `{ id, name }` o null). Nunca devuelve tokens (ver "Música en el entreno") |
+| POST | `/users/me/music/spotify` | `USER` | Conectar con Spotify con `{ code, redirectUri }`: 200 `{ music }`, 422 si el body no vale o Spotify rechaza el código, 503 si Spotify no está configurado o no responde |
+| DELETE | `/users/me/music` | `USER` | Desconectar: revoca en Spotify (mejor esfuerzo) y borra la conexión guardada: 204 siempre |
+| GET | `/users/me/music/playlists` | `USER` | Mis playlists de Spotify: 200 `{ playlists: [{ id, name, tracks }] }`. Sin conexión 409; Spotify caído 503 |
+| PUT | `/users/me/music/playlist` | `USER` | Elige la playlist del entreno con `{ playlistId }`: 200 `{ music }`. Sin conexión 409, playlist inexistente o de otra persona 404, body inválido 422 |
+| POST | `/users/me/sessions/{sessionId}/music` | `USER` | Guarda las canciones que sonaron en Spotify durante el entreno (entre `startedAt` y `finishedAt`, con 5 minutos de margen y hasta 50): 200 `{ session }` con `tracks`. Entreno de otra persona o inexistente 404, sin conexión 409, Spotify caído 503 |
 | GET | `/ping` | cualquiera | Healthcheck: `{ hello: 'world' }` |
 
 ### Quién ve qué
@@ -147,6 +153,41 @@ Rutinas ya hechas que un usuario copia a las suyas para no montarlas ejercicio a
 - `POST /users/me/heart-rate` con `{ bpm, date? }`: `bpm` entero de 30 a 220. Sin `date`, es hoy.
 - `GET /users/me/heart-rate`: de la más reciente a la más antigua. `DELETE /users/me/heart-rate/:heartRateId`: borra una propia.
 - Solo se guarda el número y el día. Salen en la descarga de datos (JSON) y se borran al eliminar la cuenta.
+
+## Música en el entreno
+
+Conecta la cuenta de una app de música (de momento **Spotify**) para enseñar la playlist del entreno que va a
+empezar y las canciones que sonaron en un entreno terminado. La app nunca ve los tokens: el backend es el único
+dueño de los tokens de Spotify y el proveedor queda aislado en `src/services/MusicService.ts`.
+
+- `GET /users/me/music`: estado de la conexión. `{ music: null }` si no hay ninguna cuenta conectada, o
+  `{ music: { provider, accountName, playlist } }` con la playlist elegida para el entreno (`null` si no hay).
+  Nunca devuelve los tokens. Sin sesión, 401; con un rol que no es `USER`, 403.
+- `POST /users/me/music/spotify` con `{ code, redirectUri }`: canjea en Spotify el código de autorización que la app
+  recibió en su URL de vuelta, lee la cuenta (`/me`) y guarda la conexión (sustituye la anterior y quita la
+  playlist elegida). Responde 200 `{ music }`; 422 si el body no vale o Spotify rechaza el código; 503 si Spotify no
+  está configurado o no responde.
+- `DELETE /users/me/music`: revoca la autorización en Spotify (mejor esfuerzo: si Spotify falla, la conexión local
+  se borra igual) y borra la conexión guardada. Responde 204 siempre que haya sesión `USER`.
+- `GET /users/me/music/playlists`: playlists de la cuenta conectada en Spotify, con su número de canciones:
+  200 `{ playlists: [{ id, name, tracks }] }`. Sin conexión 409.
+- `PUT /users/me/music/playlist` con `{ playlistId }`: comprueba que la playlist es de la cuenta conectada en
+  Spotify y la guarda como playlist del entreno: 200 `{ music }`. Sin conexión 409, playlist inexistente o de otra
+  persona 404, body inválido 422.
+- `POST /users/me/sessions/{sessionId}/music`: coge las canciones que sonaron en Spotify (`/me/player/recently-played`)
+  entre `startedAt` y `finishedAt` del entrenamiento, con un margen de 5 minutos en cada lado y un tope de 50
+  canciones, y las guarda en el entrenamiento: 200 `{ session }` con `tracks` (`[{ title, artist, playedAt }]`).
+  Repetir la llamada sustituye las canciones guardadas. Entrenamiento de otra persona o inexistente 404; sin
+  conexión 409; Spotify caído 503.
+- El objeto `session` de las respuestas de entrenamientos (`POST`/`GET /users/me/sessions`, `GET
+  /users/me/sessions/:id` y las de amigas) incluye `tracks`, la lista vacía si no tiene canciones.
+- **Los tokens de Spotify solo viven en el servidor** (modelo `MusicConnection`, colección `musicconnections`, una por
+  usuario): la API nunca los devuelve y se borran con la cuenta (`DELETE /users/me` y el borrado definitivo de un
+  admin). Si el access token caduca se renueva solo con el refresh token.
+- Configuración: `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_REDIRECT_URI`, `SPOTIFY_API_BASE_URL`
+  (por defecto `https://api.spotify.com/v1`), `SPOTIFY_ACCOUNTS_BASE_URL` (por defecto `https://accounts.spotify.com`)
+  y `SPOTIFY_TIMEOUT_MS` (por defecto 15000), ver `env.example`. Sin client id o client secret, las rutas que
+  hablan con Spotify responden 503.
 
 ## Seguridad
 
