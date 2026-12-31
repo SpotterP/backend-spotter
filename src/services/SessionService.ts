@@ -15,6 +15,9 @@ export type NewSession = {
     workout?: string;
     startedAt: Date;
     finishedAt: Date;
+    note?: string;
+    rating?: number;
+    location?: string;
     exercises?: SessionExerciseInput[];
     // Molestias por grupo. Las de nivel 0 no se guardan
     soreness?: { category: ExerciseCategory; level: number }[];
@@ -32,8 +35,11 @@ export const createSession = async (data: NewSession, userId: string): Promise<S
     }
     await assertExercisesExist((data.exercises ?? []).map(({ exercise }) => exercise), userId);
 
+    const location = data.location?.trim() || undefined;
+
     const session = new WorkoutSession({
         ...data,
+        location,
         user: new mongoose.Types.ObjectId(userId),
         // Solo se guardan los grupos que duelen (nivel mayor que 0)
         soreness: (data.soreness ?? []).filter(({ level }) => level > 0),

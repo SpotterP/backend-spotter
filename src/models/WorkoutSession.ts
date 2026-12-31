@@ -121,6 +121,9 @@ export interface IWorkoutSession {
 
     rating?: number;
 
+    // Donde se entreno (gimnasio, parque de calistenia, calle, ruta de running...). Opcional
+    location?: string;
+
     // Los grupos que le dolian al terminar. Solo salen los que tienen molestia: sin molestias va vacio
     soreness: ISoreness[];
 
@@ -156,6 +159,9 @@ const WorkoutSessionSchema: Schema = new Schema(
         note: { type: String, trim: true, maxlength: 500 },
 
         rating: { type: Number, min: 1, max: 5 },
+
+        // Donde se entreno: texto libre opcional sin limitarse a gimnasios
+        location: { type: String, trim: true, maxlength: 120 },
 
         // Los entrenamientos antiguos no lo tienen y se leen como una lista vacia. _id: false porque no necesita id propio
         soreness: [

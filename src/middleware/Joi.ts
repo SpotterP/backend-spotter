@@ -233,6 +233,7 @@ const importFile = Joi.object({
             finishedAt: Joi.date().iso().required(),
             note: Joi.string().allow('').max(500),
             rating: Joi.number().integer().min(1).max(5),
+            location: Joi.string().trim().allow('').max(120),
             soreness: Joi.array().items(
                 Joi.object({ category: Joi.string().valid(...EXERCISE_CATEGORIES).required(), level: Joi.number().integer().min(1).max(5).required() }).unknown(true)
             ),
@@ -568,6 +569,9 @@ export const Schemas = {
             // Como se sintio: una nota de hasta 500 caracteres y una valoracion de 1 a 5. Las dos son opcionales
             note: Joi.string().trim().max(500).example('Me molestó el hombro en el press'),
             rating: Joi.number().integer().min(1).max(5).example(4),
+
+            // Donde se entreno (gimnasio, parque de calistenia, calle, ruta de running...). Opcional y libre
+            location: Joi.string().trim().max(120).empty('').example('Parque de calistenia'),
 
             // Molestias musculares: cada grupo (una categoria de ejercicio) con su nivel, de 0 (ninguna) a 5 (mucho).
             // Un grupo no puede salir dos veces. Los de nivel 0 no se guardan
