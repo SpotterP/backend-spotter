@@ -92,7 +92,7 @@ const freePort = () =>
     });
 
 // Neutraliza claves y direcciones externas por defecto para que ningun test herede el .env local
-// ni intente hablar con Strava, Keycloak, Helmcode, USDA, GitHub o SMTP reales.
+// ni intente hablar con Keycloak, Helmcode, USDA, GitHub o SMTP reales.
 // Cada test que prueba un proveedor pasa su propio doble local en extraEnv.
 export const OFFLINE_PROVIDER_ENV: Record<string, string> = {
     HELMCODE_API_KEY: '',
@@ -102,10 +102,6 @@ export const OFFLINE_PROVIDER_ENV: Record<string, string> = {
     USDA_FDC_API_KEY: '',
     USDA_FDC_BASE_URL: 'http://127.0.0.1:1/fdc/v1',
     KEYCLOAK_URL: '',
-    STRAVA_CLIENT_ID: '',
-    STRAVA_CLIENT_SECRET: '',
-    STRAVA_API_URL: 'http://127.0.0.1:1/api/v3',
-    STRAVA_OAUTH_URL: 'http://127.0.0.1:1/oauth/token',
     CATALOG_BASE_URL: 'http://127.0.0.1:1',
     CATALOG_SYNC_HOURS: '0',
     SMTP_HOST: ''
