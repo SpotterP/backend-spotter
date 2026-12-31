@@ -12,6 +12,11 @@ export type UpdateSupplementInput = NewSupplement;
 // Tipo de un documento de suplemento ya cargado por Mongoose
 type SupplementDocument = HydratedDocument<ISupplement>;
 
+// Un campo de texto vacio (o con solo espacios) es lo mismo que no enviarlo: la app manda "" cuando deja
+// un campo en blanco. Se limpia aqui porque el middleware de Joi valida pero no guarda lo que convierte,
+// asi que al servicio llega el texto tal cual lo escribio el cliente
+const blankAsAbsent = (value?: string) => (value === undefined || value.trim() === '' ? undefined : value);
+
 // Funcion que se encarga de guardar un suplemento del usuario en la base de datos.
 export const createSupplement = async (data: NewSupplement, ownerId: string): Promise<SupplementDocument> => {
 
@@ -20,7 +25,10 @@ export const createSupplement = async (data: NewSupplement, ownerId: string): Pr
 
     const supplement = new Supplement({
         owner: new mongoose.Types.ObjectId(ownerId),
-        ...data
+        name: data.name,
+        dose: blankAsAbsent(data.dose),
+        reminderTime: blankAsAbsent(data.reminderTime),
+        notes: blankAsAbsent(data.notes)
     });
 
     return supplement.save();
@@ -43,10 +51,12 @@ export const updateSupplement = (ownerId: string, supplementId: string, data: Up
 
     for (const field of ['dose', 'reminderTime', 'notes'] as const) {
 
-        if (data[field] === undefined) {
+        const value = blankAsAbsent(data[field]);
+
+        if (value === undefined) {
             remove[field] = '';
         } else {
-            update[field] = data[field];
+            update[field] = value;
         }
     }
 

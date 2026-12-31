@@ -112,6 +112,15 @@ describe('POST /users/me/supplements', () => {
         assert.equal(reply.body.supplement.dose, undefined);
     });
 
+    it('un campo de texto vacío se guarda como si no se hubiera enviado', async () => {
+        const reply = await call('POST', ROUTE, marta, { name: 'Vitamina C', dose: '', reminderTime: '', notes: '' });
+
+        assert.equal(reply.status, 201, JSON.stringify(reply.body));
+        assert.equal(reply.body.supplement.reminderTime, undefined, 'una hora vacía no es una hora');
+        assert.equal(reply.body.supplement.dose, undefined);
+        assert.equal(reply.body.supplement.notes, undefined);
+    });
+
     it('sin sesión responde 401 y un ADMIN 403', async () => {
         assert.equal((await call('POST', ROUTE, undefined, { name: 'Creatina' })).status, 401);
         assert.equal((await call('POST', ROUTE, admin, { name: 'Creatina' })).status, 403);
@@ -170,6 +179,18 @@ describe('PUT /users/me/supplements/:supplementId', () => {
         const saved = listed.body.supplements.find((s: Json) => s._id === created.body.supplement._id);
 
         assert.equal(saved.name, 'Magnesio citrato');
+    });
+
+    it('dejar vacío lo que se quiere borrar funciona igual que no enviarlo', async () => {
+        const created = await call('POST', ROUTE, marta, { name: 'Omega 3', dose: '1 capsula', reminderTime: '21:00', notes: 'Con la cena' });
+
+        const reply = await call('PUT', `${ROUTE}/${created.body.supplement._id}`, marta, { name: 'Omega 3', dose: '', reminderTime: '' });
+
+        assert.equal(reply.status, 200, JSON.stringify(reply.body));
+        assert.equal(reply.body.supplement.dose, undefined, 'la dosis vacía se quedó guardada');
+        assert.equal(reply.body.supplement.reminderTime, undefined, 'la hora vacía se quedó guardada');
+        // La nota no se envía: se borra, como el resto de lo que no va
+        assert.equal(reply.body.supplement.notes, undefined);
     });
 
     it('el nombre sigue siendo obligatorio al actualizar', async () => {
