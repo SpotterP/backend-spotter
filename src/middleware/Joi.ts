@@ -8,7 +8,7 @@ import { SET_TYPES, PHOTO_VISIBILITIES } from '../models/WorkoutSession';
 import { DAYS_OF_WEEK } from '../models/Workout';
 import { MEAL_TIMES } from '../models/Meal';
 import { PET_SPECIES_IDS } from '../data/pets';
-import { IUser, USER_ROLES, USERNAME_PATTERN } from '../models/User';
+import { IUser, USER_ROLES, USER_SEXES, USERNAME_PATTERN } from '../models/User';
 import { checkPassword } from '../utils/passwordRules';
 import { MEASURES } from '../models/BodyMeasurement';
 
@@ -343,7 +343,10 @@ export const Schemas = {
         register: Joi.object<IUser>({
             name: Joi.string().trim().required().example('Ana'),
             email: Joi.string().email().required().example('ana@example.com'),
-            password: Joi.string().custom(strongPassword).required().example('seminari7')
+            password: Joi.string().custom(strongPassword).required().example('seminari7'),
+            // El sexo declarado al registrarse, opcional: solo valen 'hombre' y 'mujer'.
+            // Un valor distinto responde 422, y si no se envia la cuenta se crea sin ese dato
+            sex: Joi.string().valid(...USER_SEXES).messages({ 'any.only': 'El sexo debe ser hombre o mujer' }).example('mujer')
         }),
 
         // Login: el email y la contraseña. Aqui no se comprueba la longitud de la contraseña:

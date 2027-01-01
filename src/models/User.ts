@@ -9,6 +9,11 @@ import { hashPassword } from '../utils/password';
 export const USER_ROLES = ['ADMIN', 'USER'] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
+// Sexos que puede declarar una persona al registrarse. Se guardan en español, como los datos de la tarjeta.
+// Mas adelante servira para adaptar los entrenos en funcion del ciclo mensual.
+export const USER_SEXES = ['hombre', 'mujer'] as const;
+export type UserSex = (typeof USER_SEXES)[number];
+
 // Definimos los datos que puede tener un usuario.
 // Un usuario es quien inicia sesion en la aplicacion; no es un dato del gimnasio como un ejercicio o una rutina.
 export interface IUser {
@@ -22,6 +27,10 @@ export interface IUser {
     password: string;
 
     role: UserRole;
+
+    // Sexo declarado al registrarse ('hombre' o 'mujer'). Es opcional: solo se guarda si se declara.
+    // Mas adelante servira para adaptar los entrenos en funcion del ciclo mensual; sin declarar, no se guarda nada.
+    sex?: UserSex;
 
     // Peso del usuario en kg. Es opcional: sirve para calcular las calorias de un entrenamiento.
     weightKg?: number;
@@ -78,6 +87,10 @@ const UserSchema: Schema = new Schema(
 
         // Si no se indica, un usuario nuevo es USER. Los ADMIN se crean con el seed
         role: { type: String, enum: USER_ROLES, default: 'USER' },
+
+        // Sexo declarado al registrarse: 'hombre' o 'mujer'. Opcional: si no se declara al registrarse,
+        // no se guarda ningun valor para ese campo (no hay valor por defecto)
+        sex: { type: String, enum: USER_SEXES },
 
         // Peso en kg, opcional. Entre 20 y 400 para evitar errores al escribirlo
         weightKg: { type: Number, min: 20, max: 400 },
