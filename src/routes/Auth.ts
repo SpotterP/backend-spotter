@@ -36,7 +36,7 @@ export = router;
  *   post:
  *     tags: [Auth]
  *     summary: Registra un usuario nuevo
- *     description: El usuario se crea siempre con el rol user. No devuelve token, hay que hacer login despues.
+ *     description: El usuario se crea siempre con el rol user. El sexo se puede declarar de forma opcional con 'hombre' o 'mujer'; si no se envia, la cuenta se crea sin ese dato. No devuelve token, hay que hacer login despues.
  *     security: []
  *     requestBody:
  *       required: true

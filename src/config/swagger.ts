@@ -53,7 +53,13 @@ const { password: _password, ...userFields } = userInput.properties;
 const userSchema = {
     type: 'object',
     required: ['_id', 'name', 'email', 'role'],
-    properties: { ...storedFields, ...userFields }
+    properties: {
+        ...storedFields,
+        ...userFields,
+        // El sexo solo se declara al registrarse (ver RegisterInput): si no se envio, la cuenta
+        // se crea sin ese dato y el campo no aparece en el usuario devuelto
+        sex: { type: 'string', enum: ['hombre', 'mujer'], example: 'mujer', description: 'Opcional: solo sale si se declaro al registrarse' }
+    }
 };
 
 const exerciseSchema = {
