@@ -4,7 +4,7 @@ import { after, before, describe, it } from 'node:test';
 import { setUserRole, startTestServer, TestServer } from './helper/server';
 
 // Tests del catálogo de mascotas y de la mascota actual del usuario, por HTTP contra la API de verdad.
-// Lo que se comprueba: que el catálogo trae las 29 especies (las 13 de antes más las 16 nuevas del
+// Lo que se comprueba: que el catálogo trae las 32 especies (las 3 originales, las 13 siguientes y las 16 del
 // artboard) y cada una con su id, su nombre y su estilo; que la especie elegida se guarda para el
 // usuario del token (nunca para un id del cuerpo); que una especie inexistente responde 422; que quien
 // no ha elegido ninguna ve null; y que sin sesión se responde 401.
@@ -107,18 +107,21 @@ describe('GET /pets', () => {
         }
     });
 
-    it('el catálogo sirve las 29 especies con su id, nombre y estilo exactos', async () => {
+    it('el catálogo sirve las 32 especies con su id, nombre y estilo exactos', async () => {
         const reply = await call(server.baseUrl, 'GET', CATALOG_ROUTE, marta.token);
 
         assert.equal(reply.status, 200);
 
         const pets = reply.body.pets as Json[];
 
-        assert.equal(pets.length, 29, `el catálogo debería traer 29 especies y trae ${pets.length}`);
-        assert.equal(new Set(pets.map((pet) => pet.id)).size, 29, 'el catálogo no puede repetir una especie');
+        assert.equal(pets.length, 32, `el catálogo debería traer 32 especies y trae ${pets.length}`);
+        assert.equal(new Set(pets.map((pet) => pet.id)).size, 32, 'el catálogo no puede repetir una especie');
 
         // Las 13 de antes (sin tocar) y las 16 nuevas, con el id, el nombre y el estilo del artboard
         const esperadas: Array<[string, string, string]> = [
+            ['osi', 'Osi', 'masculino'],
+            ['zori', 'Zori', 'mono'],
+            ['michi', 'Michi', 'mono'],
             ['dragon', 'Dragón', 'masculino'],
             ['panda', 'Panda', 'mono'],
             ['perro', 'Perro', 'masculino'],

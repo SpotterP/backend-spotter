@@ -20,6 +20,10 @@ export interface PetSpecies {
 
 // Las especies del catálogo. El orden de la lista es el orden en que se sirven
 export const PET_SPECIES: PetSpecies[] = [
+    // Las tres originales de la app, con el mismo id que su dibujo
+    { id: 'osi', name: 'Osi', style: 'masculino' },
+    { id: 'zori', name: 'Zori', style: 'mono' },
+    { id: 'michi', name: 'Michi', style: 'mono' },
     { id: 'dragon', name: 'Dragón', style: 'masculino' },
     { id: 'panda', name: 'Panda', style: 'mono' },
     { id: 'perro', name: 'Perro', style: 'masculino' },
