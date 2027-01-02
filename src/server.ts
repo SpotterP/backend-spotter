@@ -35,6 +35,7 @@ import musicRoutes from './routes/Music';
 import groupRoutes from './routes/Group';
 import progressPhotoRoutes from './routes/ProgressPhoto';
 import petCatalogRoutes from './routes/Pets';
+import muscleCatalogRoutes from './routes/Muscles';
 import myPetRoutes from './routes/MyPet';
 
 import { fillMissingUsernames } from './services/UserService';
@@ -131,6 +132,8 @@ const StartServer = () => {
     router.use('/foods', VerifyToken, foodRoutes);
     // Catalogo de mascotas: especies estaticas que consulta cualquier sesion (como el de alimentos)
     router.use('/pets', VerifyToken, petCatalogRoutes);
+    // Catalogo de musculos: jerarquia de grupos, partes y subpartes que consulta cualquier sesion
+    router.use('/muscles', VerifyToken, muscleCatalogRoutes);
     router.use('/users/me/meals', VerifyToken, mealRoutes);
     router.use('/users/me/body-weights', VerifyToken, bodyWeightRoutes);
     // Los suplementos que toma el usuario, con su hora de recordatorio (tarjeta #224)

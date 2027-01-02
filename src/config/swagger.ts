@@ -1,7 +1,9 @@
 import path from 'node:path';
 import swaggerJsdoc from 'swagger-jsdoc';
 import j2s from 'joi-to-swagger';
+import { MUSCLE_SUBPART_IDS } from '../data/muscles';
 import { Schemas } from '../middleware/Joi';
+import { EXERCISE_CATEGORIES } from '../models/Exercise';
 import { config } from './config';
 
 // La documentación de cada endpoint está escrita en un comentario /** @openapi */
@@ -178,6 +180,12 @@ const sessionSchema = {
                                 rpe: { type: 'integer', minimum: 1, maximum: 10, description: 'Opcional: esfuerzo percibido de esta serie', example: 8 },
                                 note: { type: 'string', maxLength: 200, description: 'Nota de texto opcional de esta serie', example: 'Me costó estabilizarme' },
                                 type: { type: 'string', enum: ['NORMAL', 'WARMUP', 'FAILURE', 'DROPSET'], description: 'Tipo de serie. El calentamiento no cuenta para records, logros ni volumen', example: 'NORMAL' },
+                                muscleSubpart: {
+                                    type: 'string',
+                                    enum: MUSCLE_SUBPART_IDS,
+                                    description: 'Opcional: id de la subparte muscular del catálogo sobre la que se anotó la serie',
+                                    example: 'braquial-cabeza-larga'
+                                },
                                 isRecord: { type: 'boolean', description: 'true si es un record personal: ninguna serie anterior de ese ejercicio tiene a la vez igual o mas peso e iguales o mas repeticiones', example: false }
                             }
                         }
@@ -272,6 +280,47 @@ const petSpeciesSchema = {
         id: { type: 'string', example: 'dragon', description: 'Id estable de la especie: lo que se guarda al elegirla' },
         name: { type: 'string', example: 'Dragón' },
         style: { type: 'string', enum: ['masculino', 'mono'], example: 'masculino' }
+    }
+};
+
+// Una subparte (componente) del catálogo de músculos
+const muscleSubpartSchema = {
+    type: 'object',
+    required: ['id', 'name', 'part', 'group'],
+    properties: {
+        id: { type: 'string', enum: MUSCLE_SUBPART_IDS, example: 'braquial-cabeza-larga', description: 'Id estable de la subparte: lo que se guarda en la serie' },
+        name: { type: 'string', example: 'Braquial cabeza larga' },
+        part: { type: 'string', example: 'biceps', description: 'Id de la parte muscular a la que pertenece' },
+        group: { type: 'string', enum: [...EXERCISE_CATEGORIES], example: 'ARMS', description: 'Grupo muscular al que pertenece' }
+    }
+};
+
+// Una parte muscular dentro de un grupo, con sus componentes
+const musclePartSchema = {
+    type: 'object',
+    required: ['id', 'name', 'group', 'subparts'],
+    properties: {
+        id: { type: 'string', example: 'biceps', description: 'Id estable de la parte muscular' },
+        name: { type: 'string', example: 'Bíceps' },
+        group: { type: 'string', enum: [...EXERCISE_CATEGORIES], example: 'ARMS' },
+        subparts: {
+            type: 'array',
+            items: { $ref: '#/components/schemas/MuscleSubpart' }
+        }
+    }
+};
+
+// Un grupo muscular del catálogo, con sus partes y subpartes
+const muscleGroupSchema = {
+    type: 'object',
+    required: ['id', 'name', 'parts'],
+    properties: {
+        id: { type: 'string', enum: [...EXERCISE_CATEGORIES], example: 'ARMS' },
+        name: { type: 'string', example: 'Brazos' },
+        parts: {
+            type: 'array',
+            items: { $ref: '#/components/schemas/MusclePart' }
+        }
     }
 };
 
@@ -511,6 +560,7 @@ const swaggerDocument = swaggerJsdoc({
             { name: 'My workouts', description: 'Rutinas del propio usuario: crea, ve y toca solo las suyas' },
             { name: 'My music', description: 'Conexión con la cuenta de música, playlist del entreno y canciones' },
             { name: 'Pets', description: 'Catálogo de mascotas: especies con su nombre y su estilo' },
+            { name: 'Muscles', description: 'Catálogo jerárquico de músculos por grupo, parte y subparte' },
             { name: 'My pet', description: 'La mascota que ha elegido el propio usuario' },
             { name: 'My groups', description: 'Entrenamientos en grupo: invitaciones, chat y gráficas del grupo' }
         ],
@@ -568,6 +618,9 @@ const swaggerDocument = swaggerJsdoc({
                 BodyMeasurement: bodyMeasurementSchema,
                 PetSpecies: petSpeciesSchema,
                 PetChooseInput: petChooseInput,
+                MuscleSubpart: muscleSubpartSchema,
+                MusclePart: musclePartSchema,
+                MuscleGroup: muscleGroupSchema,
                 Session: sessionSchema,
                 SessionCreated: createdSessionSchema,
                 MusicConnectInput: musicConnectInput,

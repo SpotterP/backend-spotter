@@ -7,6 +7,7 @@ import { EXERCISE_CATEGORIES,  IExercise } from '../models/Exercise';
 import { SET_TYPES, PHOTO_VISIBILITIES } from '../models/WorkoutSession';
 import { DAYS_OF_WEEK } from '../models/Workout';
 import { MEAL_TIMES } from '../models/Meal';
+import { MUSCLE_SUBPART_IDS } from '../data/muscles';
 import { PET_SPECIES_IDS } from '../data/pets';
 import { IUser, USER_ROLES, USER_SEXES, USERNAME_PATTERN } from '../models/User';
 import { checkPassword } from '../utils/passwordRules';
@@ -158,6 +159,16 @@ const bulkIds = Joi.object({
 // Los ejercicios con el mismo numero forman una superserie
 const supersetGroup = Joi.number().integer().min(1).example(1);
 
+// Subparte muscular opcional de una serie: debe ser el id de una subparte del catálogo de músculos.
+// Si llega una subparte que no existe o un grupo genérico como ARMS, responde 422 en español
+const muscleSubpart = Joi.string()
+    .valid(...MUSCLE_SUBPART_IDS)
+    .messages({
+        'any.only': 'Esa subparte muscular no existe en el catálogo de músculos',
+        'string.empty': 'Esa subparte muscular no existe en el catálogo de músculos',
+        'string.base': 'La subparte muscular debe ser un texto válido del catálogo'
+    });
+
 // Un ejercicio de una rutina: id del ejercicio del catalogo y sus series y repeticiones (enteros desde 1)
 const workoutExercise = Joi.object({
     exercise: Joi.string().pattern(OBJECT_ID).required().example('6ab2d1ad9ada2730451295a7'),
@@ -249,7 +260,8 @@ const importFile = Joi.object({
                             weight: Joi.number().min(0).required(),
                             rpe: Joi.number().integer().min(1).max(10),
                             note: Joi.string().trim().max(200),
-                            type: Joi.string().valid(...SET_TYPES)
+                            type: Joi.string().valid(...SET_TYPES),
+                            muscleSubpart
                         }).unknown(true)
                     ),
                     supersetGroup
@@ -619,7 +631,9 @@ export const Schemas = {
                             // Nota de texto breve opcional para una serie
                             note: Joi.string().trim().max(200).example('Me costó estabilizarme'),
                             // Opcional: sin tipo es NORMAL
-                            type: Joi.string().valid(...SET_TYPES).example('WARMUP')
+                            type: Joi.string().valid(...SET_TYPES).example('WARMUP'),
+                            // Opcional: subparte concreta del catálogo de músculos sobre la que se anotó la serie
+                            muscleSubpart: muscleSubpart.example('braquial-cabeza-larga')
                         }))
                         .required(),
                     // En un entrenamiento no se exige la pareja: si Marta se salta un ejercicio, no se envia
