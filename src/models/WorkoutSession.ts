@@ -105,6 +105,23 @@ const PhotoSchema = new Schema(
     { toJSON: { transform: hideKey }, toObject: { transform: hideKey } }
 );
 
+// Ubicacion real del entrenamiento, lista para dibujarla en un mapa
+export interface ISessionCoordinates {
+
+    // Entre -90 y 90
+    latitude: number;
+
+    // Entre -180 y 180
+    longitude: number;
+
+    // Direccion real opcional
+    address?: string;
+
+    // Id de lugar opcional (el del servicio de mapas)
+    placeId?: string;
+
+}
+
 // Definimos los datos que puede tener un entrenamiento realizado
 export interface IWorkoutSession {
 
@@ -127,6 +144,9 @@ export interface IWorkoutSession {
 
     // Donde se entreno (gimnasio, parque de calistenia, calle, ruta de running...). Opcional
     location?: string;
+
+    // Ubicacion real (coordenadas) del sitio donde se entreno. Opcional: los antiguos no la tienen
+    coordinates?: ISessionCoordinates;
 
     // Los grupos que le dolian al terminar. Solo salen los que tienen molestia: sin molestias va vacio
     soreness: ISoreness[];
@@ -166,6 +186,20 @@ const WorkoutSessionSchema: Schema = new Schema(
 
         // Donde se entreno: texto libre opcional sin limitarse a gimnasios
         location: { type: String, trim: true, maxlength: 120 },
+
+        // Ubicacion real opcional, sin valor por defecto. _id: false porque no necesita id propio
+        coordinates: {
+            type: new Schema(
+                {
+                    latitude: { type: Number, required: true, min: -90, max: 90 },
+                    longitude: { type: Number, required: true, min: -180, max: 180 },
+                    address: { type: String, trim: true, maxlength: 200 },
+                    placeId: { type: String, trim: true, maxlength: 120 }
+                },
+                { _id: false }
+            ),
+            default: undefined
+        },
 
         // Los entrenamientos antiguos no lo tienen y se leen como una lista vacia. _id: false porque no necesita id propio
         soreness: [

@@ -4,8 +4,9 @@ import BodyWeight from '../models/BodyWeight';
 import Exercise, { ExerciseCategory } from '../models/Exercise';
 import User from '../models/User';
 import Workout, { DayOfWeek } from '../models/Workout';
-import WorkoutSession, { SetType } from '../models/WorkoutSession';
+import WorkoutSession, { ISessionCoordinates, SetType } from '../models/WorkoutSession';
 import { assertUserExists } from '../utils/references';
+import { cleanCoordinates } from './SessionService';
 
 // Una rutina tal y como llega en el archivo que dio GET /users/me/export. Solo se leen estos campos:
 // el id, el dueño y el resto de lo que traiga el archivo se ignoran.
@@ -25,6 +26,7 @@ export interface ImportedSession {
     note?: string;
     rating?: number;
     location?: string;
+    coordinates?: ISessionCoordinates;
     soreness?: { category: ExerciseCategory; level: number }[];
     exercises?: { exercise: string | { _id: string }; sets?: { reps: number; weight: number; rpe?: number; note?: string; type?: SetType; muscleSubpart?: string }[]; supersetGroup?: number; height?: number }[];
 }
@@ -162,6 +164,7 @@ export const importMyData = async (file: ImportFile, userId: string): Promise<Im
             note: session.note,
             rating: session.rating,
             location: session.location?.trim() || undefined,
+            coordinates: cleanCoordinates(session.coordinates),
             soreness: session.soreness ?? [],
             exercises: (session.exercises ?? []).map((item) => ({
                 exercise: exerciseIdOf(item.exercise),

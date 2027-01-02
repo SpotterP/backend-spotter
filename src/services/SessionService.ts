@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import mongoose, { HydratedDocument } from 'mongoose';
 import { ExerciseCategory } from '../models/Exercise';
 import User from '../models/User';
-import WorkoutSession, { isWorkingSet, IWorkoutSession, SetType } from '../models/WorkoutSession';
+import WorkoutSession, { isWorkingSet, ISessionCoordinates, IWorkoutSession, SetType } from '../models/WorkoutSession';
 import { sessionCalories } from '../utils/calories';
 import { buildPageInfo, getSkip } from '../utils/pagination';
 import { assertExercisesExist, assertWorkoutOfUser } from '../utils/references';
@@ -18,6 +18,7 @@ export type NewSession = {
     note?: string;
     rating?: number;
     location?: string;
+    coordinates?: ISessionCoordinates;
     exercises?: SessionExerciseInput[];
     // Molestias por grupo. Las de nivel 0 no se guardan
     soreness?: { category: ExerciseCategory; level: number }[];
@@ -25,6 +26,20 @@ export type NewSession = {
 
 // Tipo de un documento de entrenamiento ya cargado por Mongoose
 type SessionDocument = HydratedDocument<IWorkoutSession>;
+
+// Limpia la ubicacion real: la direccion y el id de lugar vacios no se guardan
+export const cleanCoordinates = (coordinates?: ISessionCoordinates): ISessionCoordinates | undefined => {
+    if (!coordinates) {
+        return undefined;
+    }
+
+    return {
+        latitude: coordinates.latitude,
+        longitude: coordinates.longitude,
+        address: coordinates.address?.trim() || undefined,
+        placeId: coordinates.placeId?.trim() || undefined
+    };
+};
 
 // Guarda un entrenamiento terminado del usuario. La app lo envia entero al finalizar.
 export const createSession = async (data: NewSession, userId: string): Promise<SessionDocument> => {
@@ -36,10 +51,12 @@ export const createSession = async (data: NewSession, userId: string): Promise<S
     await assertExercisesExist((data.exercises ?? []).map(({ exercise }) => exercise), userId);
 
     const location = data.location?.trim() || undefined;
+    const coordinates = cleanCoordinates(data.coordinates);
 
     const session = new WorkoutSession({
         ...data,
         location,
+        coordinates,
         user: new mongoose.Types.ObjectId(userId),
         // Solo se guardan los grupos que duelen (nivel mayor que 0)
         soreness: (data.soreness ?? []).filter(({ level }) => level > 0),
