@@ -1,4 +1,5 @@
 import mongoose, { Document, Schema } from 'mongoose';
+import { MUSCLE_SUBPART_IDS } from '../data/muscles';
 import { EXERCISE_CATEGORIES, ExerciseCategory } from './Exercise';
 
 // Tipos de serie: normal (por defecto), calentamiento, al fallo y dropset
@@ -21,6 +22,9 @@ export interface ISessionSet {
 
     // Los entrenamientos antiguos no lo tienen y se leen como normales
     type?: SetType;
+
+    // Subparte muscular opcional sobre la que se anotó esta serie (id del catálogo de músculos)
+    muscleSubpart?: string;
 
 }
 
@@ -200,7 +204,8 @@ const WorkoutSessionSchema: Schema = new Schema(
                         weight: { type: Number, required: true, min: 0 },
                         rpe: { type: Number, min: 1, max: 10, validate: Number.isInteger },
                         note: { type: String, trim: true, maxlength: 200 },
-                        type: { type: String, enum: SET_TYPES, default: 'NORMAL' }
+                        type: { type: String, enum: SET_TYPES, default: 'NORMAL' },
+                        muscleSubpart: { type: String, enum: MUSCLE_SUBPART_IDS }
                     }
                 ],
                 supersetGroup: { type: Number, min: 1 },

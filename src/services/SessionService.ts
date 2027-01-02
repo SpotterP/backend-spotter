@@ -8,7 +8,7 @@ import { buildPageInfo, getSkip } from '../utils/pagination';
 import { assertExercisesExist, assertWorkoutOfUser } from '../utils/references';
 
 // Un ejercicio del entrenamiento tal y como llega en el body: el id del ejercicio (texto) y sus series
-export type SessionExerciseInput = { exercise: string; sets: { reps: number; weight: number; rpe?: number; note?: string; type?: SetType }[]; supersetGroup?: number; height?: number };
+export type SessionExerciseInput = { exercise: string; sets: { reps: number; weight: number; rpe?: number; note?: string; type?: SetType; muscleSubpart?: string }[]; supersetGroup?: number; height?: number };
 
 // Datos necesarios para guardar un entrenamiento. El usuario no viene en el body: es el del token
 export type NewSession = {
@@ -197,7 +197,7 @@ export const withCalories = async (userId: string, sessions: SessionDocument[]) 
 // a ese entrenamiento, asi un entrenamiento antiguo conserva su record al leerlo mas tarde.
 // Las series de calentamiento nunca son record ni cuentan para batir a las siguientes.
 // Recibe los entrenamientos ya en JSON (con o sin el ejercicio cargado).
-export const withRecords = async <T extends { _id: unknown; exercises: { exercise: unknown; sets: { reps: number; weight: number; type?: string }[] }[] }>(userId: string, sessions: T[]): Promise<T[]> => {
+export const withRecords = async <T extends { _id: unknown; exercises: { exercise: unknown; sets: { reps: number; weight: number; type?: string; muscleSubpart?: string }[] }[] }>(userId: string, sessions: T[]): Promise<T[]> => {
 
     // Todos los entrenamientos del usuario, del mas antiguo al mas reciente
     const all = await WorkoutSession.find({ user: userId }).sort({ startedAt: 1, _id: 1 }).select('startedAt exercises.exercise exercises.sets.weight exercises.sets.reps exercises.sets.type').lean();

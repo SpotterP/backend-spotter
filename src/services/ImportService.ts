@@ -26,7 +26,7 @@ export interface ImportedSession {
     rating?: number;
     location?: string;
     soreness?: { category: ExerciseCategory; level: number }[];
-    exercises?: { exercise: string | { _id: string }; sets?: { reps: number; weight: number; rpe?: number; note?: string; type?: SetType }[]; supersetGroup?: number; height?: number }[];
+    exercises?: { exercise: string | { _id: string }; sets?: { reps: number; weight: number; rpe?: number; note?: string; type?: SetType; muscleSubpart?: string }[]; supersetGroup?: number; height?: number }[];
 }
 
 export interface ImportedProfile {
@@ -165,7 +165,7 @@ export const importMyData = async (file: ImportFile, userId: string): Promise<Im
             soreness: session.soreness ?? [],
             exercises: (session.exercises ?? []).map((item) => ({
                 exercise: exerciseIdOf(item.exercise),
-                sets: (item.sets ?? []).map((set) => ({ reps: set.reps, weight: set.weight, rpe: set.rpe, note: set.note, type: set.type })),
+                sets: (item.sets ?? []).map((set) => ({ reps: set.reps, weight: set.weight, rpe: set.rpe, note: set.note, type: set.type, muscleSubpart: set.muscleSubpart })),
                 supersetGroup: item.supersetGroup,
                 // La altura de la maquina viaja en el archivo del export: si se importa el archivo, se queda
                 height: item.height
