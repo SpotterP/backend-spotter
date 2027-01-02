@@ -722,6 +722,8 @@ export const Schemas = {
             weightKg: Joi.number().min(20).max(400).example(62),
             // Objetivo de calorias al dia (entero, de 500 a 10000)
             calorieGoal: Joi.number().integer().min(500).max(10000).example(2500),
+            // Objetivo de peso corporal en kg (de 20 a 400). Con null se quita
+            weightGoalKg: Joi.number().min(20).max(400).allow(null).example(64),
             // Objetivo de entrenos por semana (entero, de 1 a 7)
             weeklyGoal: Joi.number().integer().min(1).max(7).example(4)
         }).min(1),

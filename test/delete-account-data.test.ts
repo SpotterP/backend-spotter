@@ -188,7 +188,7 @@ describe('DELETE /users/me borra comidas, amistades, foto y datos personales', (
         const progresoMarta = [await subirFotoProgreso(marta), await subirFotoProgreso(marta)];
         const progresoDora = await subirFotoProgreso(dora);
 
-        await call(server.baseUrl, 'PUT', '/users/me', marta.token, { weightKg: 60, calorieGoal: 2000 });
+        await call(server.baseUrl, 'PUT', '/users/me', marta.token, { weightKg: 60, weightGoalKg: 55, calorieGoal: 2000 });
 
         const borrar = await call(server.baseUrl, 'DELETE', '/users/me', marta.token, { password: PASSWORD });
 
@@ -216,6 +216,7 @@ describe('DELETE /users/me borra comidas, amistades, foto y datos personales', (
         assert.equal(enLaBase.avatarUrl, null);
         assert.equal(enLaBase.weightKg, undefined, 'quedó su peso');
         assert.equal(enLaBase.calorieGoal, undefined, 'quedó su objetivo de calorías');
+        assert.equal(enLaBase.weightGoalKg, undefined, 'quedó su objetivo de peso');
         assert.equal(enLaBase.password, '!', 'quedó el hash de su contraseña');
         assert.equal(await readRawUser(server.mongoUrl, marta.user.email), null, 'quedó su email real en la base');
 

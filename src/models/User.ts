@@ -38,6 +38,9 @@ export interface IUser {
     // Objetivo de calorias al dia. Es opcional: la app y la web lo comparan con lo que come el usuario.
     calorieGoal?: number;
 
+    // Objetivo de peso corporal en kg. Es opcional: sin objetivo no existe.
+    weightGoalKg?: number;
+
     // Objetivo de entrenos por semana, de 1 a 7. Si no lo cambia, vale 3. Con el se cuenta la racha semanal.
     weeklyGoal?: number;
 
@@ -97,6 +100,9 @@ const UserSchema: Schema = new Schema(
 
         // Objetivo de calorias al dia, entero y opcional. Entre 500 y 10000 para evitar errores al escribirlo
         calorieGoal: { type: Number, min: 500, max: 10000, validate: Number.isInteger },
+
+        // Objetivo de peso corporal en kg, opcional. Mismo rango que el peso (de 20 a 400)
+        weightGoalKg: { type: Number, min: 20, max: 400 },
 
         // Objetivo de entrenos por semana, entero de 1 a 7. Los usuarios que ya existian lo leen como 3
         weeklyGoal: { type: Number, min: 1, max: 7, validate: Number.isInteger, default: 3 },
