@@ -1,0 +1,156 @@
+{
+    "realm": "spotter",
+    "enabled": true,
+    "displayName": "Spotter",
+    "sslRequired": "external",
+    "registrationAllowed": false,
+    "loginWithEmailAllowed": true,
+    "bruteForceProtected": true,
+    "roles": {
+        "realm": [
+            {
+                "name": "USER",
+                "description": "Usuario de Spotter"
+            },
+            {
+                "name": "ADMIN",
+                "description": "Administrador de Spotter"
+            }
+        ]
+    },
+    "clients": [
+        {
+            "clientId": "spotter-app",
+            "name": "Spotter",
+            "enabled": true,
+            "publicClient": true,
+            "standardFlowEnabled": true,
+            "directAccessGrantsEnabled": true,
+            "redirectUris": [
+                "http://localhost:5173/*",
+                "spotter://callback"
+            ],
+            "webOrigins": [
+                "http://localhost:5173"
+            ],
+            "attributes": {
+                "pkce.code.challenge.method": "S256"
+            },
+            "protocolMappers": [
+                {
+                    "name": "audiencia-spotter-app",
+                    "protocol": "openid-connect",
+                    "protocolMapper": "oidc-audience-mapper",
+                    "config": {
+                        "included.client.audience": "spotter-app",
+                        "access.token.claim": "true",
+                        "id.token.claim": "false"
+                    }
+                }
+            ]
+        }
+    ],
+    "identityProviders": [
+        {
+            "alias": "google",
+            "providerId": "google",
+            "displayName": "Google",
+            "enabled": true,
+            "trustEmail": true,
+            "config": {
+                "clientId": "${GOOGLE_CLIENT_ID}",
+                "clientSecret": "${GOOGLE_CLIENT_SECRET}",
+                "syncMode": "IMPORT",
+                "defaultScope": "openid profile email"
+            }
+        },
+        {
+            "alias": "github",
+            "providerId": "github",
+            "displayName": "GitHub",
+            "enabled": true,
+            "trustEmail": true,
+            "config": {
+                "clientId": "${GITHUB_CLIENT_ID}",
+                "clientSecret": "${GITHUB_CLIENT_SECRET}",
+                "syncMode": "IMPORT",
+                "defaultScope": "read:user user:email"
+            }
+        }
+    ],
+    "users": [
+        {
+            "username": "marta@example.com",
+            "email": "marta@example.com",
+            "firstName": "Marta",
+            "lastName": "Puig",
+            "enabled": true,
+            "emailVerified": true,
+            "realmRoles": [
+                "USER"
+            ],
+            "credentials": [
+                {
+                    "type": "password",
+                    "value": "seminari7",
+                    "temporary": false
+                }
+            ]
+        },
+        {
+            "username": "carlos@example.com",
+            "email": "carlos@example.com",
+            "firstName": "Carlos",
+            "lastName": "Soler",
+            "enabled": true,
+            "emailVerified": true,
+            "realmRoles": [
+                "USER",
+                "ADMIN"
+            ],
+            "credentials": [
+                {
+                    "type": "password",
+                    "value": "seminari7",
+                    "temporary": false
+                }
+            ]
+        },
+        {
+            "username": "laura@example.com",
+            "email": "laura@example.com",
+            "firstName": "Laura",
+            "lastName": "Vidal",
+            "enabled": true,
+            "emailVerified": true,
+            "realmRoles": [
+                "USER"
+            ],
+            "credentials": [
+                {
+                    "type": "password",
+                    "value": "seminari7",
+                    "temporary": false
+                }
+            ]
+        },
+        {
+            "username": "nuria@example.com",
+            "email": "nuria@example.com",
+            "firstName": "Nuria",
+            "lastName": "Ferrer",
+            "enabled": true,
+            "emailVerified": false,
+            "realmRoles": [
+                "USER"
+            ],
+            "credentials": [
+                {
+                    "type": "password",
+                    "value": "seminari7",
+                    "temporary": false
+                }
+            ]
+        }
+    ]
+}

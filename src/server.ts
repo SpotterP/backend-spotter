@@ -25,12 +25,20 @@ import progressRoutes from './routes/Progress';
 import foodRoutes from './routes/Food';
 import mealRoutes from './routes/Meal';
 import bodyWeightRoutes from './routes/BodyWeight';
+import supplementRoutes from './routes/Supplement';
 import bodyMeasurementRoutes from './routes/BodyMeasurement';
 import heartRateRoutes from './routes/HeartRate';
+import readinessSignalRoutes from './routes/ReadinessSignal';
+import readinessRoutes from './routes/Readiness';
 import friendRoutes from './routes/Friend';
+import musicRoutes from './routes/Music';
+import groupRoutes from './routes/Group';
 import progressPhotoRoutes from './routes/ProgressPhoto';
+import petCatalogRoutes from './routes/Pets';
+import myPetRoutes from './routes/MyPet';
 
 import { fillMissingUsernames } from './services/UserService';
+import { dropOldNameIndex } from './services/ExerciseService';
 import { startPendingDeletionRetries } from './services/PendingDeletionService';
 
 import swaggerUi from 'swagger-ui-express'; // permite mostrar Swagger en el navegador.
@@ -48,6 +56,10 @@ mongoose
 
         if (filled > 0) {
             Logging.info(`Nombres de usuario puestos a ${filled} cuentas`);
+        }
+
+        if (await dropOldNameIndex()) {
+            Logging.info('Quitado el indice antiguo del nombre de los ejercicios');
         }
 
         // Los archivos que no se pudieron borrar del servidor de ficheros se reintentan ahora y cada hora
@@ -75,6 +87,11 @@ const StartServer = () => {
     // Sin la clave de Helmcode la estimación de comidas con IA responde 503: se avisa de cómo ponerla
     if (!config.helmcode.apiKey) {
         Logging.warning('Falta HELMCODE_API_KEY: la estimacion de comidas con IA no funcionara. Pide la clave al equipo y ponla en tu .env');
+    }
+
+    // Sin las credenciales de Spotify las rutas de musica que hablan con Spotify responden 503: se avisa
+    if (!config.spotify.clientId || !config.spotify.clientSecret) {
+        Logging.warning('Falta SPOTIFY_CLIENT_ID o SPOTIFY_CLIENT_SECRET: conectar la cuenta de musica no funcionara. Ponlas en tu .env');
     }
 
     router.use(Logger);
@@ -112,13 +129,25 @@ const StartServer = () => {
     router.use('/users/me/achievements', VerifyToken, achievementRoutes);
     // Alimentos y comidas: el catalogo lo busca cualquier sesion; las comidas son del propio usuario
     router.use('/foods', VerifyToken, foodRoutes);
+    // Catalogo de mascotas: especies estaticas que consulta cualquier sesion (como el de alimentos)
+    router.use('/pets', VerifyToken, petCatalogRoutes);
     router.use('/users/me/meals', VerifyToken, mealRoutes);
     router.use('/users/me/body-weights', VerifyToken, bodyWeightRoutes);
+    // Los suplementos que toma el usuario, con su hora de recordatorio (tarjeta #224)
+    router.use('/users/me/supplements', VerifyToken, supplementRoutes);
     router.use('/users/me/body-measurements', VerifyToken, bodyMeasurementRoutes);
     router.use('/users/me/heart-rate', VerifyToken, heartRateRoutes);
+    router.use('/users/me/readiness/signals', VerifyToken, readinessSignalRoutes);
+    router.use('/users/me/readiness', VerifyToken, readinessRoutes);
     router.use('/users/me/friends', VerifyToken, friendRoutes);
+    // Musica del usuario (tarjeta #276): conectar con Spotify, playlist del entreno y canciones
+    router.use('/users/me/music', VerifyToken, musicRoutes);
+    // Entrenamientos en grupo: grupos, invitaciones, chat y graficas del grupo
+    router.use('/users/me/groups', VerifyToken, groupRoutes);
     // Fotos de progreso: privadas, solo con la sesion de su dueña
     router.use('/users/me/progress-photos', VerifyToken, progressPhotoRoutes);
+    // La mascota del usuario: antes que /users, para que "me" no se confunda con un :userId
+    router.use('/users/me/pet', VerifyToken, myPetRoutes);
     router.use('/users', VerifyToken, userRoutes);
 
     // La documentacion y el healthcheck son publicos

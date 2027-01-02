@@ -8,6 +8,9 @@ import { config } from '../config/config';
 // Con '*' no se aceptan credenciales: el navegador no las deja enviar a un origen comodín.
 // De las peticiones OPTIONS (las que manda el navegador antes de la real) se encarga
 // el propio paquete cors.
+// X-Client la manda la app (también en web) para que el refresh token vuelva en el cuerpo en vez
+// de en una cookie: package:http en web no envía cookies. Sin permitirla aquí, el navegador bloquea
+// el login de la app web en el preflight.
 const { origin: allowed } = config.cors;
 
 export const Cors = cors((req, callback) => {
@@ -18,6 +21,6 @@ export const Cors = cors((req, callback) => {
         origin: allowed === '*' ? '*' : listed,
         credentials: listed,
         methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-        allowedHeaders: ['Origin', 'X-Requested-With', 'Content-Type', 'Accept', 'Authorization']
+        allowedHeaders: ['Origin', 'X-Requested-With', 'Content-Type', 'Accept', 'Authorization', 'X-Client']
     });
 });

@@ -3,6 +3,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import Food from '../models/Food';
 import Meal, { MealTime } from '../models/Meal';
 import { config } from '../config/config';
+import { dayMacros, macrosOf } from '../utils/macros';
 
 // Lo que llega en el body para apuntar una comida. La fecha es opcional: si no viene, es hoy.
 export type NewMeal = { food: string; grams: number; date?: string; mealTime?: MealTime };
@@ -17,10 +18,16 @@ const verifiedEstimate = (token: string) => {
     if (expected.length !== received.length || !timingSafeEqual(expected, received)) {
         throw Object.assign(new Error('Estimación no válida'), { status: 422 });
     }
-    let value: { fdcId: number; name: string; dataType: string; caloriesPer100g: number; expiresAt: number };
+    let value: { fdcId: number; name: string; dataType: string; caloriesPer100g: number; proteinPer100g?: number; carbsPer100g?: number; fatPer100g?: number; expiresAt: number };
     try { value = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')); } catch { throw Object.assign(new Error('Estimación no válida'), { status: 422 }); }
     if (!Number.isFinite(value.fdcId) || !value.name || !Number.isFinite(value.caloriesPer100g) || value.caloriesPer100g < 0 || value.caloriesPer100g > 1000 || !value.dataType || !Number.isFinite(value.expiresAt) || value.expiresAt < Date.now()) {
         throw Object.assign(new Error('La estimación ha caducado. Vuelve a calcularla.'), { status: 422 });
+    }
+    // Los macros son opcionales: los tokens de antes no los llevan y USDA no siempre los trae.
+    for (const per100g of [value.proteinPer100g, value.carbsPer100g, value.fatPer100g]) {
+        if (per100g !== undefined && (!Number.isFinite(per100g) || per100g < 0 || per100g > 100)) {
+            throw Object.assign(new Error('Estimación no válida'), { status: 422 });
+        }
     }
     return value;
 };
@@ -44,7 +51,9 @@ export const createMeal = async (userId: string, data: NewMeal) => {
         grams: data.grams,
         date: data.date ?? today(),
         mealTime: data.mealTime ?? 'snack',
-        calories: Math.round((food.caloriesPer100g * data.grams) / 100)
+        calories: Math.round((food.caloriesPer100g * data.grams) / 100),
+        // Si el alimento no tiene macros, no se guardan (Mongoose ignora los undefined)
+        ...macrosOf(food, data.grams)
     });
 
     return meal.populate('food');
@@ -78,7 +87,8 @@ export const createMeals = async (userId: string, data: NewMeals) => {
                 grams: item.grams,
                 date: data.date ?? today(),
                 mealTime: data.mealTime ?? 'snack',
-                calories: Math.round((estimate.caloriesPer100g * item.grams) / 100)
+                calories: Math.round((estimate.caloriesPer100g * item.grams) / 100),
+                ...macrosOf(estimate, item.grams)
             };
         }
         const food = foodById.get(item.food!)!;
@@ -88,22 +98,33 @@ export const createMeals = async (userId: string, data: NewMeals) => {
             grams: item.grams,
             date: data.date ?? today(),
             mealTime: data.mealTime ?? 'snack',
-            calories: Math.round((food.caloriesPer100g * item.grams) / 100)
+            calories: Math.round((food.caloriesPer100g * item.grams) / 100),
+            ...macrosOf(food, item.grams)
         };
     });
 
     const meals = await Meal.insertMany(documents);
     const populated = await Meal.populate(meals, 'food');
-    return { meals: populated, totalCalories: populated.reduce((sum, meal) => sum + meal.calories, 0) };
+    return {
+        meals: populated,
+        totalCalories: populated.reduce((sum, meal) => sum + meal.calories, 0),
+        ...dayMacros(populated)
+    };
 };
 
-// Las comidas de un dia del usuario (por defecto hoy), de la primera a la ultima, con el total de calorias
+// Las comidas de un dia del usuario (por defecto hoy), de la primera a la ultima, con los totales del dia.
+// Las comidas antiguas, sin macros, suman 0 en los totales y se devuelven sin esos campos.
 export const listMeals = async (userId: string, date?: string) => {
 
     const day = date ?? today();
     const meals = await Meal.find({ user: userId, date: day }).sort({ createdAt: 1, _id: 1 }).populate('food');
 
-    return { date: day, meals, totalCalories: meals.reduce((sum, meal) => sum + meal.calories, 0) };
+    return {
+        date: day,
+        meals,
+        totalCalories: meals.reduce((sum, meal) => sum + meal.calories, 0),
+        ...dayMacros(meals)
+    };
 
 };
 

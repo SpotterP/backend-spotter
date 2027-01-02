@@ -31,9 +31,9 @@ const BodyWeightSchema: Schema = new Schema(
         // El dueño es obligatorio y es una referencia al modelo User
         owner: { type: Schema.Types.ObjectId, ref: 'User', required: true },
 
-        // El peso es obligatorio. El rango bueno lo valida Joi (mayor que 0 y hasta 500 kg);
+        // El peso es obligatorio. El rango bueno lo valida Joi (mayor que 0 y hasta 400 kg);
         // aqui solo se repite el maximo para que la base tampoco acepte un peso imposible
-        weightKg: { type: Number, required: true, min: 0, max: 500 },
+        weightKg: { type: Number, required: true, min: 0, max: 400 },
 
         date: { type: String, required: true },
 

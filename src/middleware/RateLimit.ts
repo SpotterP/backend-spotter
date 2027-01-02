@@ -53,3 +53,23 @@ export const MealAiGlobalLimiter = rateLimit({
     legacyHeaders: false,
     message: tooManyAiRequests
 });
+
+// Las propuestas de ejercicios por foto usan la misma IA, pero con sus propios contadores:
+// asi no se gastan el limite de las estimaciones de comidas y al reves.
+export const ExercisePhotoUserLimiter = rateLimit({
+    windowMs: config.security.mealAiRateLimitWindowMinutes * 60 * 1000,
+    limit: config.security.mealAiRateLimitMax,
+    keyGenerator: (req) => `exercise-photo:user:${req.user?.id ?? 'unauthenticated'}`,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    message: { message: 'Has alcanzado el límite de propuestas por foto. Espera un poco y vuelve a probar', code: 'TOO_MANY_REQUESTS' }
+});
+
+export const ExercisePhotoGlobalLimiter = rateLimit({
+    windowMs: config.security.mealAiGlobalRateLimitWindowMinutes * 60 * 1000,
+    limit: config.security.mealAiGlobalRateLimitMax,
+    keyGenerator: () => 'exercise-photo:global',
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    message: { message: 'Has alcanzado el límite de propuestas por foto. Espera un poco y vuelve a probar', code: 'TOO_MANY_REQUESTS' }
+});

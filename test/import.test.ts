@@ -137,6 +137,31 @@ describe('POST /users/me/import (entrenamientos y pesos)', () => {
         assert.equal(history.body.sessions[0].exercises[0].sets[0].note, 'Me costó estabilizarme');
     });
 
+    it('el entrenamiento importado se queda con la altura de la maquina', async () => {
+        const ali = await createUser('AliAltura');
+
+        const file = exportFile();
+
+        file.sessions = [
+            {
+                _id: '6ab2d1ad9ada2730451295c1',
+                user: '6ab2d1ad9ada2730451295a7',
+                startedAt: '2026-11-22T18:00:00.000Z',
+                finishedAt: '2026-11-22T19:00:00.000Z',
+                exercises: [{ exercise: { _id: exerciseId, name: 'Sentadilla' }, height: 7, sets: [{ reps: 10, weight: 60 }] }]
+            }
+        ];
+
+        const reply = await call(server.baseUrl, 'POST', ROUTE, ali.token, file);
+
+        assert.equal(reply.status, 200, `la importación falló: ${reply.text}`);
+
+        const history = await call(server.baseUrl, 'GET', '/users/me/sessions', ali.token);
+
+        assert.equal(history.status, 200, `historial: ${history.text}`);
+        assert.equal(history.body.sessions[0].exercises[0].height, 7, 'la altura de la maquina se pierde al importar');
+    });
+
     it('importar el mismo archivo otra vez no repite entrenamientos ni pesos', async () => {
         const pepe = await createUser('PepeDup');
 

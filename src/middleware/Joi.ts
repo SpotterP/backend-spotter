@@ -7,7 +7,8 @@ import { EXERCISE_CATEGORIES,  IExercise } from '../models/Exercise';
 import { SET_TYPES, PHOTO_VISIBILITIES } from '../models/WorkoutSession';
 import { DAYS_OF_WEEK } from '../models/Workout';
 import { MEAL_TIMES } from '../models/Meal';
-import { IUser, USER_ROLES, USERNAME_PATTERN } from '../models/User';
+import { PET_SPECIES_IDS } from '../data/pets';
+import { IUser, USER_ROLES, USER_SEXES, USERNAME_PATTERN } from '../models/User';
 import { checkPassword } from '../utils/passwordRules';
 import { MEASURES } from '../models/BodyMeasurement';
 
@@ -57,8 +58,48 @@ const validDay = (value: string, helpers: Joi.CustomHelpers) => {
     return value;
 };
 
+// Rango razonable para apuntar una comida: hasta 3 años atras y hasta 7 dias adelante
+// (cubre zonas horarias UTC+14 y planificacion semanal, pero rechaza errores como 2030-01-01 o hace 4 años)
+const MAX_MEAL_PAST_YEARS = 3;
+const MAX_MEAL_FUTURE_DAYS = 7;
+
+const mealDateBounds = () => {
+    const now = new Date();
+    const min = new Date(Date.UTC(now.getUTCFullYear() - MAX_MEAL_PAST_YEARS, now.getUTCMonth(), now.getUTCDate()));
+    const max = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + MAX_MEAL_FUTURE_DAYS));
+
+    return { minDay: min.toISOString().slice(0, 10), maxDay: max.toISOString().slice(0, 10) };
+};
+
+// Fecha valida y dentro del rango permitido para apuntar comidas
+const validMealDay = (value: string, helpers: Joi.CustomHelpers) => {
+    const checked = validDay(value, helpers);
+
+    if (checked !== value) {
+        return checked;
+    }
+
+    const { minDay, maxDay } = mealDateBounds();
+
+    if (value < minDay || value > maxDay) {
+        return helpers.message({
+            custom: `La fecha de la comida debe estar entre ${minDay} y ${maxDay}`
+        });
+    }
+
+    return value;
+};
+
+// Techo razonable para el peso corporal en kg (igual que en el perfil de usuario)
+const MAX_BODY_WEIGHT_KG = 400;
+
 // Las cinco medidas del cuerpo, cada una entre 10 y 300 cm. Ninguna es obligatoria por si sola
 const bodyMeasures = Object.fromEntries(MEASURES.map((name) => [name, Joi.number().min(10).max(300)]));
+
+// Hora del recordatorio de un suplemento, en 24 h y con dos cifras (HH:MM). Una hora que no existe
+// (25:00) o escrita de otra forma (7:30) responde 422. Vacía cuenta como "sin recordatorio": un campo
+// de texto que la app deja en blanco no es una hora
+const reminderTime = Joi.string().trim().empty('').pattern(/^([01]\d|2[0-3]):[0-5]\d$/);
 
 // Parametros que comparten todos los listados: pagina, elementos por pagina y texto a buscar.
 // Joi convierte los textos de la URL ("2") a numero (2) y rellena los valores por defecto.
@@ -192,6 +233,7 @@ const importFile = Joi.object({
             finishedAt: Joi.date().iso().required(),
             note: Joi.string().allow('').max(500),
             rating: Joi.number().integer().min(1).max(5),
+            location: Joi.string().trim().allow('').max(120),
             soreness: Joi.array().items(
                 Joi.object({ category: Joi.string().valid(...EXERCISE_CATEGORIES).required(), level: Joi.number().integer().min(1).max(5).required() }).unknown(true)
             ),
@@ -216,10 +258,10 @@ const importFile = Joi.object({
         }).unknown(true)
     ),
 
-    // Los pesos tambien son opcionales: kilos entre 0 y 500 y un dia que existe de verdad
+    // Los pesos tambien son opcionales: kilos mayores que 0 y hasta 400, y un dia que existe de verdad
     bodyWeights: Joi.array().items(
         Joi.object({
-            weightKg: Joi.number().greater(0).max(500).required(),
+            weightKg: Joi.number().greater(0).max(MAX_BODY_WEIGHT_KG).required(),
             date: Joi.string().custom(validDay).required()
         }).unknown(true)
     ),
@@ -241,6 +283,10 @@ export const Schemas = {
         // El export de mis datos: los formatos que existen hoy
         export: Joi.object({
             format: Joi.string().valid('json', 'csv').default('json')
+        }),
+        // La readiness de un dia (AAAA-MM-DD). Opcional: por defecto hoy
+        readiness: Joi.object({
+            date: Joi.string().custom(validDay)
         }),
         exercise: Joi.object({
             ...listQuery,
@@ -297,7 +343,10 @@ export const Schemas = {
         register: Joi.object<IUser>({
             name: Joi.string().trim().required().example('Ana'),
             email: Joi.string().email().required().example('ana@example.com'),
-            password: Joi.string().custom(strongPassword).required().example('seminari7')
+            password: Joi.string().custom(strongPassword).required().example('seminari7'),
+            // El sexo declarado al registrarse, opcional: solo valen 'hombre' y 'mujer'.
+            // Un valor distinto responde 422, y si no se envia la cuenta se crea sin ese dato
+            sex: Joi.string().valid(...USER_SEXES).messages({ 'any.only': 'El sexo debe ser hombre o mujer' }).example('mujer')
         }),
 
         // Login: el email y la contraseña. Aqui no se comprueba la longitud de la contraseña:
@@ -307,9 +356,9 @@ export const Schemas = {
             password: Joi.string().required().example('seminari7')
         }),
 
-        // Entrar con Google: el ID token que Google da a la app
-        google: Joi.object<{ idToken: string }>({
-            idToken: Joi.string().required().example('eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...')
+        // Entrar con Keycloak: el access token que Keycloak da al cliente
+        keycloak: Joi.object<{ accessToken: string }>({
+            accessToken: Joi.string().required().example('eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...')
         }),
 
         // Refresh: el refresh token que se recibio al hacer login. Un navegador no lo manda en el
@@ -382,6 +431,11 @@ export const Schemas = {
         // Esquema que se utiliza para actualizar una rutina (nombre, ejercicios, orden, series, repeticiones y dias)
         update: workoutUpdate,
 
+        // Esquema para cambiar solo el orden de los ejercicios de una rutina
+        reorder: Joi.object({
+            exerciseIds: Joi.array().items(Joi.string().pattern(OBJECT_ID)).required().example(['6ab2d1ad9ada2730451295a7'])
+        }),
+
         // Igual que los anteriores, pero el ADMIN tambien puede indicar el dueño (owner) de la rutina
         adminCreate: workoutCreate.keys({ owner: workoutOwner }),
         adminUpdate: workoutUpdate.keys({ owner: workoutOwner })
@@ -396,6 +450,25 @@ export const Schemas = {
         }).xor('username', 'email')
     },
 
+    // Validaciones de los entrenamientos en grupo
+    group: {
+        // Crear un grupo: el nombre es obligatorio y la fecha opcional
+        create: Joi.object({
+            name: Joi.string().trim().max(60).required().example('Pierna del sábado'),
+            date: Joi.date().iso(),
+            // La rutina del grupo (opcional): el id de una rutina del propietario
+            workout: Joi.string().pattern(OBJECT_ID).example('6ab2d1ad9ada2730451295a7')
+        }),
+        // Invitar a alguien por su nombre de usuario (con o sin @)
+        invite: Joi.object({
+            username: Joi.string().trim().max(21).required().example('ana')
+        }),
+        // Un mensaje del chat
+        message: Joi.object({
+            text: Joi.string().trim().max(500).required().example('¿Quedamos a las 7?')
+        })
+    },
+
     // Validaciones de las comidas que apunta el usuario
     meal: {
         estimate: Joi.object({
@@ -407,8 +480,8 @@ export const Schemas = {
             food: Joi.string().pattern(OBJECT_ID).required().example('6ab2d1ad9ada2730451295a7'),
             // Los gramos que ha comido
             grams: Joi.number().greater(0).max(5000).required().example(150),
-            // El dia (AAAA-MM-DD). Opcional: si no se envia, es hoy
-            date: Joi.string().custom(validDay).example('2026-12-02'),
+            // El dia (AAAA-MM-DD), dentro de un rango razonable. Opcional: si no se envia, es hoy
+            date: Joi.string().custom(validMealDay).example('2026-12-02'),
             // Desayuno, comida, cena o snack. Opcional: si no se envia, es snack
             mealTime: Joi.string().valid(...MEAL_TIMES).example('comida')
         }),
@@ -419,19 +492,65 @@ export const Schemas = {
                 estimateToken: Joi.string().max(4096),
                 grams: Joi.number().greater(0).max(5000).required().example(150)
             }).xor('food', 'estimateToken')).min(1).max(8).required(),
-            date: Joi.string().custom(validDay).example('2026-12-02'),
+            date: Joi.string().custom(validMealDay).example('2026-12-02'),
             mealTime: Joi.string().valid(...MEAL_TIMES).example('comida')
+        })
+    },
+
+    // Validaciones de la mascota que elige el usuario
+    pet: {
+        // La especie debe ser el id de una especie del catalogo estatico (src/data/pets.ts).
+        // Una especie que no existe responde 422 con mensaje en español
+        choose: Joi.object({
+            species: Joi.string()
+                .valid(...PET_SPECIES_IDS)
+                .required()
+                .messages({ 'any.only': 'Esa especie no existe en el catalogo de mascotas' })
+                .example('dragon')
         })
     },
 
     // Validaciones del peso corporal que apunta el usuario
     bodyWeight: {
         create: Joi.object({
-            // El peso en kg. Cero, negativo o mas de 500 no valen (responde 422)
-            weightKg: Joi.number().greater(0).max(500).required().example(78.5),
+            // El peso en kg. Cero, negativo o mas de 400 no valen (responde 422)
+            weightKg: Joi.number()
+                .greater(0)
+                .max(MAX_BODY_WEIGHT_KG)
+                .required()
+                .messages({
+                    'number.greater': 'El peso corporal debe ser mayor que 0 kg',
+                    'number.max': `El peso corporal no puede superar los ${MAX_BODY_WEIGHT_KG} kg`
+                })
+                .example(78.5),
             // El dia del pesaje (AAAA-MM-DD). Opcional: si no se envia, es hoy
             date: Joi.string().custom(validDay).example('2026-12-02')
         })
+    },
+
+    // Validaciones de los suplementos que apunta el usuario: nombre, dosis y hora del recordatorio
+    supplement: {
+        create: Joi.object({
+            // El nombre es obligatorio; la dosis, la hora y la nota son opcionales
+            name: Joi.string().trim().min(1).max(80).required().example('Creatina'),
+            // Texto libre: cada suplemento se toma de una forma ("5 g", "1 capsula"). Vacío es lo mismo
+            // que no enviarlo, así que al actualizar con "" el campo se borra
+            dose: Joi.string().trim().empty('').max(80).example('5 g'),
+            // Hora del recordatorio en 24 h. Sin ella, el suplemento no recuerda nada
+            reminderTime: reminderTime.example('08:30'),
+            notes: Joi.string().trim().empty('').max(300).example('En ayunas')
+        })
+    },
+
+    // Señales del dia para la readiness: al menos una de sueño, HRV o animo
+    readinessSignal: {
+        save: Joi.object({
+            sleepHours: Joi.number().min(0).max(24).example(7),
+            hrvMs: Joi.number().min(0).max(500).example(62),
+            mood: Joi.number().integer().min(1).max(5).example(4),
+            source: Joi.string().valid('HEALTH_CONNECT', 'APPLE_HEALTH', 'MANUAL').example('MANUAL'),
+            date: Joi.string().custom(validDay).example('2026-12-28')
+        }).or('sleepHours', 'hrvMs', 'mood')
     },
 
     // Pulsaciones: entero de 30 a 220
@@ -473,6 +592,9 @@ export const Schemas = {
             note: Joi.string().trim().max(500).example('Me molestó el hombro en el press'),
             rating: Joi.number().integer().min(1).max(5).example(4),
 
+            // Donde se entreno (gimnasio, parque de calistenia, calle, ruta de running...). Opcional y libre
+            location: Joi.string().trim().max(120).empty('').example('Parque de calistenia'),
+
             // Molestias musculares: cada grupo (una categoria de ejercicio) con su nivel, de 0 (ninguna) a 5 (mucho).
             // Un grupo no puede salir dos veces. Los de nivel 0 no se guardan
             soreness: Joi.array()
@@ -501,9 +623,27 @@ export const Schemas = {
                         }))
                         .required(),
                     // En un entrenamiento no se exige la pareja: si Marta se salta un ejercicio, no se envia
-                    supersetGroup
+                    supersetGroup,
+                    // Opcional: la altura a la que se dejo la maquina de ese ejercicio. Cero es válido
+                    // (la maquina se dejo abajo del todo); sin ella, el campo no se guarda
+                    height: Joi.number().min(0).max(500).example(7)
                 })
             )
+        })
+    },
+
+    // Validaciones de la musica del usuario (conectar con Spotify y elegir la playlist del entreno)
+    music: {
+        // Conectar: el codigo de autorizacion que Spotify devolvio a la app y su redirectUri.
+        // Vacio, ausente o que no es texto responde 422 (no se llega a llamar a Spotify)
+        connect: Joi.object({
+            code: Joi.string().trim().min(1).max(1000).required().example('AQBx7f...'),
+            redirectUri: Joi.string().trim().min(1).max(500).required().example('spotter://callback')
+        }),
+
+        // Elegir la playlist del entreno: el id de la playlist en Spotify
+        playlist: Joi.object({
+            playlistId: Joi.string().trim().min(1).max(200).required().example('37i9dQZF1DXcBWIGoYBM5M')
         })
     },
 

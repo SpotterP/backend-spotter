@@ -1,12 +1,12 @@
 import { createHash, randomBytes } from 'node:crypto';
 
-import { OAuth2Client } from 'google-auth-library';
 import jwt from 'jsonwebtoken';
 import { HydratedDocument } from 'mongoose';
 import { config } from '../config/config';
 import User, { IUser, IUserModel } from '../models/User';
 import type { AccessTokenPayload, RefreshTokenPayload } from '../types/auth';
 import Logging from '../library/Logging';
+import { KeycloakUnavailableError, verifyKeycloakToken } from '../utils/keycloak';
 import { verifyPassword } from '../utils/password';
 import { sendMail } from './MailService';
 
@@ -31,11 +31,25 @@ export const signRefreshToken = (user: IUserModel) => {
 };
 
 // Registra un usuario nuevo. Siempre se crea con el rol user (el valor por defecto del modelo).
+// El sexo declarado es opcional: si no se envia, la cuenta se crea igual y no se guarda nada
+// para ese campo (no hay valor por defecto).
 // Si el email ya existe, MongoDB lanza un error 11000 y el ErrorHandler responde 409.
-export const register = (data: Pick<IUser, 'name' | 'email' | 'password'>) => {
-    const user = new User({ name: data.name, email: data.email, password: data.password });
+// Si dos personas con el mismo nombre se registran a la vez, las dos pueden elegir el mismo
+// nombre de usuario libre y una choca al guardar: en ese caso se vuelve a intentar con otro.
+export const register = async (data: Pick<IUser, 'name' | 'email' | 'password' | 'sex'>) => {
+    for (let intento = 1; ; intento++) {
+        try {
+            return await new User({ name: data.name, email: data.email, password: data.password, sex: data.sex }).save();
+        } catch (error) {
+            const duplicado = error as { code?: number; keyPattern?: Record<string, unknown> };
+            const esUsername = duplicado.code === 11000 && duplicado.keyPattern?.username;
 
-    return user.save();
+            // Si choca el email, o se acaban los intentos, el error sigue su camino (409)
+            if (!esUsername || intento >= 10) {
+                throw error;
+            }
+        }
+    }
 };
 
 // Comprueba el email y la contraseña. Si son correctos devuelve los dos tokens y el usuario;
@@ -59,40 +73,60 @@ export const login = async (email: string, password: string) => {
     };
 };
 
-// Entrar con Google. Recibe el ID token que le da Google a la app y lo comprueba con la libreria de Google
-// (firma, caducidad y que sea para nuestro client ID). Devuelve la misma sesion que login().
-// Devuelve null si el token no vale o Google no dice que el email esta verificado (el controlador responde 401),
-// y 'NOT_CONFIGURED' si falta GOOGLE_CLIENT_ID en el .env (503).
+// Entrar con Keycloak (IAM). Recibe el access token que Keycloak da al cliente y lo comprueba con las
+// claves publicas del realm (firma RS256, emisor, audiencia y caducidad). Devuelve la misma sesion que
+// login(), y 'NOT_CONFIGURED' si falta KEYCLOAK_URL en el .env (503),
+// y 'UNAVAILABLE' si Keycloak no contesta (503).
 // Si ya hay un usuario con ese email, se entra en su cuenta; si no, se crea uno con el rol USER.
-export const googleLogin = async (idToken: string) => {
-    const clientId = config.google.clientId;
+export const keycloakLogin = async (accessToken: string) => {
+    const { issuer, clientId } = config.keycloak;
 
-    if (!clientId) {
+    if (!issuer) {
         return 'NOT_CONFIGURED' as const;
     }
 
-    let payload;
+    let claims;
 
     try {
-        const ticket = await new OAuth2Client(clientId).verifyIdToken({ idToken, audience: clientId });
-        payload = ticket.getPayload();
-    } catch {
-        // Token falso, mal firmado, caducado o de otra aplicacion
-        return null;
+        claims = await verifyKeycloakToken(accessToken, issuer, clientId);
+    } catch (error) {
+        if (error instanceof KeycloakUnavailableError) {
+            Logging.error(error.message);
+
+            return 'UNAVAILABLE' as const;
+        }
+
+        throw error;
     }
 
     // Sin email verificado no sabemos que sea de quien dice: no se crea ni se entra en nada
-    if (!payload?.email || !payload.email_verified) {
+    if (!claims?.email || claims.email_verified !== true) {
         return null;
     }
 
-    const email = payload.email.toLowerCase();
+    const email = claims.email.toLowerCase();
+    const role: IUser['role'] = claims.realm_access?.roles?.includes('ADMIN') ? 'ADMIN' : 'USER';
     let user = await User.findOne({ email, isDeleted: false });
 
     if (!user) {
-        // Una cuenta de Google no tiene contraseña. El modelo la exige, asi que se guarda una aleatoria
-        // que nadie conoce: con /auth/login no se puede entrar nunca. El rol es USER (el valor por defecto)
-        user = await User.create({ name: payload.name || email.split('@')[0], email, password: randomBytes(32).toString('hex') });
+        // Una cuenta creada asi no tiene contraseña propia. El modelo la exige, asi que se guarda una
+        // aleatoria que nadie conoce: con /auth/login no se puede entrar nunca
+        user = await User.create({ name: claims.name || email.split('@')[0], email, role, password: randomBytes(32).toString('hex') });
+    } else if (user.role !== role) {
+        // Al cambiar de rol se cierran las sesiones que hubiera: el token lleva el rol dentro, y uno de ADMIN
+        // no puede seguir valiendo despues de quitarlo en Keycloak
+        user.tokenVersion = (user.tokenVersion ?? 0) + 1;
+
+        if (role === 'ADMIN') {
+            // El registro no verifica emails: cualquiera pudo crear antes esta cuenta y saber su contraseña.
+            // Antes de hacerla ADMIN se cambia la contraseña
+            user.password = randomBytes(32).toString('hex');
+            user.passwordResetTokenHash = undefined;
+            user.passwordResetExpires = undefined;
+        }
+
+        user.role = role;
+        await user.save();
     }
 
     return {
@@ -225,4 +259,4 @@ export const resetPassword = async (token: string, newPassword: string): Promise
     return user.save();
 };
 
-export default { register, login, googleLogin, adminLogin, refresh, logout, forgotPassword, resetPassword };
+export default { register, login, keycloakLogin, adminLogin, refresh, logout, forgotPassword, resetPassword };

@@ -37,6 +37,10 @@ export interface ISessionExercise {
     // Opcional: los ejercicios con el mismo numero se hicieron en superserie
     supersetGroup?: number;
 
+    // Opcional: la altura a la que se dejo la maquina de este ejercicio (el numero que marca la maquina,
+    // sin unidad, porque cada una tiene la suya). Los entrenamientos antiguos no la tienen
+    height?: number;
+
 }
 
 // Una molestia muscular: el grupo (una categoria de ejercicio) y cuanto duele, de 1 (poco) a 5 (mucho)
@@ -54,6 +58,17 @@ export const PHOTO_VISIBILITIES = ['ONLY_ME', 'FRIENDS'] as const;
 export type PhotoVisibility = (typeof PHOTO_VISIBILITIES)[number];
 
 export const MAX_SESSION_PHOTOS = 5;
+
+// Una cancion que sono durante el entrenamiento (de la app de musica conectada)
+export interface ISessionTrack {
+
+    title: string;
+
+    artist: string;
+
+    playedAt: Date;
+
+}
 
 // Una foto del entrenamiento. El archivo esta en el servidor de ficheros, con el nombre `key`
 export interface ISessionPhoto {
@@ -106,6 +121,9 @@ export interface IWorkoutSession {
 
     rating?: number;
 
+    // Donde se entreno (gimnasio, parque de calistenia, calle, ruta de running...). Opcional
+    location?: string;
+
     // Los grupos que le dolian al terminar. Solo salen los que tienen molestia: sin molestias va vacio
     soreness: ISoreness[];
 
@@ -114,6 +132,10 @@ export interface IWorkoutSession {
 
     // Hasta 5 fotos. Los entrenamientos antiguos se leen con la lista vacia
     photos: ISessionPhoto[];
+
+    // Canciones que sonaron durante el entrenamiento. Los antiguos se leen con la lista vacia.
+    // Se guardan al pedirlas con POST /users/me/sessions/:sessionId/music
+    tracks: ISessionTrack[];
 
 }
 
@@ -138,6 +160,9 @@ const WorkoutSessionSchema: Schema = new Schema(
 
         rating: { type: Number, min: 1, max: 5 },
 
+        // Donde se entreno: texto libre opcional sin limitarse a gimnasios
+        location: { type: String, trim: true, maxlength: 120 },
+
         // Los entrenamientos antiguos no lo tienen y se leen como una lista vacia. _id: false porque no necesita id propio
         soreness: [
             {
@@ -152,6 +177,16 @@ const WorkoutSessionSchema: Schema = new Schema(
         shareToken: { type: String, unique: true, sparse: true, select: false },
 
         photos: [PhotoSchema],
+
+        // Canciones del entrenamiento. _id: false porque no necesitan id propio
+        tracks: [
+            {
+                _id: false,
+                title: { type: String, required: true },
+                artist: { type: String, required: true, trim: true },
+                playedAt: { type: Date, required: true }
+            }
+        ],
 
         // Cada ejercicio lleva sus series. _id: false porque no necesitan id propio
         exercises: [
@@ -168,7 +203,10 @@ const WorkoutSessionSchema: Schema = new Schema(
                         type: { type: String, enum: SET_TYPES, default: 'NORMAL' }
                     }
                 ],
-                supersetGroup: { type: Number, min: 1 }
+                supersetGroup: { type: Number, min: 1 },
+                // La altura de la maquina es opcional. El rango bueno lo valida Joi; aqui solo se repite
+                // para que la base tampoco acepte un numero imposible
+                height: { type: Number, min: 0, max: 500 }
             }
         ]
 

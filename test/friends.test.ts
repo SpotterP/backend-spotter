@@ -158,25 +158,33 @@ describe('amigos', () => {
         assert.equal(list.body.requests.length, 1);
     });
 
-    it('no se puede enviar a una misma (422)', async () => {
+    it('no se puede enviar a una misma por username ni por email (400 con mensaje claro)', async () => {
         const marta = await createUser('Marta');
+        const ownUsername = marta.user.username as string;
 
-        const reply = await call(server.baseUrl, 'POST', ROUTE, marta.token, { email: marta.email });
+        assert.ok(ownUsername, 'la usuaria debe tener username');
 
-        assert.equal(reply.status, 422);
+        for (const payload of [{ username: ownUsername }, { username: `@${ownUsername.toUpperCase()}` }, { email: marta.email }]) {
+            const reply = await call(server.baseUrl, 'POST', ROUTE, marta.token, payload);
+
+            assert.equal(reply.status, 400, `debería responder 400 para ${JSON.stringify(payload)}: ${JSON.stringify(reply.body)}`);
+            assert.equal(reply.body?.message, 'No puedes pedir amistad a ti misma');
+        }
 
         const list = await call(server.baseUrl, 'GET', ROUTE, marta.token);
 
         assert.deepEqual(list.body, { friends: [], requests: [], sent: [] });
     });
 
-    it('un email que no existe responde 404 sin mas datos', async () => {
+    it('un username o email que no existe responde 404 con usuario no encontrado', async () => {
         const marta = await createUser('Marta');
 
-        const reply = await call(server.baseUrl, 'POST', ROUTE, marta.token, { email: 'nadie@example.com' });
+        for (const payload of [{ username: 'nadie_existe_aqui' }, { email: 'nadie@example.com' }]) {
+            const reply = await call(server.baseUrl, 'POST', ROUTE, marta.token, payload);
 
-        assert.equal(reply.status, 404);
-        assert.deepEqual(reply.body, { message: 'not found' });
+            assert.equal(reply.status, 404, `debería responder 404 para ${JSON.stringify(payload)}: ${JSON.stringify(reply.body)}`);
+            assert.deepEqual(reply.body, { message: 'Usuario no encontrado' });
+        }
     });
 
     it('sin email o con un email mal escrito responde 422', async () => {

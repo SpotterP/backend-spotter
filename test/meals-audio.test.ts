@@ -39,6 +39,12 @@ const register = async (server: TestServer, name: string, email: string) => {
 };
 
 const energy = (value: number) => [{ nutrientId: 1008, nutrientName: 'Energy', value, unitName: 'kcal' }];
+// Proteina (1003), hidratos (1005) y grasa (1004) por cada 100 g, como los devuelve USDA
+const macros = (protein: number, carbs: number, fat: number) => [
+    { nutrientId: 1003, nutrientName: 'Protein', value: protein, unitName: 'g' },
+    { nutrientId: 1005, nutrientName: 'Carbohydrate, by difference', value: carbs, unitName: 'g' },
+    { nutrientId: 1004, nutrientName: 'Total lipid (fat)', value: fat, unitName: 'g' }
+];
 
 // El doble imita a Helmcode (Whisper y Qwen 4) y a USDA. Nunca se llama a los servicios reales.
 let provider: http.Server;
@@ -65,10 +71,10 @@ before(async () => {
         if (pathname.endsWith('/foods/search')) {
             const { query = '' } = JSON.parse(body) as { query?: string };
             const food = /toast|bread/i.test(query)
-                ? { fdcId: 101, description: 'Bread, toasted', dataType: 'Survey (FNDDS)', foodNutrients: energy(300) }
+                ? { fdcId: 101, description: 'Bread, toasted', dataType: 'Survey (FNDDS)', foodNutrients: [...energy(300), ...macros(9, 49, 3.2)] }
                 : /chicken/i.test(query)
-                  ? { fdcId: 102, description: 'Chicken, breast', dataType: 'Survey (FNDDS)', foodNutrients: energy(165) }
-                  : { fdcId: 103, description: 'Yogurt, plain', dataType: 'Survey (FNDDS)', foodNutrients: energy(100) };
+                  ? { fdcId: 102, description: 'Chicken, breast', dataType: 'Survey (FNDDS)', foodNutrients: [...energy(165), ...macros(31, 0, 3.6)] }
+                  : { fdcId: 103, description: 'Yogurt, plain', dataType: 'Survey (FNDDS)', foodNutrients: [...energy(100), ...macros(3.5, 4.7, 3.3)] };
             response.writeHead(200, { 'Content-Type': 'application/json' });
             response.end(JSON.stringify({ foods: [food] }));
             return;
@@ -141,6 +147,11 @@ describe('POST /users/me/meals/estimate-audio', () => {
         assert.equal(audio.body.totals.comida, 248);
         assert.equal(audio.body.totals.cena, 125);
         assert.equal(audio.body.totals.day, 613);
+        // Los macros de cada alimento y los del dia entero (tostadas 80 g, pollo 150 g, yogur 125 g)
+        assert.equal(audio.body.items[0].protein, 7.2);
+        assert.equal(audio.body.macros.protein, 58.1);
+        assert.equal(audio.body.macros.carbs, 45.1);
+        assert.equal(audio.body.macros.fat, 12.1);
         assert.equal(audio.body.source, 'USDA FoodData Central');
 
         // El audio no apunta nada en el diario

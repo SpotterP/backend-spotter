@@ -204,6 +204,8 @@ router.delete('/hard', RequireRole('ADMIN'), ValidateJoi(Schemas.bulkDelete), co
  *                 bodyMeasurements: { type: array, items: { $ref: '#/components/schemas/BodyMeasurement' } }
  *                 progressPhotos: { type: array, items: { $ref: '#/components/schemas/ProgressPhoto' } }
  *                 heartRates: { type: array, items: { $ref: '#/components/schemas/HeartRate' } }
+ *                 readinessSignals: { type: array, items: { $ref: '#/components/schemas/ReadinessSignal' } }
+ *                 supplements: { type: array, items: { $ref: '#/components/schemas/Supplement' } }
  *           text/csv:
  *             schema: { type: string }
  *             example: |
@@ -285,6 +287,7 @@ router.post('/me/import', ValidateJoi(Schemas.importFile), controller.importMyDa
  *                     calorieGoal: { type: integer, example: 2500, description: 'Objetivo de calorías al día. No sale si no se ha puesto' }
  *                     weeklyGoal: { type: integer, example: 3, description: 'Objetivo de entrenos por semana, de 1 a 7. Vale 3 si no se cambia' }
  *                     avatarUrl: { type: string, nullable: true, example: 'http://localhost:9000/exercise-media/avatar-6ab3f2fe9c500204a7d5f8a1-1764000000000.jpg', description: 'Foto de perfil. Es null si no se ha subido' }
+ *                     sex: { type: string, enum: [hombre, mujer], example: mujer, description: 'Sexo declarado al registrarse. Es opcional: solo sale si se envio al crear la cuenta' }
  *       401: { $ref: '#/components/responses/Unauthorized' }
  *       404: { $ref: '#/components/responses/NotFound' }
  */

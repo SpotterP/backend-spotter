@@ -8,13 +8,16 @@ import { buildPageInfo, getSkip } from '../utils/pagination';
 import { assertExercisesExist, assertWorkoutOfUser } from '../utils/references';
 
 // Un ejercicio del entrenamiento tal y como llega en el body: el id del ejercicio (texto) y sus series
-export type SessionExerciseInput = { exercise: string; sets: { reps: number; weight: number; rpe?: number; note?: string; type?: SetType }[]; supersetGroup?: number };
+export type SessionExerciseInput = { exercise: string; sets: { reps: number; weight: number; rpe?: number; note?: string; type?: SetType }[]; supersetGroup?: number; height?: number };
 
 // Datos necesarios para guardar un entrenamiento. El usuario no viene en el body: es el del token
 export type NewSession = {
     workout?: string;
     startedAt: Date;
     finishedAt: Date;
+    note?: string;
+    rating?: number;
+    location?: string;
     exercises?: SessionExerciseInput[];
     // Molestias por grupo. Las de nivel 0 no se guardan
     soreness?: { category: ExerciseCategory; level: number }[];
@@ -32,13 +35,16 @@ export const createSession = async (data: NewSession, userId: string): Promise<S
     }
     await assertExercisesExist((data.exercises ?? []).map(({ exercise }) => exercise), userId);
 
+    const location = data.location?.trim() || undefined;
+
     const session = new WorkoutSession({
         ...data,
+        location,
         user: new mongoose.Types.ObjectId(userId),
         // Solo se guardan los grupos que duelen (nivel mayor que 0)
         soreness: (data.soreness ?? []).filter(({ level }) => level > 0),
-        // Convertimos los ids de los ejercicios (texto) a ObjectId
-        exercises: (data.exercises ?? []).map(({ exercise, sets, supersetGroup }) => ({ exercise: new mongoose.Types.ObjectId(exercise), sets, supersetGroup }))
+        // Convertimos los ids de los ejercicios (texto) a ObjectId. La altura de la maquina, si viene, viaja tal cual
+        exercises: (data.exercises ?? []).map(({ exercise, sets, supersetGroup, height }) => ({ exercise: new mongoose.Types.ObjectId(exercise), sets, supersetGroup, height }))
     });
 
     return session.save();
@@ -174,6 +180,8 @@ export const withCalories = async (userId: string, sessions: SessionDocument[]) 
             // Si esta compartido, sin ensenar nunca el codigo
             shared: Boolean(shareToken),
             caloriesBurned: kcal.total,
+            // Los entrenamientos anteriores a la musica no tienen canciones: salen como lista vacia
+            tracks: json.tracks ?? [],
             exercises: json.exercises.map((item, index) => ({ ...item, caloriesBurned: kcal.exercises[index] }))
         };
 

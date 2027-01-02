@@ -85,18 +85,29 @@ describe('POST /users/me/body-weights', () => {
         assert.equal(String(reply.body.bodyWeight.date).slice(0, 10), '2026-11-30');
     });
 
-    it('un peso imposible no se guarda', async () => {
+    it('un peso imposible no se guarda y responde 422 con un mensaje claro', async () => {
         const before = await countRawDocuments(server.mongoUrl, COLLECTION);
 
-        for (const weightKg of [0, -5, 501]) {
+        for (const weightKg of [0, -5, 400.1, 500, 501]) {
             const reply = await call(server.baseUrl, 'POST', ROUTE, ana.token, { weightKg });
 
             assert.equal(reply.status, 422, `el peso ${weightKg} debería responder 422: ${JSON.stringify(reply.body)}`);
+            assert.equal(typeof reply.body?.message, 'string', `el peso ${weightKg} debe devolver un mensaje claro`);
+            if (weightKg > 400) {
+                assert.match(reply.body.message, /400/, `el mensaje para ${weightKg} debe indicar el techo: ${reply.body.message}`);
+            }
         }
 
         const after = await countRawDocuments(server.mongoUrl, COLLECTION);
 
         assert.equal(after, before, 'un peso rechazado no debe guardarse en la base');
+    });
+
+    it('acepta el techo exacto de 400 kg', async () => {
+        const reply = await call(server.baseUrl, 'POST', ROUTE, ana.token, { weightKg: 400, date: '2026-11-25' });
+
+        assert.equal(reply.status, 201, `el límite superior de 400 kg debería guardarse: ${JSON.stringify(reply.body)}`);
+        assert.equal(reply.body.bodyWeight.weightKg, 400);
     });
 
     it('el dueño sale del token y no del cuerpo', async () => {

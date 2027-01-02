@@ -20,15 +20,75 @@ export const createExercise = (data: NewExercise): Promise<ExerciseDocument> => 
     const exercise = new Exercise(data);
 
     // Guardamos el ejercicio en la base de datos y devolvemos el resultado.
-    // Si el nombre ya existe entre los ejercicios no borrados, MongoDB devuelve
+    // Si el nombre ya existe en el catalogo entre los no borrados, MongoDB devuelve
     // el error 11000 (clave duplicada) por el indice unico parcial del modelo.
     return exercise.save();
 
 };
 
+// Quita el indice antiguo, que no dejaba repetir el nombre entre cuentas. Se llama al arrancar el servidor
+export const dropOldNameIndex = async (): Promise<boolean> => {
+
+    // Esperamos a que esten creados los indices nuevos
+    await Exercise.init();
+
+    const indexes = await Exercise.collection.indexes();
+
+    if (!indexes.some((index) => index.name === 'name_1')) {
+        return false;
+    }
+
+    await Exercise.collection.dropIndex('name_1');
+
+    return true;
+
+};
+
 // Los ejercicios personales siempre quedan asociados a la cuenta autenticada.
-export const createMyExercise = (data: NewExercise, ownerId: string): Promise<ExerciseDocument> =>
-    new Exercise({ ...data, owner: new mongoose.Types.ObjectId(ownerId), source: 'manual' }).save();
+// La imagen del ejercicio del catalogo que se llama igual (en ingles o en español), para que un ejercicio
+// propio tenga el mismo GIF que el resto de la app. No mira mayusculas ni acentos. null si no hay ninguno con imagen.
+export const findCatalogMedia = async (names: (string | null | undefined)[]): Promise<Pick<IExercise, 'mediaUrl' | 'mediaType'> | null> => {
+
+    const wanted = names.map((name) => name?.trim()).filter((name): name is string => Boolean(name));
+
+    if (wanted.length === 0) return null;
+
+    const match = await Exercise.findOne({
+        owner: null,
+        isDeleted: false,
+        mediaUrl: { $ne: null },
+        $or: [{ nameEn: { $in: wanted } }, { name: { $in: wanted } }]
+    })
+        .collation({ locale: 'es', strength: 1 })
+        // Si hay dos parecidos, siempre el mismo (el mas antiguo)
+        .sort({ _id: 1 })
+        .select('mediaUrl mediaType');
+
+    return match ? { mediaUrl: match.mediaUrl, mediaType: match.mediaType } : null;
+
+};
+
+// Si el ejercicio propio llega sin imagen, se le pone la del ejercicio del catalogo que se llama igual
+export const createMyExercise = async (data: NewExercise, ownerId: string): Promise<ExerciseDocument> => {
+
+    const media = data.mediaUrl ? null : await findCatalogMedia([data.nameEn, data.name]);
+
+    return new Exercise({ ...data, ...(media ?? {}), owner: new mongoose.Types.ObjectId(ownerId), source: 'manual' }).save();
+
+};
+
+// Un GIF del catalogo puede estar tambien en ejercicios propios: el archivo solo se borra
+// del servidor de ficheros cuando ya no lo usa ningun otro ejercicio
+const deleteMediaIfUnused = async (url: string, exerciseId: string): Promise<void> => {
+
+    const inUse = await Exercise.exists({ _id: { $ne: exerciseId }, mediaUrl: url });
+
+    if (!inUse) {
+
+        await StorageService.deleteObject(StorageService.keyFromUrl(url));
+    }
+
+};
 
 export const listMyExercises = (ownerId: string) =>
     Exercise.find({ owner: ownerId, isDeleted: false }).sort({ name: 1 });
@@ -213,7 +273,7 @@ export const replaceExerciseMedia = async (
     // una imagen que existe, en vez de quedarse sin ninguna
     if (anterior) {
 
-        await StorageService.deleteObject(StorageService.keyFromUrl(anterior));
+        await deleteMediaIfUnused(anterior, exerciseId);
     }
 
     return guardado;
@@ -241,7 +301,7 @@ export const removeExerciseMedia = async (exerciseId: string): Promise<HydratedD
 
     if (anterior) {
 
-        await StorageService.deleteObject(StorageService.keyFromUrl(anterior));
+        await deleteMediaIfUnused(anterior, exerciseId);
     }
 
     return guardado;
@@ -253,6 +313,8 @@ export default {
     createExercise,
 
     createMyExercise,
+
+    findCatalogMedia,
 
     listMyExercises,
 

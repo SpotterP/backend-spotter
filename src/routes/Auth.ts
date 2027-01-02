@@ -11,8 +11,8 @@ import { VerifyToken } from '../middleware/VerifyToken';
 const router = express.Router();
 router.post('/register', AuthLimiter, ValidateJoi(Schemas.auth.register), controller.register);
 router.post('/login', AuthLimiter, ValidateJoi(Schemas.auth.login), controller.login);
-// Entrar con Google: la app manda el ID token de Google y recibe la misma sesion que con /auth/login
-router.post('/google', AuthLimiter, ValidateJoi(Schemas.auth.google), controller.googleLogin);
+// Entrar con Keycloak (IAM): el cliente manda el access token de Keycloak y recibe la sesion de Spotter
+router.post('/keycloak', AuthLimiter, ValidateJoi(Schemas.auth.keycloak), controller.keycloakLogin);
 // El login del backoffice: el mismo cuerpo que /auth/login, pero solo entra un ADMIN
 router.post('/admin/login', AuthLimiter, ValidateJoi(Schemas.auth.login), controller.adminLogin);
 router.post('/refresh', RefreshLimiter, ValidateJoi(Schemas.auth.refresh), controller.refresh);
@@ -36,7 +36,7 @@ export = router;
  *   post:
  *     tags: [Auth]
  *     summary: Registra un usuario nuevo
- *     description: El usuario se crea siempre con el rol user. No devuelve token, hay que hacer login despues.
+ *     description: El usuario se crea siempre con el rol user. El sexo se puede declarar de forma opcional con 'hombre' o 'mujer'; si no se envia, la cuenta se crea sin ese dato. No devuelve token, hay que hacer login despues.
  *     security: []
  *     requestBody:
  *       required: true
@@ -48,7 +48,7 @@ export = router;
  *         description: Usuario creado
  *         content:
  *           application/json:
- *             schema: { type: object, properties: { user: { $ref: '#/components/schemas/User' } } }
+ *             schema: { type: object, required: [user], properties: { user: { $ref: '#/components/schemas/User' } } }
  *       409: { $ref: '#/components/responses/Conflict' }
  *       422: { $ref: '#/components/responses/Unprocessable' }
  *       429: { $ref: '#/components/responses/TooManyRequests' }
@@ -74,31 +74,31 @@ export = router;
  *       422: { $ref: '#/components/responses/Unprocessable' }
  *       429: { $ref: '#/components/responses/TooManyRequests' }
  *
- * /auth/google:
+ * /auth/keycloak:
  *   post:
  *     tags: [Auth]
- *     summary: Inicia sesion con Google
+ *     summary: Inicia sesion con Keycloak (IAM)
  *     description: >
- *       Recibe el ID token que Google da a la app y lo comprueba. Si ya hay un usuario con ese email entra
- *       en su cuenta; si no, crea uno con el rol USER. Devuelve lo mismo que /auth/login. Un token falso,
- *       caducado o con el email sin verificar responde 401; sin GOOGLE_CLIENT_ID en el servidor, 503.
- *       Una cuenta creada con Google no tiene contraseña, asi que no puede entrar con /auth/login.
+ *       Recibe el access token que Keycloak da al cliente spotter-app y lo comprueba (firma, emisor, audiencia y
+ *       caducidad). Si ya hay un usuario con ese email entra en su cuenta; si no, lo crea. El rol se gestiona en
+ *       Keycloak: ADMIN si el token trae ese rol del realm y USER si no. Devuelve lo mismo que /auth/login.
+ *       Un token no valido o con el email sin verificar responde 401; sin KEYCLOAK_URL, o si Keycloak no responde, 503.
  *     security: []
  *     requestBody:
  *       required: true
  *       content:
  *         application/json:
- *           schema: { $ref: '#/components/schemas/GoogleLoginInput' }
+ *           schema: { $ref: '#/components/schemas/KeycloakLoginInput' }
  *     responses:
  *       200: { $ref: '#/components/responses/LoginOk' }
  *       401: { $ref: '#/components/responses/BadCredentials' }
  *       422: { $ref: '#/components/responses/Unprocessable' }
  *       429: { $ref: '#/components/responses/TooManyRequests' }
  *       503:
- *         description: Entrar con Google no está configurado (falta GOOGLE_CLIENT_ID)
+ *         description: Keycloak no está configurado o no responde
  *         content:
  *           application/json:
- *             example: { message: Entrar con Google no está configurado }
+ *             example: { message: El inicio de sesión con Keycloak no está configurado }
  *
  * /auth/admin/login:
  *   post:

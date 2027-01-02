@@ -1,0 +1,21 @@
+# Keycloak para desarrollo local: docker compose -f keycloak/docker-compose.yml up -d
+# Panel de administracion en http://localhost:8080 (admin / admin). El realm "spotter" se importa al crearlo.
+# No sirve para produccion: usa start-dev, sin HTTPS, con base de datos interna y usuarios de prueba.
+services:
+    keycloak:
+        image: quay.io/keycloak/keycloak:26.8
+        command: start-dev --import-realm
+        ports:
+            # Solo desde la propia maquina
+            - '127.0.0.1:${KEYCLOAK_PORT:-8080}:8080'
+        environment:
+            KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
+            KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+            # Apps OAuth de Google y GitHub: el realm las lee al importarse. Los secretos van en el .env, no aqui.
+            # Sin ellas Keycloak arranca igual y el login con usuario y contraseña sigue funcionando.
+            GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-sin-configurar}
+            GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-sin-configurar}
+            GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-sin-configurar}
+            GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-sin-configurar}
+        volumes:
+            - ./spotter-realm.json:/opt/keycloak/data/import/spotter-realm.json:ro

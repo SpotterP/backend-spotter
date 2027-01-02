@@ -1,5 +1,6 @@
 import mongoose, { Document, Schema } from 'mongoose';
 
+import { PET_SPECIES_IDS } from '../data/pets';
 import Logging from '../library/Logging';
 import { hashPassword } from '../utils/password';
 
@@ -7,6 +8,11 @@ import { hashPassword } from '../utils/password';
 // ADMIN gestiona el backoffice (ejercicios, rutinas y usuarios); USER no tiene acceso al backoffice.
 export const USER_ROLES = ['ADMIN', 'USER'] as const;
 export type UserRole = (typeof USER_ROLES)[number];
+
+// Sexos que puede declarar una persona al registrarse. Se guardan en español, como los datos de la tarjeta.
+// Mas adelante servira para adaptar los entrenos en funcion del ciclo mensual.
+export const USER_SEXES = ['hombre', 'mujer'] as const;
+export type UserSex = (typeof USER_SEXES)[number];
 
 // Definimos los datos que puede tener un usuario.
 // Un usuario es quien inicia sesion en la aplicacion; no es un dato del gimnasio como un ejercicio o una rutina.
@@ -22,6 +28,10 @@ export interface IUser {
 
     role: UserRole;
 
+    // Sexo declarado al registrarse ('hombre' o 'mujer'). Es opcional: solo se guarda si se declara.
+    // Mas adelante servira para adaptar los entrenos en funcion del ciclo mensual; sin declarar, no se guarda nada.
+    sex?: UserSex;
+
     // Peso del usuario en kg. Es opcional: sirve para calcular las calorias de un entrenamiento.
     weightKg?: number;
 
@@ -33,6 +43,10 @@ export interface IUser {
 
     // Direccion publica de la foto de perfil, en el servidor de ficheros. Es opcional: sin foto no existe.
     avatarUrl?: string | null;
+
+    // Especie de mascota que ha elegido el usuario (id del catalogo estatico, ver src/data/pets.ts).
+    // Es opcional: si no ha elegido ninguna, la API responde null en GET /users/me/pet.
+    petSpecies?: string;
 
     // Version de los tokens del usuario. Sube al cerrar sesion, y con ella dejan de valer todos
     // los tokens firmados antes (ver VerifyToken y POST /auth/logout). Opcional porque los
@@ -74,6 +88,10 @@ const UserSchema: Schema = new Schema(
         // Si no se indica, un usuario nuevo es USER. Los ADMIN se crean con el seed
         role: { type: String, enum: USER_ROLES, default: 'USER' },
 
+        // Sexo declarado al registrarse: 'hombre' o 'mujer'. Opcional: si no se declara al registrarse,
+        // no se guarda ningun valor para ese campo (no hay valor por defecto)
+        sex: { type: String, enum: USER_SEXES },
+
         // Peso en kg, opcional. Entre 20 y 400 para evitar errores al escribirlo
         weightKg: { type: Number, min: 20, max: 400 },
 
@@ -85,6 +103,10 @@ const UserSchema: Schema = new Schema(
 
         // Direccion de la foto de perfil. La sube PUT /users/me/avatar; el usuario no la escribe a mano
         avatarUrl: { type: String, default: null },
+
+        // Especie de mascota elegida (PUT /users/me/pet). El id sale del catalogo estatico
+        // (src/data/pets.ts); Joi ya comprueba al elegir que exista, y el enum es la red de seguridad
+        petSpecies: { type: String, enum: PET_SPECIES_IDS },
 
         // Version de los tokens: empieza en 0 y sube uno cada vez que el usuario cierra sesion.
         // Los dos tokens llevan la version con la que se firmaron, asi que al subir esta dejan

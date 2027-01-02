@@ -25,6 +25,12 @@ export interface IMeal {
     // Calorias ya calculadas al apuntarlo (kcal por 100 g x gramos / 100). Se guardan: si luego
     // se cambia el alimento del catalogo, lo que Marta apunto no cambia.
     calories: number;
+
+    // Gramos de proteina, hidratos y grasa de lo apuntado, calculados igual. Faltan cuando el alimento
+    // no los tiene (catalogo antiguo): las comidas de antes se leen sin ellos y no se les inventa un 0.
+    protein?: number;
+    carbs?: number;
+    fat?: number;
 }
 
 export interface IMealModel extends IMeal, Document {}
@@ -45,7 +51,12 @@ const MealSchema: Schema = new Schema(
         // Las comidas antiguas, apuntadas antes de este campo, cuentan como snack
         mealTime: { type: String, enum: MEAL_TIMES, default: 'snack' },
 
-        calories: { type: Number, required: true, min: 0 }
+        calories: { type: Number, required: true, min: 0 },
+
+        // Gramos del dia en esa comida. Una comida entera no llega a 5000, como los gramos del alimento
+        protein: { type: Number, min: 0, max: 5000 },
+        carbs: { type: Number, min: 0, max: 5000 },
+        fat: { type: Number, min: 0, max: 5000 }
     },
     { timestamps: true, versionKey: false }
 );
