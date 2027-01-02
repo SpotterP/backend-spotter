@@ -71,14 +71,14 @@ export const getUserById = (userId: string): Promise<HydratedDocument<IUserModel
 export const getMe = (userId: string): Promise<HydratedDocument<IUserModel> | null> => {
 
     // El rol va en la respuesta para que la app no tenga que guardarlo del login ni suponerlo
-    return User.findOne({ _id: userId, isDeleted: false }).select('name email username role sex weightKg calorieGoal weeklyGoal avatarUrl');
+    return User.findOne({ _id: userId, isDeleted: false }).select('name email username role sex weightKg weightGoalKg calorieGoal weeklyGoal avatarUrl');
 
 };
 
 // El usuario edita su propio perfil: nombre y/o email. El rol no se toca nunca por aqui.
 // Si el email ya lo usa otro usuario activo, MongoDB lanza un error 11000 y el ErrorHandler responde 409.
 // Devuelve el perfil ya actualizado (con la misma forma que getMe) o null si el usuario ya no existe.
-export const updateMe = async (userId: string, data: { name?: string; email?: string; username?: string; weightKg?: number; calorieGoal?: number; weeklyGoal?: number }): Promise<HydratedDocument<IUserModel> | null> => {
+export const updateMe = async (userId: string, data: { name?: string; email?: string; username?: string; weightKg?: number; weightGoalKg?: number | null; calorieGoal?: number; weeklyGoal?: number }): Promise<HydratedDocument<IUserModel> | null> => {
 
     const user = await User.findOne({ _id: userId, isDeleted: false });
 
@@ -95,7 +95,20 @@ export const updateMe = async (userId: string, data: { name?: string; email?: st
 
     }
 
-    Object.assign(user, data);
+    const { weightGoalKg, ...rest } = data;
+
+    Object.assign(user, rest);
+
+    // Con null se quita el objetivo de peso; si no viene, se deja como estaba
+    if (weightGoalKg === null) {
+
+        user.set('weightGoalKg', undefined);
+
+    } else if (weightGoalKg !== undefined) {
+
+        user.weightGoalKg = weightGoalKg;
+
+    }
 
     await user.save();
 
@@ -429,7 +442,7 @@ export const deleteMyAccount = async (userId: string, password: string): Promise
                 password: '!',
                 avatarUrl: null
             },
-            $unset: { weightKg: '', calorieGoal: '', weeklyGoal: '', passwordResetTokenHash: '', passwordResetExpires: '' },
+            $unset: { weightKg: '', weightGoalKg: '', calorieGoal: '', weeklyGoal: '', passwordResetTokenHash: '', passwordResetExpires: '' },
             $inc: { tokenVersion: 1 }
         }
     );
