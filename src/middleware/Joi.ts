@@ -245,6 +245,12 @@ const importFile = Joi.object({
             note: Joi.string().allow('').max(500),
             rating: Joi.number().integer().min(1).max(5),
             location: Joi.string().trim().allow('').max(120),
+            coordinates: Joi.object({
+                latitude: Joi.number().min(-90).max(90).required(),
+                longitude: Joi.number().min(-180).max(180).required(),
+                address: Joi.string().trim().max(200).empty(''),
+                placeId: Joi.string().trim().max(120).empty('')
+            }).unknown(true),
             soreness: Joi.array().items(
                 Joi.object({ category: Joi.string().valid(...EXERCISE_CATEGORIES).required(), level: Joi.number().integer().min(1).max(5).required() }).unknown(true)
             ),
@@ -606,6 +612,24 @@ export const Schemas = {
 
             // Donde se entreno (gimnasio, parque de calistenia, calle, ruta de running...). Opcional y libre
             location: Joi.string().trim().max(120).empty('').example('Parque de calistenia'),
+
+            // Ubicacion real del sitio donde se entreno (para el mapa). Opcional; el 0 es una coordenada valida
+            coordinates: Joi.object({
+                latitude: Joi.number().min(-90).max(90).required().example(41.3948).messages({
+                    'number.base': 'La latitud tiene que ser un número',
+                    'number.min': 'La latitud tiene que estar entre -90 y 90',
+                    'number.max': 'La latitud tiene que estar entre -90 y 90',
+                    'any.required': 'Falta la latitud'
+                }),
+                longitude: Joi.number().min(-180).max(180).required().example(2.1596).messages({
+                    'number.base': 'La longitud tiene que ser un número',
+                    'number.min': 'La longitud tiene que estar entre -180 y 180',
+                    'number.max': 'La longitud tiene que estar entre -180 y 180',
+                    'any.required': 'Falta la longitud'
+                }),
+                address: Joi.string().trim().max(200).empty('').example('Av. Diagonal 440, Barcelona'),
+                placeId: Joi.string().trim().max(120).empty('').example('ChIJ5TCOcRaYpBIRCmZHTz37sEQ')
+            }),
 
             // Molestias musculares: cada grupo (una categoria de ejercicio) con su nivel, de 0 (ninguna) a 5 (mucho).
             // Un grupo no puede salir dos veces. Los de nivel 0 no se guardan
